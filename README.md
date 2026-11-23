@@ -31,7 +31,7 @@ Check types with `npm exec -- tsc --noEmit`. Use `npm run build` to produce the
 static game in `dist/` and `npm run preview` to serve it locally.
 
 - `src/game/city.ts` builds the city blocks, park paths, and collision footprints.
-- `src/game/worktable.ts` builds the worktable and its 170-hole breadboard.
+- `src/game/worktable.ts` builds the worktable and its cutting mat.
 - `src/game/player.ts` handles first-person movement and the starting position.
 - `src/diorama/` contains the handcrafted shop geometry and instancing helpers.
 

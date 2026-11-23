@@ -13,7 +13,7 @@ meter. The game opens directly to its WebGL canvas.
 - `src/game/game.ts` owns the renderer, camera, lighting and frame loop.
 - `src/game/city.ts` builds the continuous city and park.
 - `src/game/player.ts` handles first-person controls, collisions and spawn.
-- `src/game/worktable.ts` models the worktable and breadboard.
+- `src/game/worktable.ts` models the worktable and cutting mat.
 - `src/diorama/` holds reusable architecture and instanced geometry.
 
 ## Development
