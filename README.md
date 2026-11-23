@@ -1,158 +1,55 @@
-# 🔌 Circuit Simulator 3D
+# Deon
 
-Simulador de circuitos interactivo usando **Three.js**, **TypeScript** y **Vite**.
+Deon is an interactive 3D atlas and electronics workbench built with Three.js,
+TypeScript and Vite.
 
-## 🚀 Stack Tecnológico
+## Run locally
 
-- **Vite** - Build tool rápido y moderno
-- **Three.js** - Librería 3D WebGL
-- **TypeScript** - Type safety y mejor DX
+Use Node.js 20.19.x or later in the 20.x line, or Node.js 22.12 or later. The
+3D views require a browser with WebGL 2.
 
-## 📋 Características Actuales (MVP)
-
-### ✅ Implementado
-- Mesa 3D realista (MDF gris)
-- Protoboard pequeña realista (170 puntos, 17x10 huecos)
-  - Base de plástico beige
-  - Pistas de cobre
-  - Huecos cilíndricos optimizados con instancing
-- Iluminación realista con sombras
-  - Luz ambiental
-  - Luz direccional (sol)
-  - Luz puntual de trabajo
-- Cámara interactiva con perspectiva de trabajo
-  - Órbita con mouse drag
-  - Zoom con scroll
-  - Pan con teclas WASD
-  - Reset con tecla R
-- UI flotante en la escena
-- Monitoreo de FPS
-
-### 🔄 En Progreso
-- Task 7: Optimización y profiling de performance
-- Task 8: UI Overlay mejorada
-- Task 9: Pulir detalles visuales
-- Task 10: Documentación de arquitectura
-
-## 📁 Estructura del Proyecto
-
-```
-src/
-├── main.ts                 # Punto de entrada principal
-├── systems/
-│   ├── SceneManager.ts     # Gestiona escena, renderizado y loop
-│   ├── MeshFactory.ts      # Factory para crear geometrías
-│   ├── LightingSystem.ts   # Iluminación y sombras
-│   ├── CameraController.ts # Interacción de cámara
-│   └── index.ts            # Exportar sistemas
-├── types/
-│   └── index.ts            # Tipos compartidos
-└── components/             # Componentes reutilizables (future)
-```
-
-## 🎮 Controles
-
-| Acción | Control |
-|--------|---------|
-| Rotar vista | Arrastra con mouse |
-| Zoom | Scroll del mouse |
-| Pan | Teclas WASD |
-| Reset cámara | Tecla R |
-
-## 🛠️ Desarrollo
-
-Requiere Node.js 20.19+ de la rama 20, o Node.js 22.12 o posterior, además de un navegador con WebGL 2.
-
-### Instalación
-```bash
+```sh
 npm ci
-```
-
-### Desarrollo local
-```bash
 npm run dev
 ```
-Se abrirá automáticamente en `http://localhost:5173`
 
-### Build para producción
-```bash
-npm run build
-```
+Open the URL printed by Vite. Run `npm exec -- tsc --noEmit` to check types.
+Use `npm run build` to produce the static app in `dist/` and
+`npm run preview` to serve that build locally.
 
-### Preview de build
-```bash
-npm run preview
-```
+## World Atlas
 
-## 📊 Arquitectura
+The atlas opens at **Lantern Quarter**, an original street diorama with
+storefronts, tiled roofs, rooftop planters, utility wires, paper lanterns and a
+moving tram. **Regional map** opens a raised terrain model of the fictional
+Aonami Coast. Select the inset map pin to return to the street.
 
-### Patrón de Diseño: Module Pattern + Factory
+The region represents an **800 × 800 km** area at 10 km per world unit. Lantern
+Quarter represents **110 × 95 m** at 5 m per world unit. Both views use their
+own scale and update the scale bar as you zoom. The terrain's vertical scale is
+exaggerated to make the relief visible. Models, terrain and signs are generated
+locally with no external asset requests.
 
-**SceneManager**: Núcleo central que gestiona:
-- Three.js Scene, Camera, Renderer
-- Loop de animación (requestAnimationFrame)
-- Redimensionamiento de ventana
-- Callbacks de actualización
+| Action | Control |
+| --- | --- |
+| Orbit | Drag or use one finger |
+| Pan | Right-drag, use two fingers, or focus the canvas and press the arrow keys |
+| Zoom | Scroll, pinch, use the view buttons, or focus the canvas and press + or − |
+| Reset | Select the reset button or focus the canvas and press R |
 
-**MeshFactory**: Genera todas las geometrías:
-- Materiales reutilizables
-- Mesa 3D
-- Protoboard con geometría optimizada (instancing)
+## Circuit Workbench
 
-**LightingSystem**: Gestiona iluminación:
-- Luz ambiental, direccional, puntual
-- Shadow mapping configurado
-- Control de intensidad
+Use **Circuit Workbench** in the header to open the original 170-hole breadboard
+and desk. Drag to orbit, scroll to zoom, use WASD to pan, and press R to reset.
+Component placement and electrical simulation are planned features.
 
-**CameraController**: Interacción intuitiva:
-- Órbita en coordenadas esféricas
-- Zoom con limites
-- Pan suave
-- Perspectiva de trabajo fija
+## Source
 
-## 🎯 Próximas Fases
+- `src/diorama/` generates the street geometry, regional terrain and inset map.
+- `src/systems/DioramaManager.ts` renders the atlas and manages the camera.
+- `src/workbench.ts` initializes the electronics workbench.
+- `.kiro/steering/project.md` provides project context for Kiro.
 
-### Phase 2: Componentes Electrónicos
-- Modelos 3D de resistencias, LEDs, cables
-- Sistema de snap-to-grid
-- Colocación interactiva de componentes
-
-### Phase 3: Lógica de Circuitos
-- Validación de continuidad
-- Detección de cortocircuitos
-- Cálculo básico de voltaje/corriente
-
-### Phase 4: UI/UX Avanzada
-- Panel de propiedades
-- Inspector de circuitos
-- Guardado/carga de circuitos
-
-### Phase 5: Optimización & Publish
-- Performance profiling
-- Mobile responsiveness
-- Despliegue en producción
-
-## 📈 Performance
-
-**Target**: 60 FPS en dispositivos desktop modernos
-
-Optimizaciones actuales:
-- InstancedBufferGeometry para huecos (170x menos draw calls)
-- Frustum culling habilitado
-- Pixel ratio limitado a 2x
-- Shadow map resolution optimizada (2048x2048)
-
-## 🐛 Debugging
-
-Acceso global:
-```javascript
-window.app // Instancia de CircuitSimulator
-```
-
-## 📄 Licencia
+## License
 
 [MIT](LICENSE)
-
-## 👨‍💻 Autor
-
-Desarrollado con ❤️ usando Three.js y TypeScript

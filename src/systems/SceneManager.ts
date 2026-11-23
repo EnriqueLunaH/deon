@@ -17,7 +17,7 @@ export class SceneManager {
   private updateCallbacks: Array<(deltaTime: number) => void> = [];
   private lastTime: number = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement) {
     // Inicializar escena
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0xcccccc); // Fondo gris neutral
@@ -30,7 +30,8 @@ export class SceneManager {
     this.renderer = this.createRenderer(canvas);
 
     // Manejar redimensionamiento
-    window.addEventListener('resize', () => this.onWindowResize());
+    const resizeObserver = new ResizeObserver(() => this.onWindowResize());
+    resizeObserver.observe(canvas);
 
     // Iniciar loop de animación
     this.animate();
@@ -40,8 +41,8 @@ export class SceneManager {
    * Crear cámara con perspectiva inicial para vista de trabajo
    */
   private createCamera(): THREE.PerspectiveCamera {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const width = Math.max(this.canvas.clientWidth, 1);
+    const height = Math.max(this.canvas.clientHeight, 1);
     const camera = new THREE.PerspectiveCamera(
       75, // FOV
       width / height, // Aspect ratio
@@ -68,8 +69,8 @@ export class SceneManager {
       powerPreference: 'high-performance'
     });
 
-    renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Limitar a 2x para performance
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.0;
@@ -85,12 +86,12 @@ export class SceneManager {
    * Manejar redimensionamiento de ventana
    */
   private onWindowResize(): void {
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    if (!width || !height) return;
 
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
   }
 
   /**
