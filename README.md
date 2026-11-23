@@ -1,55 +1,38 @@
 # Deon
 
-Deon is an interactive 3D atlas and electronics workbench built with Three.js,
-TypeScript and Vite.
+Deon is a first-person game set in an original miniature city. The game opens
+at a worktable in the central park. The surrounding streets, shops and blocks
+form a continuous 800 × 800 meter city at one meter per world unit.
 
-## Run locally
+## Play
 
-Use Node.js 20.19.x or later in the 20.x line, or Node.js 22.12 or later. The
-3D views require a browser with WebGL 2.
+Use Node.js 20.19.x or later in the 20.x line, or Node.js 22.12 or later, and
+a browser with WebGL 2.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. Run `npm exec -- tsc --noEmit` to check types.
-Use `npm run build` to produce the static app in `dist/` and
-`npm run preview` to serve that build locally.
-
-## World Atlas
-
-The atlas opens at **Lantern Quarter**, an original street diorama with
-storefronts, tiled roofs, rooftop planters, utility wires, paper lanterns and a
-moving tram. **Regional map** opens a raised terrain model of the fictional
-Aonami Coast. Select the inset map pin to return to the street.
-
-The region represents an **800 × 800 km** area at 10 km per world unit. Lantern
-Quarter represents **110 × 95 m** at 5 m per world unit. Both views use their
-own scale and update the scale bar as you zoom. The terrain's vertical scale is
-exaggerated to make the relief visible. Models, terrain and signs are generated
-locally with no external asset requests.
+Open the URL printed by Vite. The game immediately shows the worktable.
 
 | Action | Control |
 | --- | --- |
-| Orbit | Drag or use one finger |
-| Pan | Right-drag, use two fingers, or focus the canvas and press the arrow keys |
-| Zoom | Scroll, pinch, use the view buttons, or focus the canvas and press + or − |
-| Reset | Select the reset button or focus the canvas and press R |
+| Walk | WASD or arrow keys |
+| Run | Hold Shift while moving |
+| Look | Click the scene and move the mouse, or drag if pointer lock is unavailable |
+| Release the cursor | Escape |
+| Return to the table | R |
+| Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-## Circuit Workbench
+## Development
 
-Use **Circuit Workbench** in the header to open the original 170-hole breadboard
-and desk. Drag to orbit, scroll to zoom, use WASD to pan, and press R to reset.
-Component placement and electrical simulation are planned features.
+Check types with `npm exec -- tsc --noEmit`. Use `npm run build` to produce the
+static game in `dist/` and `npm run preview` to serve it locally.
 
-## Source
-
-- `src/diorama/` generates the street geometry, regional terrain and inset map.
-- `src/systems/DioramaManager.ts` renders the atlas and manages the camera.
-- `src/workbench.ts` initializes the electronics workbench.
-- `.kiro/steering/project.md` provides project context for Kiro.
-
-## License
+- `src/game/city.ts` builds the city blocks, park paths, and collision footprints.
+- `src/game/worktable.ts` builds the worktable and its 170-hole breadboard.
+- `src/game/player.ts` handles first-person movement and the starting position.
+- `src/diorama/` contains the handcrafted shop geometry and instancing helpers.
 
 [MIT](LICENSE)

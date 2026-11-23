@@ -4,24 +4,22 @@ inclusion: always
 
 # Deon
 
-Deon is a browser-based world atlas and 3D electronics workbench built with
-TypeScript, Three.js and Vite. The atlas has two representations of the fictional
-Aonami Coast. The regional model spans 800 × 800 km. Lantern Quarter is a
-110 × 95 m street diorama linked to a point on that map.
+Deon is a first-person Three.js game. The player starts facing a worktable in
+the central park of an 800 × 800 meter miniature city. One world unit is one
+meter. The game opens directly to its WebGL canvas.
 
 ## Project structure
 
-- `src/main.ts` loads the atlas or the circuit workbench based on the URL.
-- `src/atlas.ts` connects the navigation, map pin and scale bar to the atlas.
-- `src/diorama/` generates the terrain, street, tram and signs.
-- `src/systems/DioramaManager.ts` manages the atlas renderer and camera.
-- `src/workbench.ts` starts the workbench with the original camera and mesh systems.
+- `src/game/game.ts` owns the renderer, camera, lighting and frame loop.
+- `src/game/city.ts` builds the continuous city and park.
+- `src/game/player.ts` handles first-person controls, collisions and spawn.
+- `src/game/worktable.ts` models the worktable and breadboard.
+- `src/diorama/` holds reusable architecture and instanced geometry.
 
 ## Development
 
-- Install locked dependencies with `npm ci` and start Vite with `npm run dev`.
+- Run `npm ci` and `npm run dev` for local development.
 - Check types with `npm exec -- tsc --noEmit` and build with `npm run build`.
-- Verify both atlas views, the camera controls, the location pin and the
-  electronics workbench when changing rendering or input.
-- Keep atlas model units and the reported scale in sync. Batch repeated
-  geometry and use the same terrain function for the inset map and 3D region.
+- Verify that the opening view shows the table, the player can move through the
+  park, and reset returns to the table.
+- Keep coordinates in meters and batch repeating geometry.

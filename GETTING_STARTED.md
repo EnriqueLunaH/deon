@@ -1,16 +1,13 @@
 # Getting Started
 
 1. Install a supported version of Node.js and use a browser with WebGL 2.
-   See the [README](README.md#run-locally) for versions.
+   See [the requirements](README.md#play).
 2. From the project directory, run `npm ci`.
-3. Start Vite with `npm run dev` and open the URL it prints.
-4. Drag to orbit around Lantern Quarter. Use **Regional map** in the Explore
-   panel to see the 800 × 800 km Aonami Coast, then select the map pin to return.
-5. Use **Circuit Workbench** in the header to open the electronics scene.
+3. Run `npm run dev` and open the URL it prints. You start facing the worktable in
+   the park.
+4. Walk with WASD or the arrow keys. Click and move the mouse to look around,
+   hold Shift to run, and press R to return to the table. On a touch screen,
+   drag on the left to walk and on the right to look.
 
-Run `npm exec -- tsc --noEmit` to check types and `npm run build` to prepare
-the static site. Run `npm run preview` to verify the production build.
-
-If port 5173 is in use, run `npm run dev -- --port 3000`. If the 3D view cannot
-start, check that hardware acceleration and WebGL 2 are available in the
-browser.
+Run `npm exec -- tsc --noEmit` to check types and `npm run build` to prepare the
+static game. Run `npm run preview` to verify the production build.

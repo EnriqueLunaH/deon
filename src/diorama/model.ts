@@ -12,23 +12,23 @@ type Shape = keyof typeof shapes;
 type Coordinates = [number, number, number];
 const origin: Coordinates = [0, 0, 0];
 
-/** Batches repeating details into one draw call per shape, color and shadow setting. */
+/** Batches repeating details into one draw call per shape and shadow setting. */
 export class Model {
   private batches = new Map<string, {
     shape: Shape;
-    color: number;
     shadows: boolean;
-    transforms: THREE.Matrix4[];
+    instances: { transform: THREE.Matrix4; color: number }[];
   }>();
   private object = new THREE.Object3D();
 
-  constructor(private group: THREE.Group) {}
+  constructor(private group: THREE.Group, private castShadows = true) {}
 
   part(shape: Shape, color: number, position: Coordinates, size: Coordinates, rotation = origin, shadows = true): void {
-    const key = `${shape}:${color}:${shadows}`;
+    shadows = shadows && this.castShadows;
+    const key = `${shape}:${shadows}`;
     let batch = this.batches.get(key);
     if (!batch) {
-      batch = { shape, color, shadows, transforms: [] };
+      batch = { shape, shadows, instances: [] };
       this.batches.set(key, batch);
     }
 
@@ -36,7 +36,7 @@ export class Model {
     this.object.scale.set(...size);
     this.object.rotation.set(...rotation);
     this.object.updateMatrix();
-    batch.transforms.push(this.object.matrix.clone());
+    batch.instances.push({ transform: this.object.matrix.clone(), color });
   }
 
   box(color: number, x: number, y: number, z: number, width: number, height: number, depth: number, rotation = origin): void {
@@ -53,12 +53,16 @@ export class Model {
   }
 
   finish(): void {
-    for (const { shape, color, shadows, transforms } of this.batches.values()) {
-      const material = new THREE.MeshStandardMaterial({ color, roughness: 0.86 });
-      const mesh = new THREE.InstancedMesh(shapes[shape], material, transforms.length);
-      transforms.forEach((transform, index) => mesh.setMatrixAt(index, transform));
+    const colorValue = new THREE.Color();
+    for (const { shape, shadows, instances } of this.batches.values()) {
+      const material = new THREE.MeshStandardMaterial({ roughness: 0.86 });
+      const mesh = new THREE.InstancedMesh(shapes[shape], material, instances.length);
+      instances.forEach(({ transform, color }, index) => {
+        mesh.setMatrixAt(index, transform);
+        mesh.setColorAt(index, colorValue.setHex(color));
+      });
       mesh.castShadow = shadows;
-      mesh.receiveShadow = shadows;
+      mesh.receiveShadow = true;
       this.group.add(mesh);
     }
   }

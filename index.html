@@ -3,93 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f8f6ef" />
-    <meta name="description" content="Explore Lantern Quarter, an interactive miniature on the Aonami Coast." />
-    <title>Deon · Lantern Quarter</title>
+    <meta name="theme-color" content="#b7dbd1" />
+    <meta name="description" content="A first-person game set in a miniature city." />
+    <title>Deon</title>
     <link rel="stylesheet" href="/src/styles.css" />
   </head>
   <body>
-    <header class="site-header">
-      <div class="header-inner">
-        <a class="brand" href="./" aria-label="Deon home"><span class="brand-mark" aria-hidden="true"></span>deon<span class="brand-divider"></span><span class="brand-section">World Atlas</span></a>
-        <nav aria-label="Explore Deon">
-          <a id="atlas-link" href="./">Atlas</a>
-          <a id="bench-link" href="?view=workbench">Circuit Workbench <span aria-hidden="true">↗</span></a>
-        </nav>
-      </div>
-    </header>
-
-    <main class="page">
-      <section id="atlas" aria-labelledby="atlas-title" hidden>
-        <header class="page-heading">
-          <div>
-            <p class="eyebrow"><span aria-hidden="true"></span>Aonami Coast <span class="breadcrumb" aria-hidden="true">/</span> <span id="view-breadcrumb">Street level</span></p>
-            <h1 id="atlas-title">Lantern Quarter</h1>
-          </div>
-          <p id="atlas-description">Follow the tram past the shops and rooftops of a miniature coastal neighborhood.</p>
-        </header>
-
-        <div class="atlas-layout">
-          <figure class="scene-frame">
-            <div class="scene" id="atlas-scene">
-              <canvas id="atlas-canvas" tabindex="0" aria-label="Interactive 3D view. Arrow keys pan, plus and minus zoom, R resets the camera."></canvas>
-              <p id="atlas-error" class="scene-error" role="status" hidden>The 3D view needs a browser with WebGL 2.</p>
-              <div class="scene-scale" aria-hidden="true"><span id="scale-value">25 m</span><span id="scale-bar"></span></div>
-              <div class="scene-tools" role="group" aria-label="Camera controls">
-                <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
-                <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-                <button type="button" id="reset-view" aria-label="Reset camera" title="Reset camera (R)">↺</button>
-              </div>
-            </div>
-            <figcaption><span><span class="status-dot" aria-hidden="true"></span>Interactive 3D scene</span><span>Drag to orbit <b aria-hidden="true">·</b> Scroll or pinch to zoom</span></figcaption>
-          </figure>
-
-          <aside class="atlas-sidebar" aria-label="Atlas navigation">
-            <section class="panel" aria-labelledby="layers-heading">
-              <h2 id="layers-heading">Explore</h2>
-              <div class="view-options" role="group" aria-label="Map scale">
-                <button class="view-option" id="district-view" type="button" aria-pressed="true">
-                  <span class="view-icon district-icon" aria-hidden="true"></span>
-                  <span><strong>Street diorama</strong><small>Lantern Quarter</small></span>
-                  <span class="view-arrow" aria-hidden="true">→</span>
-                </button>
-                <button class="view-option" id="region-view" type="button" aria-pressed="false">
-                  <span class="view-icon region-icon" aria-hidden="true"></span>
-                  <span><strong>Regional map</strong><small>Aonami Coast</small></span>
-                  <span class="view-arrow" aria-hidden="true">→</span>
-                </button>
-              </div>
-            </section>
-
-            <section class="panel map-panel" aria-labelledby="map-heading">
-              <h2 id="map-heading">Region overview</h2>
-              <div class="map-inset">
-                <canvas id="region-map" width="440" height="320" aria-hidden="true"></canvas>
-                <span class="map-north" aria-label="North">↑<br />N</span>
-                <button type="button" id="map-pin" class="map-pin" aria-label="Focus on Lantern Quarter" title="Lantern Quarter"></button>
-              </div>
-              <dl class="map-meta">
-                <div><dt>Region size</dt><dd>800 × 800 km</dd></div>
-                <div><dt>Street model</dt><dd>110 × 95 m</dd></div>
-              </dl>
-            </section>
-          </aside>
-        </div>
-      </section>
-
-      <section id="workbench" aria-labelledby="workbench-title" hidden>
-        <header class="page-heading">
-          <div><p class="eyebrow"><span aria-hidden="true"></span>Deon / Electronics</p><h1 id="workbench-title">Circuit Workbench</h1></div>
-          <p>Explore the 170-hole breadboard and adjust the camera around the desktop.</p>
-        </header>
-        <figure class="scene-frame">
-          <div class="scene workbench-scene">
-            <canvas id="workbench-canvas" aria-label="3D electronics workbench"></canvas>
-            <p id="workbench-error" class="scene-error" role="status" hidden>The 3D view needs a browser with WebGL 2.</p>
-          </div>
-          <figcaption><span id="workbench-fps"></span><span>Drag to orbit <b aria-hidden="true">·</b> Scroll to zoom <b aria-hidden="true">·</b> WASD to pan <b aria-hidden="true">·</b> R to reset</span></figcaption>
-        </figure>
-      </section>
+    <main>
+      <canvas id="game" tabindex="0" aria-label="Deon. Move with WASD or the arrow keys. Click to look around. Press R to return to the table."></canvas>
+      <p id="game-error" role="alert" hidden>Deon needs a browser with WebGL 2.</p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
