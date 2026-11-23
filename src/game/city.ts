@@ -4,6 +4,9 @@ import { createMarketRow, createTram, planter, tree } from '../diorama/neighborh
 import { createWorktable, tableSize } from './worktable';
 
 export const citySize = 800;
+const lawnHeight = 0.035;
+export const parkTablePosition = { x: 7.9, y: lawnHeight, z: -1.6 };
+
 const blockCount = 9;
 const blockSize = citySize / blockCount;
 const roadWidth = 13;
@@ -51,7 +54,8 @@ function park(parent: THREE.Group, obstacles: Footprint[]): void {
   parent.add(details);
   const model = new Model(details);
   const ground = new Model(parent, false);
-  ground.box(0x839665, 0, -0.06, 0, lotSize, 0.19, lotSize);
+  const lawnThickness = 0.19;
+  ground.box(0x839665, 0, lawnHeight - lawnThickness / 2, 0, lotSize, lawnThickness, lotSize);
   ground.box(concrete, 0, 0.024, 0, 10.7, 0.075, 22.6);
   ground.box(path, 0, 0.036, 0, 6.64, 0.066, lotSize - 1);
   ground.box(path, 0, 0.032, -8.5, lotSize - 1, 0.062, 5.4);
@@ -124,9 +128,10 @@ function park(parent: THREE.Group, obstacles: Footprint[]): void {
   parent.add(market);
   obstacles.push({ x: 0.48, z: -29.04, width: 16.95, depth: 10.85 });
   const table = createWorktable();
-  table.position.y = 0.11;
+  const { x, y, z } = parkTablePosition;
+  table.position.set(x, y, z);
   parent.add(table);
-  obstacles.push({ x: 0, z: 0, width: tableSize.width, depth: tableSize.depth });
+  obstacles.push({ x, z, width: tableSize.width, depth: tableSize.depth });
 }
 
 function building(model: Model, obstacles: Footprint[], random: () => number, x: number, z: number): void {

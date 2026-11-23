@@ -1,8 +1,9 @@
 # Deon
 
 Deon is a first-person game set in an original miniature city. The game opens
-at a worktable in the central park. The surrounding streets, shops and blocks
-form a continuous 800 × 800 meter city at one meter per world unit.
+at a worktable on the east lawn of the central park. The surrounding streets,
+shops and blocks form a continuous 800 × 800 meter city at one meter per world
+unit.
 
 ## Play
 

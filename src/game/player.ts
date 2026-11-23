@@ -1,7 +1,11 @@
 import * as THREE from 'three';
-import { citySize, type Footprint } from './city';
+import { citySize, parkTablePosition, type Footprint } from './city';
 
-const spawn = new THREE.Vector3(0, 1.71, 2.66);
+const spawn = new THREE.Vector3(
+  parkTablePosition.x,
+  parkTablePosition.y + 1.6,
+  parkTablePosition.z + 2.66,
+);
 const radius = 0.26;
 const moveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']);
 
