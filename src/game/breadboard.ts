@@ -76,6 +76,7 @@ export interface Pushbutton {
 
 export type CircuitBranch = Led | Resistor;
 export type BoardPart = Jumper | Pushbutton | CircuitBranch;
+export type TerminalIndex = 0 | 1;
 export type SupplyTerminal = 'positive' | 'negative';
 export interface SupplyLeads {
   readonly positive?: Contact;
@@ -84,6 +85,13 @@ export interface SupplyLeads {
 
 export function partContacts(part: BoardPart): readonly [Contact, Contact] {
   return part.kind === 'led' ? [part.anode, part.cathode] : [part.from, part.to];
+}
+
+export function withTerminal(part: BoardPart, terminal: TerminalIndex, contact: Contact): BoardPart {
+  if (part.kind === 'led') {
+    return terminal === 0 ? { ...part, anode: contact } : { ...part, cathode: contact };
+  }
+  return terminal === 0 ? { ...part, from: contact } : { ...part, to: contact };
 }
 
 export function ledFits(anode: Contact, cathode: Contact): boolean {
@@ -97,6 +105,16 @@ export function resistorFits(first: Contact, second: Contact): boolean {
 export function pushbuttonFits(first: Contact, second: Contact): boolean {
   const span = Math.hypot(first.x - second.x, first.y - second.y);
   return span >= 2 * pitch && span <= 6 * pitch;
+}
+
+export function partFits(part: BoardPart): boolean {
+  const [first, second] = partContacts(part);
+  switch (part.kind) {
+    case 'led': return ledFits(first, second);
+    case 'resistor': return resistorFits(first, second);
+    case 'pushbutton': return pushbuttonFits(first, second);
+    case 'jumper': return first !== second;
+  }
 }
 
 export class Breadboard {
@@ -127,14 +145,27 @@ export class Breadboard {
     return this.placedParts.find(part => partContacts(part).includes(contact));
   }
 
+  placementIssue(part: BoardPart, replacing?: BoardPart): 'same-contact' | 'occupied' | 'span' | undefined {
+    const ends = partContacts(part);
+    if (ends[0] === ends[1]) return 'same-contact';
+    for (const contact of ends) {
+      const existing = this.partAt(contact);
+      if ((existing && existing !== replacing) || this.terminalAt(contact)) return 'occupied';
+    }
+    if (!partFits(part)) return 'span';
+  }
+
   insertPart(part: BoardPart, index = this.placedParts.length): boolean {
-    const [first, second] = partContacts(part);
-    if (first === second || this.partAt(first) || this.partAt(second)) return false;
-    if (this.terminalAt(first) || this.terminalAt(second)) return false;
-    if (part.kind === 'led' && !ledFits(first, second)) return false;
-    if (part.kind === 'resistor' && !resistorFits(first, second)) return false;
-    if (part.kind === 'pushbutton' && !pushbuttonFits(first, second)) return false;
+    if (this.placementIssue(part)) return false;
     this.placedParts.splice(index, 0, part);
+    return true;
+  }
+
+  replacePart(part: BoardPart, replacement: BoardPart): boolean {
+    const index = this.placedParts.indexOf(part);
+    if (index === -1 || this.placementIssue(replacement, part)) return false;
+    this.placedParts[index] = replacement;
+    if (part.kind === 'pushbutton') this.pressedButtons.delete(part);
     return true;
   }
 

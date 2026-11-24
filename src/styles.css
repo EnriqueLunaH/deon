@@ -601,6 +601,19 @@ button.diagnostic-row:hover { background: #eef3ed; }
   box-shadow: inset 0 0 0 1px #548c78;
 }
 
+#breadboard-contacts.is-selecting .breadboard-contact.is-movable-terminal {
+  cursor: grab;
+  touch-action: none;
+}
+
+#breadboard-contacts.is-selecting .breadboard-contact.is-moving-terminal {
+  cursor: grabbing;
+  outline: 2px solid #15816a;
+  outline-offset: -1px;
+}
+
+#breadboard-contacts .terminal-drag-preview { z-index: 3; }
+
 .breadboard-actuator {
   position: absolute;
   z-index: 2;

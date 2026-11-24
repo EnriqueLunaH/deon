@@ -40,6 +40,12 @@ Use **Select** to pick a component, jumper, or supply lead before choosing
 exit Select. Delete and Backspace act on the selection in this mode and on
 the focused contact during ordinary editing.
 
+In **Select**, drag either terminal of a jumper, LED, resistor, or pushbutton
+to a free contact. The other terminal stays in place. You can also focus a
+terminal, press **M**, and select a destination with the arrow keys and Enter.
+A move preserves LED polarity and inventory counts. Undo restores the old
+contact and the browser saves the result.
+
 Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
 placements, removals, lead changes and power supply adjustments. A knob
 drag or a numeric edit is undone in one step.
