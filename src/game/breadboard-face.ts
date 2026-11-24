@@ -1,4 +1,4 @@
-import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led, type Pushbutton, type Resistor } from './breadboard';
+import { breadboardFace, contactRows, lowerTerminals, partContacts, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led, type Pushbutton, type Resistor } from './breadboard';
 import { partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
@@ -73,24 +73,64 @@ export function drawBreadboardFace(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-function drawJumper(ctx: CanvasRenderingContext2D, wire: Jumper, selected: boolean): void {
+function jumperPath(wire: Jumper): Path2D {
   const { from, to } = wire;
   const bend = Math.min(50, Math.hypot(to.x - from.x, to.y - from.y) * 0.22);
   const controlY = Math.min(334, (from.y + to.y) / 2 + bend);
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  ctx.quadraticCurveTo((from.x + to.x) / 2, controlY, to.x, to.y);
+  const path = new Path2D();
+  path.moveTo(from.x, from.y);
+  path.quadraticCurveTo((from.x + to.x) / 2, controlY, to.x, to.y);
+  return path;
+}
+
+function drawJumper(ctx: CanvasRenderingContext2D, wire: Jumper, selected: boolean): void {
+  const path = jumperPath(wire);
   if (selected) {
     ctx.lineWidth = 10;
     ctx.strokeStyle = '#65c4ac';
-    ctx.stroke();
+    ctx.stroke(path);
   }
   ctx.lineWidth = 6;
   ctx.strokeStyle = '#242d2a';
-  ctx.stroke();
+  ctx.stroke(path);
   ctx.lineWidth = 3.5;
   ctx.strokeStyle = partColors[wire.color].hex;
-  ctx.stroke();
+  ctx.stroke(path);
+}
+
+export function pickBreadboardPart(ctx: CanvasRenderingContext2D, parts: readonly BoardPart[], x: number, y: number): BoardPart | undefined {
+  // Component bodies are painted above jumpers. Within each layer, pick the
+  // last part drawn when several visible shapes overlap.
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (part.kind === 'jumper') continue;
+    const [from, to] = partContacts(part);
+    const px = x - (from.x + to.x) / 2;
+    const py = y - (from.y + to.y) / 2;
+    if (part.kind === 'led') {
+      if (Math.hypot(px, py) <= 11) return part;
+      continue;
+    }
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    const along = Math.abs((px * dx + py * dy) / length);
+    const across = Math.abs((py * dx - px * dy) / length);
+    if (part.kind === 'resistor' ? along <= 19 && across <= 9 : along <= 13 && across <= 13) return part;
+  }
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 12;
+  let wire: Jumper | undefined;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const part = parts[i];
+    if (part.kind === 'jumper' && ctx.isPointInStroke(jumperPath(part), x, y)) {
+      wire = part;
+      break;
+    }
+  }
+  ctx.restore();
+  return wire;
 }
 
 function drawPins(ctx: CanvasRenderingContext2D, halfSpan: number): void {

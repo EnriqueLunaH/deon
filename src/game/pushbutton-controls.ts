@@ -1,7 +1,7 @@
 import { breadboardFace, type Breadboard, type Pushbutton } from './breadboard';
 
-export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, isRemoving: () => boolean,
-  onChange: () => void, onRemove: (part: Pushbutton) => void) {
+export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, isSelecting: () => boolean,
+  onChange: () => void, onSelect: (part: Pushbutton) => void) {
   const controls = new Map<Pushbutton, { button: HTMLButtonElement; endpoints: string; release: () => boolean }>();
   const byButton = new Map<HTMLButtonElement, Pushbutton>();
 
@@ -22,7 +22,7 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
       if (board.setPressed(part, pointer !== undefined || heldKey !== undefined)) onChange();
     }
     button.addEventListener('pointerdown', event => {
-      if (isRemoving() || pointer !== undefined || event.button !== 0) return;
+      if (isSelecting() || pointer !== undefined || event.button !== 0) return;
       button.setPointerCapture(event.pointerId);
       pointer = event.pointerId;
       update();
@@ -38,7 +38,7 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
     button.addEventListener('contextmenu', event => event.preventDefault());
 
     button.addEventListener('keydown', event => {
-      if (isRemoving() || (event.key !== ' ' && event.key !== 'Enter')) return;
+      if (isSelecting() || (event.key !== ' ' && event.key !== 'Enter')) return;
       event.preventDefault();
       if (event.repeat || heldKey !== undefined) return;
       heldKey = event.key;
@@ -56,7 +56,7 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
       update();
     });
     button.addEventListener('click', () => {
-      if (isRemoving()) onRemove(part);
+      if (isSelecting()) onSelect(part);
     });
     return {
       button,
@@ -83,7 +83,7 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
   return {
     releaseAll,
     partFor(button: HTMLButtonElement) { return byButton.get(button); },
-    render() {
+    render(selection?: Pushbutton) {
       const installed = new Set(board.parts.filter(part => part.kind === 'pushbutton'));
       for (const [part, { button }] of controls) {
         if (installed.has(part)) continue;
@@ -94,9 +94,9 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
       for (const part of installed) {
         const control = controls.get(part) ?? mount(part);
         controls.set(part, control);
-        control.button.title = `${isRemoving() ? 'Remove' : 'Hold'} ${control.endpoints}`;
+        control.button.title = `${isSelecting() ? 'Select' : 'Hold'} ${control.endpoints}`;
         control.button.setAttribute('aria-label', control.button.title);
-        control.button.setAttribute('aria-pressed', String(board.isPressed(part)));
+        control.button.setAttribute('aria-pressed', String(isSelecting() ? part === selection : board.isPressed(part)));
       }
     },
   };
