@@ -11,7 +11,27 @@
   <body>
     <main>
       <canvas id="game" tabindex="0" aria-label="Deon. Move with WASD or the arrow keys. Click to look around. Press R to return to the table."></canvas>
+      <div id="game-hud" hidden>
+        <button id="use-breadboard" type="button" hidden>Use breadboard <kbd>E</kbd></button>
+        <div id="game-hotbar" class="hotbar" role="group" aria-label="Jumper inventory"></div>
+      </div>
       <p id="game-error" role="alert" hidden>Deon needs a browser with WebGL 2.</p>
+      <dialog id="breadboard-panel" aria-labelledby="breadboard-title">
+        <header class="breadboard-header">
+          <h1 id="breadboard-title">Breadboard</h1>
+          <button id="breadboard-close" type="button">Back to worktable</button>
+        </header>
+        <div class="breadboard-tools" role="group" aria-label="Tools">
+          <button id="breadboard-wire" type="button" aria-pressed="true" autofocus>Jumpers</button>
+          <button id="breadboard-probe" type="button" aria-pressed="false">Continuity</button>
+          <button id="breadboard-remove" type="button" hidden>Remove jumper</button>
+        </div>
+        <div class="breadboard-viewport">
+          <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select."></div>
+        </div>
+        <p id="breadboard-status" role="status"></p>
+        <div id="breadboard-hotbar" class="hotbar" role="group" aria-label="Jumper inventory"></div>
+      </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

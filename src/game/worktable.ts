@@ -1,8 +1,29 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture } from '../diorama/model';
+import { breadboardSize } from './breadboard';
 
 export const tableSize = { width: 2.82, depth: 1.18, height: 0.99 };
+
+export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Texture): void {
+  const { width, depth, height } = breadboardSize;
+  const board = new THREE.Group();
+  board.position.set(0, tableSize.height + 0.002, 0.23);
+
+  const body = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 2, 0.0012),
+    new THREE.MeshStandardMaterial({ color: 0xdeddd1, roughness: 0.8 }));
+  body.position.y = height / 2;
+  body.castShadow = body.receiveShadow = true;
+  board.add(body);
+
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.0024, depth - 0.0024),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 }));
+  face.rotation.x = -Math.PI / 2;
+  face.position.y = height + 0.0001;
+  face.receiveShadow = true;
+  board.add(face);
+  table.add(board);
+}
 
 function addCuttingMat(group: THREE.Group): void {
   const canvas = document.createElement('canvas');

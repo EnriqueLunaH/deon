@@ -11,6 +11,7 @@ const moveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft
 
 export class Player {
   private keys = new Set<string>();
+  private controlsEnabled = true;
   private yaw = 0;
   private pitch = 0;
   private lookPointer: number | null = null;
@@ -30,7 +31,7 @@ export class Player {
       if (document.pointerLockElement !== canvas) this.clearInput();
     });
     document.addEventListener('mousemove', event => {
-      if (document.pointerLockElement === canvas) this.look(event.movementX, event.movementY);
+      if (this.controlsEnabled && document.pointerLockElement === canvas) this.look(event.movementX, event.movementY);
     });
     canvas.addEventListener('pointerdown', this.pointerDown);
     canvas.addEventListener('pointermove', this.pointerMove);
@@ -53,7 +54,13 @@ export class Player {
     this.movePointer = this.lookPointer = null;
   };
 
+  setControlsEnabled(enabled: boolean): void {
+    this.controlsEnabled = enabled;
+    this.clearInput();
+  }
+
   private keyDown = (event: KeyboardEvent): void => {
+    if (!this.controlsEnabled) return;
     const key = event.key.toLowerCase();
     if (key === 'r') this.reset();
     if (!moveKeys.has(key)) return;
@@ -66,7 +73,7 @@ export class Player {
   };
 
   private pointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || document.pointerLockElement === this.canvas) return;
+    if (!this.controlsEnabled || event.button !== 0 || document.pointerLockElement === this.canvas) return;
     this.canvas.focus({ preventScroll: true });
     this.canvas.setPointerCapture(event.pointerId);
     if (event.pointerType === 'touch' && event.clientX < this.canvas.clientWidth / 2) {

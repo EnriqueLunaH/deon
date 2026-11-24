@@ -49,7 +49,7 @@ function lamp(model: Model, x: number, z: number, height: number): void {
   model.box(darkMetal, x, height - 0.31, z, 0.44, 0.065, 0.44);
 }
 
-function park(parent: THREE.Group, obstacles: Footprint[]): void {
+function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
   const details = new THREE.Group();
   parent.add(details);
   const model = new Model(details);
@@ -132,6 +132,7 @@ function park(parent: THREE.Group, obstacles: Footprint[]): void {
   table.position.set(x, y, z);
   parent.add(table);
   obstacles.push({ x, z, width: tableSize.width, depth: tableSize.depth });
+  return table;
 }
 
 function building(model: Model, obstacles: Footprint[], random: () => number, x: number, z: number): void {
@@ -249,12 +250,12 @@ function createRoads(parent: THREE.Group): number {
   return railZ;
 }
 
-export function createCity(): { group: THREE.Group; obstacles: Footprint[]; update: (time: number) => void } {
+export function createCity() {
   const group = new THREE.Group();
   const obstacles: Footprint[] = [];
   const rail = createRoads(group);
   createBlocks(group, obstacles);
-  park(group, obstacles);
+  const worktable = park(group, obstacles);
   const car = createTram(group);
   car.position.set(-28, 0.04, rail);
   // A baked contact patch follows the tram without invalidating the park's shadow map.
@@ -266,7 +267,8 @@ export function createCity(): { group: THREE.Group; obstacles: Footprint[]; upda
   return {
     group,
     obstacles,
-    update(time) {
+    worktable,
+    update(time: number) {
       car.position.x = ((time * 8 + 369) % 794) - 397;
     },
   };

@@ -24,7 +24,17 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Look | Click the scene and move the mouse, or drag if pointer lock is unavailable |
 | Release the cursor | Escape |
 | Return to the table | R |
+| Use the breadboard near the table | E or **Use breadboard** |
+| Select a cable | 1–7, scroll over the scene or hotbar, or click or tap a slot |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
+
+The hotbar starts with 64 cables of each of seven colors. At the 830-contact
+breadboard, select two free contacts in **Jumpers** to insert a jumper of the
+active color. Select either end and choose **Remove jumper** to return the
+cable to its slot. In **Continuity**, select two contacts to
+check continuity. The first probe highlights all contacts it can reach,
+including connections through jumpers. Use the arrow keys to move between
+contacts and Enter to select one.
 
 ## Development
 
@@ -32,7 +42,8 @@ Check types with `npm exec -- tsc --noEmit`. Use `npm run build` to produce the
 static game in `dist/` and `npm run preview` to serve it locally.
 
 - `src/game/city.ts` builds the city blocks, park paths, and collision footprints.
-- `src/game/worktable.ts` builds the worktable and its cutting mat.
+- `src/game/worktable.ts` builds the worktable, its cutting mat, and the breadboard prop.
+- `src/game/breadboard.ts` defines the contact layout and electrical continuity.
 - `src/game/player.ts` handles first-person movement and the starting position.
 - `src/diorama/` contains the handcrafted shop geometry and instancing helpers.
 

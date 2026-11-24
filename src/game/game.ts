@@ -1,6 +1,12 @@
 import * as THREE from 'three';
-import { createCity } from './city';
+import { canvasTexture } from '../diorama/model';
+import { createFaceCanvas, drawBreadboardFace, drawJumpers } from './breadboard-face';
+import { mountBreadboardPanel } from './breadboard-panel';
+import { createCity, parkTablePosition } from './city';
+import { bindHotbarWheel, mountHotbar } from './hotbar';
+import { CableInventory, cableSlots } from './inventory';
 import { Player } from './player';
+import { addBreadboardToWorktable } from './worktable';
 
 export function startGame(canvas: HTMLCanvasElement): void {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -31,6 +37,54 @@ export function startGame(canvas: HTMLCanvasElement): void {
   scene.add(sun, sun.target, fill);
 
   let needsRender = true;
+  const face = createFaceCanvas();
+  drawBreadboardFace(face.getContext('2d')!);
+  const worldFace = createFaceCanvas();
+  const worldContext = worldFace.getContext('2d')!;
+  worldContext.drawImage(face, 0, 0);
+  const boardTexture = canvasTexture(worldFace);
+  addBreadboardToWorktable(city.worktable, boardTexture);
+
+  const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
+  const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
+  const inventory = new CableInventory();
+  for (const bar of document.querySelectorAll<HTMLElement>('.hotbar')) {
+    mountHotbar(bar, inventory);
+    bindHotbarWheel(bar, inventory);
+  }
+  bindHotbarWheel(canvas, inventory);
+  document.querySelector<HTMLElement>('#game-hud')!.hidden = false;
+  mountBreadboardPanel(dialog, face, inventory, wires => {
+    worldContext.drawImage(face, 0, 0);
+    drawJumpers(worldContext, wires);
+    boardTexture.needsUpdate = true;
+    needsRender = true;
+  });
+  const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
+    camera.position.z - parkTablePosition.z) <= 3.5;
+  const openBoard = () => {
+    if (!nearTable() || dialog.open) return;
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    player.setControlsEnabled(false);
+    dialog.showModal();
+  };
+  useBoard.addEventListener('click', openBoard);
+  window.addEventListener('keydown', event => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    const slot = Number(event.key) - 1;
+    if (cableSlots[slot] !== undefined) {
+      event.preventDefault();
+      inventory.select(slot);
+    } else if (event.key.toLowerCase() === 'e') {
+      openBoard();
+    }
+  });
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    player.setControlsEnabled(true);
+    useBoard.focus({ preventScroll: true });
+  });
+
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = canvas;
     if (!width || !height) return;
@@ -55,6 +109,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
     const delta = lastFrame === undefined ? 0 : Math.min((time - lastFrame) / 1000, 0.1);
     lastFrame = time;
     player.update(delta);
+    useBoard.toggleAttribute('hidden', !nearTable());
     if (motion.matches && !needsRender && lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
 
     const x = Math.round(camera.position.x / 8) * 8;
