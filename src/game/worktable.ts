@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Model, canvasTexture } from '../diorama/model';
 import { breadboardFace, breadboardSize, type SupplyLeads } from './breadboard';
 import type { SupplyReadback } from './power-supply';
+import { voltageKnobDegrees } from './voltage-knob';
 
 export const tableSize = { width: 2.82, depth: 1.18, height: 0.99 };
 const boardDepthPosition = 0.23;
@@ -28,7 +29,7 @@ export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Text
   table.add(board);
 }
 
-export function addPowerSupplyToWorktable(table: THREE.Group): (power: SupplyReadback, leads: SupplyLeads) => void {
+export function addPowerSupplyToWorktable(table: THREE.Group) {
   const width = 0.21;
   const height = 0.105;
   const depth = 0.15;
@@ -54,8 +55,13 @@ export function addPowerSupplyToWorktable(table: THREE.Group): (power: SupplyRea
   const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.01, 16),
     new THREE.MeshStandardMaterial({ color: 0x262d2a }));
   knob.rotation.x = Math.PI / 2;
-  knob.position.set(0.061, 0.02, depth / 2 + 0.004);
-  supply.add(knob);
+  const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.0025, 0.007, 0.001),
+    new THREE.MeshStandardMaterial({ color: 0xe8f2de }));
+  indicator.position.set(0, 0.008, 0.0055);
+  const dial = new THREE.Group();
+  dial.position.set(0.061, 0.02, depth / 2 + 0.004);
+  dial.add(knob, indicator);
+  supply.add(dial);
 
   const terminals = [
     { terminal: 'positive', x: 0.035, color: 0xb43c36 },
@@ -72,7 +78,8 @@ export function addPowerSupplyToWorktable(table: THREE.Group): (power: SupplyRea
   }
 
   let previousLeads: SupplyLeads | undefined;
-  return (power, leads) => {
+  function update(power: SupplyReadback, leads: SupplyLeads, setVoltage: number): void {
+    dial.rotation.z = THREE.MathUtils.degToRad(-voltageKnobDegrees(setVoltage));
     ctx.fillStyle = '#102520';
     ctx.fillRect(0, 0, 256, 120);
     ctx.fillStyle = power.mode === 'Off' ? '#9eaea3' : '#9fe9c3';
@@ -105,7 +112,8 @@ export function addPowerSupplyToWorktable(table: THREE.Group): (power: SupplyRea
       cables.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 30, 0.0018, 6),
         new THREE.MeshStandardMaterial({ color, roughness: 0.75 })));
     }
-  };
+  }
+  return { target: supply, update };
 }
 
 function addCuttingMat(group: THREE.Group): void {

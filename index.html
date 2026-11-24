@@ -35,10 +35,20 @@
             <span id="supply-mode" role="status">Off</span>
           </div>
           <div class="supply-controls">
-            <label>Voltage (V)<input id="supply-set-voltage" type="number" min="0" max="12" step="0.1" inputmode="decimal"></label>
+            <div class="supply-voltage">
+              <div id="supply-voltage-knob" role="slider" tabindex="0" aria-label="Set voltage"
+                aria-orientation="vertical" aria-describedby="supply-voltage-help"></div>
+              <div class="supply-voltage-entry">
+                <label for="supply-set-voltage">Set voltage (V)</label>
+                <button id="supply-voltage-down" type="button" aria-label="Decrease voltage by 0.1 volts">−</button>
+                <input id="supply-set-voltage" type="number" aria-label="Set voltage in volts" inputmode="decimal">
+                <button id="supply-voltage-up" type="button" aria-label="Increase voltage by 0.1 volts">+</button>
+              </div>
+            </div>
             <label>Current limit (mA)<input id="supply-set-current" type="number" min="1" max="100" step="1" inputmode="decimal"></label>
             <button id="supply-output" type="button" aria-pressed="false">Output off</button>
           </div>
+          <p id="supply-voltage-help">Drag up or down to turn. Arrow keys adjust by 0.1 V and Page Up or Page Down by 1 V.</p>
           <div class="supply-leads" role="group" aria-label="Output leads">
             <button id="supply-positive" type="button" aria-pressed="false">+ Connect</button>
             <button id="supply-negative" type="button" aria-pressed="false">− Connect</button>

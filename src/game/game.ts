@@ -44,7 +44,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
   worldContext.drawImage(face, 0, 0);
   const boardTexture = canvasTexture(worldFace);
   addBreadboardToWorktable(city.worktable, boardTexture);
-  const updatePowerSupply = addPowerSupplyToWorktable(city.worktable);
+  const powerSupply = addPowerSupplyToWorktable(city.worktable);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
@@ -55,22 +55,51 @@ export function startGame(canvas: HTMLCanvasElement): void {
   }
   bindHotbarWheel(canvas, inventory);
   document.querySelector<HTMLElement>('#game-hud')!.hidden = false;
-  mountBreadboardPanel(dialog, face, inventory, (board, power) => {
+  const workbench = mountBreadboardPanel(dialog, face, inventory, (board, power, setVoltage) => {
     worldContext.drawImage(face, 0, 0);
     drawBreadboardParts(worldContext, board, power);
-    updatePowerSupply(power, board.leads);
+    powerSupply.update(power, board.leads, setVoltage);
     boardTexture.needsUpdate = true;
     needsRender = true;
   });
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
     camera.position.z - parkTablePosition.z) <= 3.5;
-  const openBoard = () => {
+  const openBoard = (fromSupply = false) => {
     if (!nearTable() || dialog.open) return;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     player.setControlsEnabled(false);
     dialog.showModal();
+    if (fromSupply) workbench.focusPowerSupply();
   };
-  useBoard.addEventListener('click', openBoard);
+  useBoard.addEventListener('click', () => openBoard());
+
+  const ray = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  let supplyPress: { pointerId: number; x: number; y: number } | undefined;
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !nearTable() || dialog.open || supplyPress) return;
+    if (document.pointerLockElement === canvas) {
+      pointer.set(0, 0);
+    } else {
+      const bounds = canvas.getBoundingClientRect();
+      pointer.set(2 * (event.clientX - bounds.left) / bounds.width - 1,
+        1 - 2 * (event.clientY - bounds.top) / bounds.height);
+    }
+    ray.setFromCamera(pointer, camera);
+    if (!ray.intersectObject(powerSupply.target).length) return;
+    canvas.setPointerCapture(event.pointerId);
+    supplyPress = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    event.stopImmediatePropagation();
+  }, { capture: true });
+  canvas.addEventListener('pointerup', event => {
+    if (supplyPress?.pointerId !== event.pointerId) return;
+    const { x, y } = supplyPress;
+    supplyPress = undefined;
+    if (Math.hypot(event.clientX - x, event.clientY - y) <= 8) openBoard(true);
+  });
+  canvas.addEventListener('lostpointercapture', event => {
+    if (supplyPress?.pointerId === event.pointerId) supplyPress = undefined;
+  });
   window.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
       event.target instanceof HTMLInputElement) return;

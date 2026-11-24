@@ -14,7 +14,7 @@ function describePart(part: BoardPart, placed = false): string {
 }
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
-  inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback) => void): void {
+  inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void) {
   const board = new Breadboard();
   const settings = { ...defaultSupplySettings };
   let power = readSupply(board, settings);
@@ -116,7 +116,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   function refreshCircuit(message?: string): void {
     power = readSupply(board, settings);
-    onCircuitChange(board, power);
+    onCircuitChange(board, power, settings.voltage);
     render(message);
   }
 
@@ -234,6 +234,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     focusSocket?.focus({ preventScroll: true });
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
-  onCircuitChange(board, power);
+  onCircuitChange(board, power, settings.voltage);
   setTool('jumper');
+  return {
+    focusPowerSupply() {
+      setTool('supply');
+      supply.focusVoltage();
+    },
+  };
 }

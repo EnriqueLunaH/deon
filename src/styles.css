@@ -258,6 +258,62 @@ main:has(#breadboard-panel[open]) #game-hud {
 
 .supply-controls { margin: 0.55rem 0; }
 
+.supply-voltage {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+#supply-voltage-knob {
+  position: relative;
+  box-sizing: border-box;
+  width: 3.4rem;
+  height: 3.4rem;
+  border: 2px solid #192c28;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 38% 30%, #59726a, #283d37 58%, transparent 60%),
+    repeating-conic-gradient(from var(--knob-angle, 0deg), #273c35 0 5deg, #3d554d 5deg 10deg);
+  box-shadow: 0 2px 4px #182b2855;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+#supply-voltage-knob::after {
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: linear-gradient(#e8f2de, #e8f2de) center 2px / 3px 10px no-repeat;
+  transform: rotate(var(--knob-angle, 0deg));
+  content: "";
+}
+
+#supply-voltage-knob:focus-visible {
+  outline: 2px solid #126375;
+  outline-offset: 3px;
+}
+
+.supply-voltage-entry {
+  display: grid;
+  grid-template-columns: auto 4.2rem auto;
+  align-items: end;
+  gap: 0.2rem;
+}
+
+.supply-voltage-entry label { grid-column: 1 / -1; }
+
+.supply-controls .supply-voltage-entry button {
+  min-width: 2.25rem;
+  min-height: 2.3rem;
+}
+
+.supply-controls #supply-set-voltage { min-height: 2.3rem; }
+
+#supply-voltage-help {
+  margin: 0 0 0.55rem;
+  font-size: 0.75rem;
+}
+
 .supply-controls label {
   display: grid;
   gap: 0.15rem;

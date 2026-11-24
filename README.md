@@ -39,6 +39,11 @@ probe highlights the contacts it can reach through the board and jumpers.
 Use the arrow keys to move between contacts and Enter to select one.
 
 Open **Power supply** to use the regulated DC supply on the worktable.
+Click or tap the supply in the scene to open its controls with the voltage
+knob focused. Drag the knob up or down, use the arrow keys for 0.1 V
+steps, or use Page Up and Page Down for 1 V steps. You can also use the
+minus and plus buttons or enter the setpoint directly.
+
 Set the voltage (0–12 V) and current limit (1–100 mA), select each output
 lead and place it in a free contact, then enable the output. To disconnect
 a lead, select it and choose its current contact again.
