@@ -44,6 +44,12 @@ Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
 placements, removals, lead changes and power supply adjustments. A knob
 drag or a numeric edit is undone in one step.
 
+The browser automatically saves the assembled breadboard, supply lead
+connections, and supply settings. Reload the game at the same address in the
+same browser to resume the circuit. Inventory quantities are restored from the
+installed parts. Momentary pushbuttons start released and Undo starts a new
+history after a reload.
+
 Place a normally open **Pushbutton** from **Switches** by selecting two
 highlighted contacts two to six hole spacings apart. Hold the cap with the
 mouse or a finger to connect the terminals. You can also focus the cap

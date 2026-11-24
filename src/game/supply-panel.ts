@@ -1,5 +1,5 @@
 import type { SupplyLeads, SupplyTerminal } from './breadboard';
-import type { SupplyReadback, SupplySettings } from './power-supply';
+import { currentLimitRange, type SupplyReadback, type SupplySettings } from './power-supply';
 import { bindVoltageKnob, voltageRange } from './voltage-knob';
 
 export const supplyTerminals = ['positive', 'negative'] as const;
@@ -23,6 +23,9 @@ export function mountSupplyControls(dialog: HTMLDialogElement, settings: SupplyS
   voltage.min = String(voltageRange.min);
   voltage.max = String(voltageRange.max);
   voltage.step = String(voltageRange.step);
+  current.min = String(currentLimitRange.min);
+  current.max = String(currentLimitRange.max);
+  current.step = String(currentLimitRange.step);
 
   function setSetting<K extends keyof SupplySettings>(key: K, value: SupplySettings[K], edit?: object): void {
     if (settings[key] === value) return;

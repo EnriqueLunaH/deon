@@ -1,9 +1,10 @@
-import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, pushbuttonFits, resistorFits, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
+import { breadboardFace, contactRows, ledFits, partContacts, pushbuttonFits, resistorFits, type BoardPart, type Breadboard, type Contact, type SupplyTerminal } from './breadboard';
 import { createFaceCanvas, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem } from './inventory';
-import { defaultSupplySettings, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
+import { loadWorkbench, saveWorkbench } from './workbench-save';
 
 type Tool = InventoryItem['kind'] | 'probe' | 'voltage' | 'dc';
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
@@ -27,8 +28,7 @@ function describePart(part: BoardPart, placed = false): string {
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
   inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void) {
-  const board = new Breadboard();
-  const settings = { ...defaultSupplySettings };
+  const { board, settings } = loadWorkbench(inventory);
   let power = readSupply(board, settings);
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
@@ -190,6 +190,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     render(message);
   }
 
+  function commitCircuit(message?: string): void {
+    if (!saveWorkbench(board, settings)) {
+      const warning = 'This browser could not save the circuit.';
+      message = message ? `${message} ${warning}` : warning;
+    }
+    refreshCircuit(message);
+  }
+
   const supply = mountSupplyControls(dialog, settings, (previous, key, edit) => {
     const last = history[history.length - 1];
     if (edit && last && 'previous' in last && last.edit === edit) {
@@ -197,7 +205,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     } else {
       history.push({ label: settingLabels[key], previous, edit });
     }
-    refreshCircuit();
+    commitCircuit();
   }, terminal => {
     selecting = false;
     selectedTarget = undefined;
@@ -231,7 +239,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     selectedTerminal = undefined;
     selectedTarget = undefined;
-    refreshCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`);
+    commitCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`);
   }
 
   function changeLead(terminal: SupplyTerminal, contact?: Contact): boolean {
@@ -300,7 +308,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       message = `Disconnected the ${target.terminal} lead.`;
     }
     clearSelection();
-    refreshCircuit(`${message} Use Undo to restore it.`);
+    commitCircuit(`${message} Use Undo to restore it.`);
     if (restoreFocus) {
       for (const [button, contact] of contactsByButton) {
         if (contact !== focusContact) continue;
@@ -322,7 +330,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     history.pop();
     clearSelection();
-    refreshCircuit(`Undid ${last.label}.`);
+    commitCircuit(`Undid ${last.label}.`);
     if (undo.disabled && focusWasUndo) select.focus({ preventScroll: true });
   }
 
@@ -411,7 +419,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       history.push({ label: `placing the ${itemLabel(part)}`, revert: () => uninstallPart(part) });
       first = undefined;
-      refreshCircuit(describePart(part, true));
+      commitCircuit(describePart(part, true));
     } else {
       first = contact;
       selectedTarget = undefined;
