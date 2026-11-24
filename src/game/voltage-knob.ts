@@ -4,22 +4,24 @@ export function voltageKnobDegrees(voltage: number): number {
   return (voltage / voltageRange.max - 0.5) * 270;
 }
 
-export function bindVoltageKnob(knob: HTMLElement, readVoltage: () => number, setVoltage: (value: number) => void) {
+export function bindVoltageKnob(knob: HTMLElement, readVoltage: () => number, setVoltage: (value: number, edit?: object) => void) {
   const pixelsPerStep = 4;
   let drag: { pointer: number; y: number; remainder: number } | undefined;
+  let heldKey: { key: string } | undefined;
 
-  function stepVoltage(steps: number): void {
-    setVoltage(Number((readVoltage() + steps * voltageRange.step).toFixed(10)));
+  function stepVoltage(steps: number, edit?: object): void {
+    setVoltage(Number((readVoltage() + steps * voltageRange.step).toFixed(10)), edit);
   }
 
   knob.addEventListener('keydown', event => {
+    if (!event.repeat || heldKey?.key !== event.key) heldKey = { key: event.key };
     switch (event.key) {
       case 'ArrowUp':
-      case 'ArrowRight': stepVoltage(1); break;
+      case 'ArrowRight': stepVoltage(1, heldKey); break;
       case 'ArrowDown':
-      case 'ArrowLeft': stepVoltage(-1); break;
-      case 'PageUp': stepVoltage(10); break;
-      case 'PageDown': stepVoltage(-10); break;
+      case 'ArrowLeft': stepVoltage(-1, heldKey); break;
+      case 'PageUp': stepVoltage(10, heldKey); break;
+      case 'PageDown': stepVoltage(-10, heldKey); break;
       case 'Home': setVoltage(voltageRange.min); break;
       case 'End': setVoltage(voltageRange.max); break;
       default: return;
@@ -40,7 +42,7 @@ export function bindVoltageKnob(knob: HTMLElement, readVoltage: () => number, se
     const steps = Math.trunc(drag.remainder / pixelsPerStep);
     if (!steps) return;
     drag.remainder -= steps * pixelsPerStep;
-    stepVoltage(steps);
+    stepVoltage(steps, drag);
   });
   const endDrag = (event: PointerEvent) => {
     if (drag?.pointer === event.pointerId) drag = undefined;

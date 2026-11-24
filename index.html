@@ -22,7 +22,8 @@
           <button id="open-inventory" type="button" aria-haspopup="dialog" aria-controls="inventory-panel" aria-keyshortcuts="I" autofocus>Inventory <kbd>I</kbd></button>
           <button id="breadboard-probe" type="button" aria-pressed="false">Continuity</button>
           <button id="breadboard-dc" type="button" aria-pressed="false">DC readings</button>
-          <button id="breadboard-remove" type="button" hidden>Remove part</button>
+          <button id="breadboard-remove" type="button" aria-pressed="false" aria-keyshortcuts="Delete Backspace">Remove</button>
+          <button id="breadboard-undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
         </div>
         <section id="supply-panel" aria-label="DC power supply" hidden>
           <div class="supply-readback" role="group" aria-label="Measured output">

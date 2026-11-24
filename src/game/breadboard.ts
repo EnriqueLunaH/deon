@@ -115,13 +115,13 @@ export class Breadboard {
     return this.placedParts.find(part => partContacts(part).includes(contact));
   }
 
-  insertPart(part: BoardPart): boolean {
+  insertPart(part: BoardPart, index = this.placedParts.length): boolean {
     const [first, second] = partContacts(part);
     if (first === second || this.partAt(first) || this.partAt(second)) return false;
     if (this.terminalAt(first) || this.terminalAt(second)) return false;
     if (part.kind === 'led' && !ledFits(first, second)) return false;
     if (part.kind === 'resistor' && !resistorFits(first, second)) return false;
-    this.placedParts.push(part);
+    this.placedParts.splice(index, 0, part);
     return true;
   }
 

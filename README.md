@@ -34,7 +34,15 @@ and select an item to equip it. At the 830-contact breadboard, select two
 free contacts to place a jumper or resistor. The highlighted contacts show
 where the resistor can reach. Resistors work in either orientation. To place
 an LED, select its anode (+) first and then its cathode (−). Select either
-terminal of a placed part and remove it to return it to its inventory slot.
+terminal of a placed part and choose **Remove** to return it to its inventory slot.
+You can also choose **Remove** first and then select an occupied contact
+to take out its part or disconnect a supply lead. Press Escape or select
+**Remove** again to exit that mode. Use Delete or Backspace on a focused
+contact for a quick removal.
+
+Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
+placements, removals, lead changes and power supply adjustments. A knob
+drag or a numeric edit is undone in one step.
 
 In **Continuity**, select two contacts to check their connection. The first
 probe highlights the contacts it can reach through the board and jumpers.

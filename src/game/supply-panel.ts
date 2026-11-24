@@ -5,7 +5,8 @@ import { bindVoltageKnob, voltageRange } from './voltage-knob';
 export const supplyTerminals = ['positive', 'negative'] as const;
 
 export function mountSupplyControls(dialog: HTMLDialogElement, settings: SupplySettings,
-  onSettingsChange: () => void, onLeadSelected: (terminal: SupplyTerminal) => void) {
+  onSettingsChange: (previous: SupplySettings, key: keyof SupplySettings, edit?: object) => void,
+  onLeadSelected: (terminal: SupplyTerminal) => void) {
   const panel = dialog.querySelector<HTMLElement>('#supply-panel')!;
   const voltage = panel.querySelector<HTMLInputElement>('#supply-set-voltage')!;
   const knob = panel.querySelector<HTMLElement>('#supply-voltage-knob')!;
@@ -23,29 +24,36 @@ export function mountSupplyControls(dialog: HTMLDialogElement, settings: SupplyS
   voltage.max = String(voltageRange.max);
   voltage.step = String(voltageRange.step);
 
+  function setSetting<K extends keyof SupplySettings>(key: K, value: SupplySettings[K], edit?: object): void {
+    if (settings[key] === value) return;
+    const previous = { ...settings };
+    settings[key] = value;
+    onSettingsChange(previous, key, edit);
+  }
+
   for (const [input, key] of [[voltage, 'voltage'], [current, 'currentLimit']] as const) {
+    let edit: object | undefined;
     input.value = String(settings[key]);
     input.addEventListener('input', () => {
       if (!Number.isFinite(input.valueAsNumber)) return;
-      settings[key] = Math.max(Number(input.min), Math.min(Number(input.max), input.valueAsNumber));
-      onSettingsChange();
+      edit ??= {};
+      setSetting(key, Math.max(Number(input.min), Math.min(Number(input.max), input.valueAsNumber)), edit);
     });
-    input.addEventListener('change', () => { input.value = String(settings[key]); });
+    const finish = () => { edit = undefined; input.value = String(settings[key]); };
+    input.addEventListener('change', finish);
+    input.addEventListener('blur', finish);
   }
 
-  const dial = bindVoltageKnob(knob, () => settings.voltage, value => {
+  const dial = bindVoltageKnob(knob, () => settings.voltage, (value, edit) => {
     const next = Math.max(voltageRange.min, Math.min(voltageRange.max, value));
     voltage.value = String(next);
-    if (settings.voltage === next) return;
-    settings.voltage = next;
-    onSettingsChange();
+    setSetting('voltage', next, edit);
   });
   panel.querySelector('#supply-voltage-down')!.addEventListener('click', () => dial.stepVoltage(-1));
   panel.querySelector('#supply-voltage-up')!.addEventListener('click', () => dial.stepVoltage(1));
 
   output.addEventListener('click', () => {
-    settings.enabled = !settings.enabled;
-    onSettingsChange();
+    setSetting('enabled', !settings.enabled);
   });
   for (const terminal of supplyTerminals) {
     leads[terminal].addEventListener('click', () => onLeadSelected(terminal));
@@ -54,6 +62,10 @@ export function mountSupplyControls(dialog: HTMLDialogElement, settings: SupplyS
   return {
     show(active: boolean) { panel.hidden = !active; },
     focusVoltage() { knob.focus({ preventScroll: true }); },
+    syncInputs() {
+      voltage.value = String(settings.voltage);
+      current.value = String(settings.currentLimit);
+    },
     render(readback: SupplyReadback, connections: SupplyLeads, selected?: SupplyTerminal) {
       dial.render(settings.voltage);
       volts.textContent = `${readback.voltage.toFixed(2)} V`;
