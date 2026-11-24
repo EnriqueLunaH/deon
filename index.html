@@ -23,6 +23,7 @@
           <button id="breadboard-probe" type="button" aria-pressed="false">Continuity</button>
           <button id="breadboard-voltage" type="button" aria-label="V⎓ DC voltmeter" aria-pressed="false">V⎓</button>
           <button id="breadboard-dc" type="button" aria-pressed="false">DC readings</button>
+          <button id="breadboard-problems" type="button" aria-controls="problems-panel" aria-pressed="false">Problems</button>
           <button id="breadboard-select" type="button" aria-pressed="false">Select</button>
           <button id="breadboard-delete" type="button" aria-keyshortcuts="Delete Backspace" disabled>Delete</button>
           <button id="breadboard-undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
@@ -52,6 +53,20 @@
             <button id="supply-positive" type="button" aria-pressed="false">+ Connect</button>
             <button id="supply-negative" type="button" aria-pressed="false">− Connect</button>
           </div>
+        </section>
+        <section id="problems-panel" aria-labelledby="problems-summary" hidden>
+          <p id="problems-summary" role="status"></p>
+          <div id="problems-list"></div>
+          <details id="problems-test" hidden>
+            <summary>Test an LED with a pushbutton</summary>
+            <div class="problem-test-controls">
+              <label>Pushbutton <select id="problems-switch"></select></label>
+              <label>LED <select id="problems-led"></select></label>
+              <button id="problems-run-test" type="button">Run test</button>
+            </div>
+            <p class="problem-test-guide">Checks that the LED is off when released and on when pressed at the configured supply settings.</p>
+            <div id="problems-test-result" aria-live="polite"></div>
+          </details>
         </section>
         <div class="breadboard-viewport">
           <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select."></div>

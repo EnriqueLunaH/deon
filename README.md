@@ -69,6 +69,13 @@ negative output. Select either terminal of a resistor or LED to also
 read its branch current and direction. Floating contacts have no
 referenced voltage.
 
+Open **Problems** to check for shorts, incomplete supply connections,
+isolated terminals, terminals on the same node, and reverse-biased LEDs.
+Select a diagnostic to highlight its contacts. If you expect a pushbutton
+to turn an LED on while pressed, expand **Test an LED with a pushbutton**,
+choose the parts, and run the test. It simulates both switch positions
+using the configured supply setpoints and reports the LED current in each.
+
 Select **Power supply** in the inventory to use the regulated DC supply.
 Click or tap the supply in the scene to open its controls with the voltage
 knob focused. Drag the knob up or down, use the arrow keys for 0.1 V

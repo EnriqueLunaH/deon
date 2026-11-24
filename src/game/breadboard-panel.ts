@@ -2,11 +2,12 @@ import { breadboardFace, contactRows, ledFits, partContacts, pushbuttonFits, res
 import { createFaceCanvas, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem } from './inventory';
 import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
 import { loadWorkbench, saveWorkbench } from './workbench-save';
 
-type Tool = InventoryItem['kind'] | 'probe' | 'voltage' | 'dc';
+type Tool = InventoryItem['kind'] | 'probe' | 'voltage' | 'dc' | 'problems';
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
 type UndoAction =
   | { label: string; revert: () => boolean }
@@ -30,11 +31,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void) {
   const { board, settings } = loadWorkbench(inventory);
   let power = readSupply(board, settings);
+  let revision = 0;
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
   const probe = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
   const voltageProbe = dialog.querySelector<HTMLButtonElement>('#breadboard-voltage')!;
   const dc = dialog.querySelector<HTMLButtonElement>('#breadboard-dc')!;
+  const problemsButton = dialog.querySelector<HTMLButtonElement>('#breadboard-problems')!;
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
@@ -46,6 +49,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let tool: Tool = 'jumper';
   let equipped: InventoryItem = { kind: 'jumper', color: 'red' };
   let selecting = false;
+  let markedContacts = new Set<Contact>();
   const history: UndoAction[] = [];
   let first: Contact | undefined;
   let second: Contact | undefined;
@@ -73,6 +77,15 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   focusSocket = sockets[0][0].button;
   focusSocket.tabIndex = 0;
   const contactsByButton = new Map(sockets.flat().map(({ button, contact }) => [button, contact]));
+  const problems = mountProblemsPanel(dialog, contacts => {
+    markedContacts = new Set(contacts);
+    render(contacts.length ? 'Highlighted the contacts for this check.' : '');
+    for (const [button, contact] of contactsByButton) {
+      if (contact !== contacts[0]) continue;
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      break;
+    }
+  });
   const pushbuttons = mountPushbuttonControls(socketGrid, board, () => selecting,
     () => refreshCircuit(), part => selectTarget({ part }));
 
@@ -150,6 +163,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         button.classList.toggle('is-terminal-option', Boolean(available));
         button.classList.toggle('is-selected', selected);
         button.classList.toggle('is-resistor-terminal', resistorTerminals.has(contact));
+        button.classList.toggle('is-diagnostic-contact', tool === 'problems' && !selecting && markedContacts.has(contact));
         button.classList.toggle('is-red-probe', tool === 'voltage' && contact === first);
         button.classList.toggle('is-black-probe', tool === 'voltage' && contact === second);
         button.classList.toggle('is-selectable', selecting && !!installed);
@@ -165,6 +179,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     probe.setAttribute('aria-pressed', String(!selecting && tool === 'probe'));
     voltageProbe.setAttribute('aria-pressed', String(!selecting && tool === 'voltage'));
     dc.setAttribute('aria-pressed', String(!selecting && tool === 'dc'));
+    const showProblems = tool === 'problems' && !selecting;
+    problemsButton.setAttribute('aria-pressed', String(showProblems));
+    problems.show(showProblems);
+    if (showProblems) problems.render(board, settings, power, revision);
     select.setAttribute('aria-pressed', String(selecting));
     deleteButton.disabled = !selectedTarget;
     const deleteLabel = selectedPart ? `Delete ${itemLabel(selectedPart)}`
@@ -191,6 +209,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function commitCircuit(message?: string): void {
+    revision++;
+    markedContacts.clear();
     if (!saveWorkbench(board, settings)) {
       const warning = 'This browser could not save the circuit.';
       message = message ? `${message} ${warning}` : warning;
@@ -380,6 +400,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       connectSupplyContact(contact);
       return;
     }
+    if (tool === 'problems') return;
     if (tool === 'probe' || tool === 'voltage') {
       if (first && !second) {
         second = contact;
@@ -433,17 +454,20 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     tool = next;
     selecting = false;
     clearSelection();
+    markedContacts.clear();
     supply.show(tool === 'supply');
     if (tool === 'supply') render('Select an output lead to connect it.');
     else if (tool === 'probe') render('Choose a contact for the first probe.');
     else if (tool === 'voltage') render('Choose a contact for the red probe (+), then one for the black probe (−).');
     else if (tool === 'dc') render('Select a contact for its voltage. Select a resistor or LED terminal for its branch current.');
+    else if (tool === 'problems') render('Select a diagnostic to highlight its contacts.');
     else if (equipped.kind !== 'supply') render(placementPrompt(equipped));
   }
 
   probe.addEventListener('click', () => setTool('probe'));
   voltageProbe.addEventListener('click', () => setTool('voltage'));
   dc.addEventListener('click', () => setTool('dc'));
+  problemsButton.addEventListener('click', () => setTool(tool === 'problems' ? equipped.kind : 'problems'));
   select.addEventListener('click', () => {
     if (selecting) {
       setTool(tool);
