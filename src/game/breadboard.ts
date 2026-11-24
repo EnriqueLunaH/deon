@@ -62,6 +62,11 @@ export interface Led {
 }
 
 export type BoardPart = Jumper | Led;
+export type SupplyTerminal = 'positive' | 'negative';
+export interface SupplyLeads {
+  readonly positive?: Contact;
+  readonly negative?: Contact;
+}
 
 export function partContacts(part: BoardPart): readonly [Contact, Contact] {
   return part.kind === 'led' ? [part.anode, part.cathode] : [part.from, part.to];
@@ -73,9 +78,25 @@ export function ledFits(anode: Contact, cathode: Contact): boolean {
 
 export class Breadboard {
   private placedParts: BoardPart[] = [];
+  private connections: SupplyLeads = {};
 
   get parts(): readonly BoardPart[] {
     return this.placedParts;
+  }
+
+  get leads(): SupplyLeads {
+    return this.connections;
+  }
+
+  terminalAt(contact: Contact): SupplyTerminal | undefined {
+    if (this.connections.positive === contact) return 'positive';
+    if (this.connections.negative === contact) return 'negative';
+  }
+
+  connectLead(terminal: SupplyTerminal, contact?: Contact): boolean {
+    if (contact && (this.partAt(contact) || this.terminalAt(contact))) return false;
+    this.connections = { ...this.connections, [terminal]: contact };
+    return true;
   }
 
   partAt(contact: Contact): BoardPart | undefined {
@@ -85,6 +106,7 @@ export class Breadboard {
   insertPart(part: BoardPart): boolean {
     const [first, second] = partContacts(part);
     if (first === second || this.partAt(first) || this.partAt(second)) return false;
+    if (this.terminalAt(first) || this.terminalAt(second)) return false;
     if (part.kind === 'led' && !ledFits(first, second)) return false;
     this.placedParts.push(part);
     return true;

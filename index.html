@@ -24,9 +24,26 @@
         <div class="breadboard-tools" role="group" aria-label="Tools">
           <button id="breadboard-wire" type="button" aria-pressed="true" autofocus>Jumpers</button>
           <button id="breadboard-led" type="button" aria-pressed="false">LEDs</button>
+          <button id="breadboard-supply" type="button" aria-pressed="false">Power supply</button>
           <button id="breadboard-probe" type="button" aria-pressed="false">Continuity</button>
           <button id="breadboard-remove" type="button" hidden>Remove part</button>
         </div>
+        <section id="supply-panel" aria-label="DC power supply" hidden>
+          <div class="supply-readback" role="group" aria-label="Measured output">
+            <span id="supply-volts" aria-label="Output voltage">0.00 V</span>
+            <span id="supply-milliamps" aria-label="Output current">0.0 mA</span>
+            <span id="supply-mode" role="status">Off</span>
+          </div>
+          <div class="supply-controls">
+            <label>Voltage (V)<input id="supply-set-voltage" type="number" min="0" max="12" step="0.1" inputmode="decimal"></label>
+            <label>Current limit (mA)<input id="supply-set-current" type="number" min="1" max="100" step="1" inputmode="decimal"></label>
+            <button id="supply-output" type="button" aria-pressed="false">Output off</button>
+          </div>
+          <div class="supply-leads" role="group" aria-label="Output leads">
+            <button id="supply-positive" type="button" aria-pressed="false">+ Connect</button>
+            <button id="supply-negative" type="button" aria-pressed="false">− Connect</button>
+          </div>
+        </section>
         <div class="breadboard-viewport">
           <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select."></div>
         </div>

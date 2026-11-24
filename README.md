@@ -36,8 +36,19 @@ placed part and remove it to return it to its inventory slot.
 
 In **Continuity**, select two contacts to check their connection. The first
 probe highlights the contacts it can reach through the board and jumpers.
-The unpowered LEDs remain off. Use the arrow keys to move between contacts
-and Enter to select one.
+Use the arrow keys to move between contacts and Enter to select one.
+
+Open **Power supply** to use the regulated DC supply on the worktable.
+Set the voltage (0–12 V) and current limit (1–100 mA), select each output
+lead and place it in a free contact, then enable the output. To disconnect
+a lead, select it and choose its current contact again.
+
+The display shows the simulated terminal voltage and load current. In **CV**
+the voltage stays at its setpoint. In **CC** the supply lowers the voltage to
+enforce the current limit. A direct short shows **CC · Short**. In the
+simulator, a red LED can be tested at the default 5 V and 10 mA limit.
+Connect the positive lead to the anode's strip and the negative lead to the
+cathode's strip using separate free contacts.
 
 ## Development
 

@@ -1,8 +1,10 @@
-import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, type BoardPart, type Contact } from './breadboard';
+import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
 import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { partColors, partNames, type PartInventory, type PartKind } from './inventory';
+import { defaultSupplySettings, readSupply, type SupplyReadback } from './power-supply';
+import { mountSupplyControls, supplyTerminals } from './supply-panel';
 
-type Tool = PartKind | 'probe';
+type Tool = PartKind | 'probe' | 'supply';
 
 function describePart(part: BoardPart, placed = false): string {
   const name = `${partColors[part.color].name} ${partNames[part.kind]}${placed ? ' placed' : ''}`;
@@ -12,14 +14,19 @@ function describePart(part: BoardPart, placed = false): string {
 }
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
-  inventory: PartInventory, onPartsChange: (parts: readonly BoardPart[]) => void): void {
+  inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback) => void): void {
   const board = new Breadboard();
+  const settings = { ...defaultSupplySettings };
+  let power = readSupply(board, settings);
+  let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
   const tools: Record<Tool, HTMLButtonElement> = {
     jumper: dialog.querySelector<HTMLButtonElement>('#breadboard-wire')!,
     led: dialog.querySelector<HTMLButtonElement>('#breadboard-led')!,
     probe: dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!,
+    supply: dialog.querySelector<HTMLButtonElement>('#breadboard-supply')!,
   };
+  const hotbar = dialog.querySelector<HTMLElement>('#breadboard-hotbar')!;
   const remove = dialog.querySelector<HTMLButtonElement>('#breadboard-remove')!;
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
   const partsCanvas = createFaceCanvas();
@@ -75,7 +82,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     target.focus();
   }
 
-  function render(message: string): void {
+  function render(message?: string): void {
     const connected = tool === 'probe' && first ? board.connectedStrips(first) : undefined;
     const occupied = new Map<Contact, string>();
     for (const part of board.parts) {
@@ -83,6 +90,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const name = `${partColors[part.color].name} ${partNames[part.kind]}`;
       occupied.set(start, part.kind === 'led' ? `${name} anode` : name);
       occupied.set(end, part.kind === 'led' ? `${name} cathode` : name);
+    }
+    for (const terminal of supplyTerminals) {
+      const lead = board.leads[terminal];
+      if (lead) occupied.set(lead, `${terminal} supply lead`);
     }
     const selectedContacts: readonly Contact[] = selectedPart ? partContacts(selectedPart) : [];
     for (const row of sockets) {
@@ -96,10 +107,44 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
     }
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
-    drawBreadboardParts(partsContext, board.parts, selectedPart);
+    drawBreadboardParts(partsContext, board, power, selectedPart);
     if (selectedPart) remove.textContent = `Remove ${partNames[selectedPart.kind]}`;
     remove.hidden = selectedPart === undefined;
-    status.textContent = message;
+    supply.render(power, board.leads, selectedTerminal);
+    if (message !== undefined) status.textContent = message;
+  }
+
+  function refreshCircuit(message?: string): void {
+    power = readSupply(board, settings);
+    onCircuitChange(board, power);
+    render(message);
+  }
+
+  const supply = mountSupplyControls(dialog, settings, () => refreshCircuit(), terminal => {
+    selectedTerminal = selectedTerminal === terminal ? undefined : terminal;
+    if (!selectedTerminal) {
+      render('Select an output lead to connect it.');
+    } else {
+      const existing = board.leads[terminal];
+      render(existing
+        ? `Choose a free contact for the ${terminal} lead, or ${existing.label} to disconnect it.`
+        : `Choose a free contact for the ${terminal} lead.`);
+    }
+  });
+
+  function connectSupplyContact(contact: Contact): void {
+    if (!selectedTerminal) {
+      render('Select an output lead first.');
+      return;
+    }
+    const terminal = selectedTerminal;
+    const disconnect = board.leads[terminal] === contact;
+    if (!board.connectLead(terminal, disconnect ? undefined : contact)) {
+      render('Choose a free contact for the supply lead.');
+      return;
+    }
+    selectedTerminal = undefined;
+    refreshCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`);
   }
 
   function placementPrompt(kind: PartKind): string {
@@ -107,6 +152,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function chooseContact(contact: Contact): void {
+    if (tool === 'supply') {
+      connectSupplyContact(contact);
+      return;
+    }
     if (tool === 'probe') {
       if (first && !second) {
         second = contact;
@@ -122,7 +171,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
     const existingPart = board.partAt(contact);
     const color = inventory.selectedColor;
-    if (existingPart) {
+    if (board.terminalAt(contact)) {
+      render('A supply lead occupies this contact.');
+    } else if (existingPart) {
       first = undefined;
       selectedPart = existingPart;
       render(describePart(existingPart));
@@ -142,8 +193,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       inventory.take(tool, color);
       first = undefined;
-      onPartsChange(board.parts);
-      render(describePart(part, true));
+      refreshCircuit(describePart(part, true));
     } else {
       first = contact;
       selectedPart = undefined;
@@ -157,25 +207,33 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     tool = next;
     first = second = undefined;
     selectedPart = undefined;
+    selectedTerminal = undefined;
     for (const [kind, button] of Object.entries(tools)) {
       button.setAttribute('aria-pressed', String(kind === tool));
     }
-    if (tool !== 'probe') inventory.selectKind(tool);
-    render(tool === 'probe' ? 'Choose a contact for the first probe.' : placementPrompt(tool));
+    hotbar.hidden = tool === 'supply';
+    supply.show(tool === 'supply');
+    if (tool === 'supply') render('Select an output lead to connect it.');
+    else if (tool === 'probe') render('Choose a contact for the first probe.');
+    else {
+      inventory.selectKind(tool);
+      render(placementPrompt(tool));
+    }
   }
 
   tools.jumper.addEventListener('click', () => setTool('jumper'));
   tools.led.addEventListener('click', () => setTool('led'));
   tools.probe.addEventListener('click', () => setTool('probe'));
+  tools.supply.addEventListener('click', () => setTool('supply'));
   remove.addEventListener('click', () => {
     if (!selectedPart || !board.removePart(selectedPart)) return;
     inventory.restore(selectedPart.kind, selectedPart.color);
     const name = selectedPart.kind === 'led' ? 'LED' : 'Jumper';
     selectedPart = undefined;
-    onPartsChange(board.parts);
-    render(`${name} removed. Choose a contact to place another part.`);
+    refreshCircuit(`${name} removed. Choose a contact to place another part.`);
     focusSocket?.focus({ preventScroll: true });
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
+  onCircuitChange(board, power);
   setTool('jumper');
 }

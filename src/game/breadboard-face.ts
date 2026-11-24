@@ -1,5 +1,6 @@
-import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Jumper, type Led } from './breadboard';
+import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led } from './breadboard';
 import { partColors } from './inventory';
+import type { SupplyReadback } from './power-supply';
 
 export function createFaceCanvas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -92,7 +93,7 @@ function drawJumper(ctx: CanvasRenderingContext2D, wire: Jumper, selected: boole
   ctx.stroke();
 }
 
-function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean): void {
+function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, current: number): void {
   const { anode, cathode } = led;
   const dx = cathode.x - anode.x;
   const dy = cathode.y - anode.y;
@@ -122,6 +123,20 @@ function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean): vo
   }
   ctx.fillStyle = partColors[led.color].hex;
   ctx.fill();
+  if (current > 0) {
+    const intensity = Math.min(1, Math.sqrt(current / 20));
+    ctx.shadowColor = led.color === 'black' ? '#ff9e62' : partColors[led.color].hex;
+    ctx.shadowBlur = 5 + 16 * intensity;
+    ctx.globalAlpha = 0.25 + 0.75 * intensity;
+    ctx.fillStyle = led.color === 'black' ? '#ffb17c' : partColors[led.color].hex;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.5 * intensity;
+    ctx.fillStyle = '#fff9ee';
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
   ctx.lineWidth = 1.75;
   ctx.strokeStyle = '#242d2a';
   ctx.stroke();
@@ -132,12 +147,22 @@ function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean): vo
   ctx.restore();
 }
 
-export function drawBreadboardParts(ctx: CanvasRenderingContext2D, parts: readonly BoardPart[], selected?: BoardPart): void {
+export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback, selected?: BoardPart): void {
   ctx.lineCap = 'round';
-  for (const part of parts) {
+  for (const part of board.parts) {
     if (part.kind === 'jumper') drawJumper(ctx, part, part === selected);
   }
-  for (const part of parts) {
-    if (part.kind === 'led') drawLed(ctx, part, part === selected);
+  for (const part of board.parts) {
+    if (part.kind === 'led') drawLed(ctx, part, part === selected, power.ledCurrents.get(part) ?? 0);
+  }
+  for (const [contact, color] of [[board.leads.positive, '#b43c36'], [board.leads.negative, '#283530']] as const) {
+    if (!contact) continue;
+    ctx.beginPath();
+    ctx.arc(contact.x, contact.y, 5.25, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#fff9ee';
+    ctx.stroke();
   }
 }

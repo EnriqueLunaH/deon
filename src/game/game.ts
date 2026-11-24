@@ -6,7 +6,7 @@ import { createCity, parkTablePosition } from './city';
 import { bindHotbarWheel, mountHotbar } from './hotbar';
 import { PartInventory, colorSlots } from './inventory';
 import { Player } from './player';
-import { addBreadboardToWorktable } from './worktable';
+import { addBreadboardToWorktable, addPowerSupplyToWorktable } from './worktable';
 
 export function startGame(canvas: HTMLCanvasElement): void {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -44,6 +44,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
   worldContext.drawImage(face, 0, 0);
   const boardTexture = canvasTexture(worldFace);
   addBreadboardToWorktable(city.worktable, boardTexture);
+  const updatePowerSupply = addPowerSupplyToWorktable(city.worktable);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
@@ -54,9 +55,10 @@ export function startGame(canvas: HTMLCanvasElement): void {
   }
   bindHotbarWheel(canvas, inventory);
   document.querySelector<HTMLElement>('#game-hud')!.hidden = false;
-  mountBreadboardPanel(dialog, face, inventory, parts => {
+  mountBreadboardPanel(dialog, face, inventory, (board, power) => {
     worldContext.drawImage(face, 0, 0);
-    drawBreadboardParts(worldContext, parts);
+    drawBreadboardParts(worldContext, board, power);
+    updatePowerSupply(power, board.leads);
     boardTexture.needsUpdate = true;
     needsRender = true;
   });
@@ -70,7 +72,8 @@ export function startGame(canvas: HTMLCanvasElement): void {
   };
   useBoard.addEventListener('click', openBoard);
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+      event.target instanceof HTMLInputElement) return;
     const slot = Number(event.key) - 1;
     if (colorSlots[slot] !== undefined) {
       event.preventDefault();

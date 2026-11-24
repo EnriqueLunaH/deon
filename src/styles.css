@@ -77,6 +77,8 @@ main:has(#breadboard-panel[open]) #game-hud {
   color: #fff;
 }
 
+.hotbar[hidden] { display: none; }
+
 .hotbar-slot {
   position: relative;
   display: grid;
@@ -223,6 +225,67 @@ main:has(#breadboard-panel[open]) #game-hud {
   background: #2a514f;
   color: #fff;
 }
+
+#supply-panel {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem;
+  border: 1px solid #a4b7aa;
+  border-radius: 0.45rem;
+  background: #e5ebe3;
+}
+
+.supply-readback, .supply-controls, .supply-leads {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.7rem;
+}
+
+.supply-readback {
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.25rem;
+  background: #142b28;
+  color: #c0f2d3;
+  font: 650 0.95rem/1.5 ui-monospace, monospace;
+}
+
+#supply-mode {
+  margin-inline-start: auto;
+  color: #dfe8e3;
+}
+
+#supply-mode[data-mode="CC"] { color: #ffce83; }
+
+.supply-controls { margin: 0.55rem 0; }
+
+.supply-controls label {
+  display: grid;
+  gap: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.supply-controls input, .supply-controls button, .supply-leads button {
+  box-sizing: border-box;
+  min-height: 2rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid #9aafa0;
+  border-radius: 0.28rem;
+  background: #fff;
+  color: inherit;
+  font: 600 0.82rem system-ui, sans-serif;
+}
+
+.supply-controls input { width: 100%; max-width: 7rem; }
+.supply-controls button { align-self: end; }
+.supply-controls button, .supply-leads button { cursor: pointer; }
+.supply-controls button[aria-pressed="true"], .supply-leads button[aria-pressed="true"] {
+  outline: 2px solid #2a514f;
+  outline-offset: 1px;
+}
+
+#supply-positive { border-inline-start: 0.3rem solid #b43c36; }
+#supply-negative { border-inline-start: 0.3rem solid #283530; }
 
 .breadboard-viewport {
   overflow-x: auto;
