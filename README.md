@@ -28,13 +28,16 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Select a cable | 1–7, scroll over the scene or hotbar, or click or tap a slot |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-The hotbar starts with 64 cables of each of seven colors. At the 830-contact
-breadboard, select two free contacts in **Jumpers** to insert a jumper of the
-active color. Select either end and choose **Remove jumper** to return the
-cable to its slot. In **Continuity**, select two contacts to
-check continuity. The first probe highlights all contacts it can reach,
-including connections through jumpers. Use the arrow keys to move between
-contacts and Enter to select one.
+The hotbar starts with 64 jumpers and 64 LEDs of each of seven colors.
+Use **Jumpers** at the 830-contact breadboard to join two free contacts.
+Use **LEDs** to place a polarized LED. Select its anode (+) first and then
+a highlighted contact for its cathode (−). Select either contact of a
+placed part and remove it to return it to its inventory slot.
+
+In **Continuity**, select two contacts to check their connection. The first
+probe highlights the contacts it can reach through the board and jumpers.
+The unpowered LEDs remain off. Use the arrow keys to move between contacts
+and Enter to select one.
 
 ## Development
 

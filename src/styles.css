@@ -115,30 +115,45 @@ main:has(#breadboard-panel[open]) #game-hud {
 .hotbar-key { inset: 0.2rem auto auto 0.26rem; color: #dfebe3; }
 .hotbar-count { inset: auto 0.23rem 0.2rem auto; }
 
-.hotbar-cable {
+.hotbar-part {
   position: relative;
   box-sizing: border-box;
-  width: 52%;
-  height: 29%;
-  margin-top: 0.15rem;
-  border: clamp(2px, 0.7vw, 4px) solid var(--cable-color);
-  border-top: 0;
-  border-radius: 0 0 0.5em 0.5em;
   filter: drop-shadow(0 0 1px #e6e8dc);
 }
 
-.hotbar-cable::before, .hotbar-cable::after {
+.hotbar[data-kind="jumper"] .hotbar-part {
+  width: 52%;
+  height: 29%;
+  margin-top: 0.15rem;
+  border: clamp(2px, 0.7vw, 4px) solid var(--part-color);
+  border-top: 0;
+  border-radius: 0 0 0.5em 0.5em;
+}
+
+.hotbar-part::before, .hotbar-part::after {
   position: absolute;
-  top: -0.23rem;
   width: 2px;
-  height: 0.23rem;
   background: #e0e4df;
   content: "";
 }
 
-.hotbar-cable::before { left: -2px; }
-.hotbar-cable::after { right: -2px; }
-.hotbar-slot.is-empty .hotbar-cable { opacity: 0.4; }
+.hotbar[data-kind="jumper"] .hotbar-part::before,
+.hotbar[data-kind="jumper"] .hotbar-part::after { top: -0.23rem; height: 0.23rem; }
+.hotbar[data-kind="jumper"] .hotbar-part::before { left: -2px; }
+.hotbar[data-kind="jumper"] .hotbar-part::after { right: -2px; }
+
+.hotbar[data-kind="led"] .hotbar-part {
+  width: 37%;
+  height: 35%;
+  margin-bottom: 0.24rem;
+  border: 1px solid #27302d;
+  border-radius: 48% 48% 14% 14%;
+  background: radial-gradient(ellipse at 32% 26%, #ffffff73, transparent 55%), var(--part-color);
+}
+
+.hotbar[data-kind="led"] .hotbar-part::before { left: 25%; bottom: -0.32rem; height: 0.32rem; }
+.hotbar[data-kind="led"] .hotbar-part::after { right: 25%; bottom: -0.23rem; height: 0.23rem; }
+.hotbar-slot.is-empty .hotbar-part { opacity: 0.4; }
 
 #breadboard-hotbar {
   margin: 0.65rem auto 0;
@@ -256,6 +271,7 @@ main:has(#breadboard-panel[open]) #game-hud {
 }
 
 .breadboard-contact.is-connected::after { background: #49bd9b; }
+.breadboard-contact.is-cathode-option::after { outline: 2px solid #15816a; }
 .breadboard-contact.is-selected::after { background: #ffc65b; }
 
 .breadboard-contact:hover, .breadboard-contact:focus-visible {

@@ -1,4 +1,4 @@
-import type { CableColor } from './inventory';
+import type { PartColor } from './inventory';
 
 export const breadboardSize = { width: 0.1651, depth: 0.0546, height: 0.0085 };
 export const breadboardFace = { width: 1040, height: 344 };
@@ -48,32 +48,52 @@ export const contactRows: readonly (readonly Contact[])[] = [
 ];
 
 export interface Jumper {
+  readonly kind: 'jumper';
   readonly from: Contact;
   readonly to: Contact;
-  readonly color: CableColor;
+  readonly color: PartColor;
+}
+
+export interface Led {
+  readonly kind: 'led';
+  readonly anode: Contact;
+  readonly cathode: Contact;
+  readonly color: PartColor;
+}
+
+export type BoardPart = Jumper | Led;
+
+export function partContacts(part: BoardPart): readonly [Contact, Contact] {
+  return part.kind === 'led' ? [part.anode, part.cathode] : [part.from, part.to];
+}
+
+export function ledFits(anode: Contact, cathode: Contact): boolean {
+  return anode !== cathode && Math.hypot(anode.x - cathode.x, anode.y - cathode.y) <= 3 * pitch;
 }
 
 export class Breadboard {
-  private wires: Jumper[] = [];
+  private placedParts: BoardPart[] = [];
 
-  get jumpers(): readonly Jumper[] {
-    return this.wires;
+  get parts(): readonly BoardPart[] {
+    return this.placedParts;
   }
 
-  jumperAt(contact: Contact): Jumper | undefined {
-    return this.wires.find(wire => wire.from === contact || wire.to === contact);
+  partAt(contact: Contact): BoardPart | undefined {
+    return this.placedParts.find(part => partContacts(part).includes(contact));
   }
 
-  insertJumper(from: Contact, to: Contact, color: CableColor): boolean {
-    if (from === to || this.jumperAt(from) || this.jumperAt(to)) return false;
-    this.wires.push({ from, to, color });
+  insertPart(part: BoardPart): boolean {
+    const [first, second] = partContacts(part);
+    if (first === second || this.partAt(first) || this.partAt(second)) return false;
+    if (part.kind === 'led' && !ledFits(first, second)) return false;
+    this.placedParts.push(part);
     return true;
   }
 
-  removeJumper(wire: Jumper): boolean {
-    const index = this.wires.indexOf(wire);
+  removePart(part: BoardPart): boolean {
+    const index = this.placedParts.indexOf(part);
     if (index === -1) return false;
-    this.wires.splice(index, 1);
+    this.placedParts.splice(index, 1);
     return true;
   }
 
@@ -84,9 +104,10 @@ export class Breadboard {
       neighbors.add(to);
       links.set(from, neighbors);
     };
-    for (const wire of this.wires) {
-      link(wire.from.strip, wire.to.strip);
-      link(wire.to.strip, wire.from.strip);
+    for (const part of this.placedParts) {
+      if (part.kind !== 'jumper') continue;
+      link(part.from.strip, part.to.strip);
+      link(part.to.strip, part.from.strip);
     }
 
     const connected = new Set([contact.strip]);

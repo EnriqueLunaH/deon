@@ -1,4 +1,4 @@
-export const cableColors = {
+export const partColors = {
   red: { name: 'Red', hex: '#ef5754' },
   blue: { name: 'Blue', hex: '#509af0' },
   green: { name: 'Green', hex: '#45b774' },
@@ -8,44 +8,59 @@ export const cableColors = {
   black: { name: 'Black', hex: '#30363e' },
 } as const;
 
-export type CableColor = keyof typeof cableColors;
-export const cableSlots = Object.keys(cableColors) as readonly CableColor[];
+export type PartColor = keyof typeof partColors;
+export const colorSlots = Object.keys(partColors) as readonly PartColor[];
+export const partNames = { jumper: 'jumper', led: 'LED' } as const;
+export type PartKind = keyof typeof partNames;
 
-const startingQuantity = 64;
+function makeStock() {
+  return new Map(colorSlots.map(color => [color, 64]));
+}
 
-export class CableInventory {
+export class PartInventory {
   private activeSlot = 0;
-  private quantities = new Map(cableSlots.map(color => [color, startingQuantity]));
+  private activeKind: PartKind = 'jumper';
+  private stock = { jumper: makeStock(), led: makeStock() };
   private listeners = new Set<() => void>();
 
-  get selectedColor(): CableColor {
-    return cableSlots[this.activeSlot];
+  get selectedColor(): PartColor {
+    return colorSlots[this.activeSlot];
   }
 
-  count(color: CableColor): number {
-    return this.quantities.get(color)!;
+  get selectedKind(): PartKind {
+    return this.activeKind;
+  }
+
+  selectKind(kind: PartKind): void {
+    if (kind === this.activeKind) return;
+    this.activeKind = kind;
+    this.notify();
+  }
+
+  count(kind: PartKind, color: PartColor): number {
+    return this.stock[kind].get(color)!;
   }
 
   select(slot: number): void {
-    if (slot === this.activeSlot || cableSlots[slot] === undefined) return;
+    if (slot === this.activeSlot || colorSlots[slot] === undefined) return;
     this.activeSlot = slot;
     this.notify();
   }
 
   cycle(direction: number): void {
-    this.select((this.activeSlot + Math.sign(direction) + cableSlots.length) % cableSlots.length);
+    this.select((this.activeSlot + Math.sign(direction) + colorSlots.length) % colorSlots.length);
   }
 
-  take(color: CableColor): boolean {
-    const quantity = this.count(color);
+  take(kind: PartKind, color: PartColor): boolean {
+    const quantity = this.count(kind, color);
     if (!quantity) return false;
-    this.quantities.set(color, quantity - 1);
+    this.stock[kind].set(color, quantity - 1);
     this.notify();
     return true;
   }
 
-  restore(color: CableColor): void {
-    this.quantities.set(color, this.count(color) + 1);
+  restore(kind: PartKind, color: PartColor): void {
+    this.stock[kind].set(color, this.count(kind, color) + 1);
     this.notify();
   }
 

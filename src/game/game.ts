@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../diorama/model';
-import { createFaceCanvas, drawBreadboardFace, drawJumpers } from './breadboard-face';
+import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
 import { bindHotbarWheel, mountHotbar } from './hotbar';
-import { CableInventory, cableSlots } from './inventory';
+import { PartInventory, colorSlots } from './inventory';
 import { Player } from './player';
 import { addBreadboardToWorktable } from './worktable';
 
@@ -47,16 +47,16 @@ export function startGame(canvas: HTMLCanvasElement): void {
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
-  const inventory = new CableInventory();
+  const inventory = new PartInventory();
   for (const bar of document.querySelectorAll<HTMLElement>('.hotbar')) {
     mountHotbar(bar, inventory);
     bindHotbarWheel(bar, inventory);
   }
   bindHotbarWheel(canvas, inventory);
   document.querySelector<HTMLElement>('#game-hud')!.hidden = false;
-  mountBreadboardPanel(dialog, face, inventory, wires => {
+  mountBreadboardPanel(dialog, face, inventory, parts => {
     worldContext.drawImage(face, 0, 0);
-    drawJumpers(worldContext, wires);
+    drawBreadboardParts(worldContext, parts);
     boardTexture.needsUpdate = true;
     needsRender = true;
   });
@@ -72,7 +72,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
   window.addEventListener('keydown', event => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const slot = Number(event.key) - 1;
-    if (cableSlots[slot] !== undefined) {
+    if (colorSlots[slot] !== undefined) {
       event.preventDefault();
       inventory.select(slot);
     } else if (event.key.toLowerCase() === 'e') {

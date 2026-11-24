@@ -1,23 +1,35 @@
-import { Breadboard, breadboardFace, contactRows, type Contact, type Jumper } from './breadboard';
-import { createFaceCanvas, drawJumpers } from './breadboard-face';
-import { cableColors, type CableInventory } from './inventory';
+import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, type BoardPart, type Contact } from './breadboard';
+import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
+import { partColors, partNames, type PartInventory, type PartKind } from './inventory';
+
+type Tool = PartKind | 'probe';
+
+function describePart(part: BoardPart, placed = false): string {
+  const name = `${partColors[part.color].name} ${partNames[part.kind]}${placed ? ' placed' : ''}`;
+  return part.kind === 'led'
+    ? `${name} with anode at ${part.anode.label} and cathode at ${part.cathode.label}.`
+    : `${name} between ${part.from.label} and ${part.to.label}.`;
+}
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
-  inventory: CableInventory, onWiringChange: (wires: readonly Jumper[]) => void): void {
+  inventory: PartInventory, onPartsChange: (parts: readonly BoardPart[]) => void): void {
   const board = new Breadboard();
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
-  const wireTool = dialog.querySelector<HTMLButtonElement>('#breadboard-wire')!;
-  const probeTool = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
+  const tools: Record<Tool, HTMLButtonElement> = {
+    jumper: dialog.querySelector<HTMLButtonElement>('#breadboard-wire')!,
+    led: dialog.querySelector<HTMLButtonElement>('#breadboard-led')!,
+    probe: dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!,
+  };
   const remove = dialog.querySelector<HTMLButtonElement>('#breadboard-remove')!;
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
-  const wireCanvas = createFaceCanvas();
-  const wireContext = wireCanvas.getContext('2d')!;
-  socketGrid.append(face, wireCanvas);
+  const partsCanvas = createFaceCanvas();
+  const partsContext = partsCanvas.getContext('2d')!;
+  socketGrid.append(face, partsCanvas);
 
-  let tool: 'wire' | 'probe' = 'wire';
+  let tool: Tool = 'jumper';
   let first: Contact | undefined;
   let second: Contact | undefined;
-  let selectedWire: Jumper | undefined;
+  let selectedPart: BoardPart | undefined;
   let focusSocket: HTMLButtonElement | undefined;
 
   const sockets = contactRows.map((row, y) => row.map((contact, x) => {
@@ -65,20 +77,33 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   function render(message: string): void {
     const connected = tool === 'probe' && first ? board.connectedStrips(first) : undefined;
-    const occupied = new Set(board.jumpers.flatMap(wire => [wire.from, wire.to]));
+    const occupied = new Map<Contact, string>();
+    for (const part of board.parts) {
+      const [start, end] = partContacts(part);
+      const name = `${partColors[part.color].name} ${partNames[part.kind]}`;
+      occupied.set(start, part.kind === 'led' ? `${name} anode` : name);
+      occupied.set(end, part.kind === 'led' ? `${name} cathode` : name);
+    }
+    const selectedContacts: readonly Contact[] = selectedPart ? partContacts(selectedPart) : [];
     for (const row of sockets) {
       for (const { button, contact } of row) {
-        const selected = contact === first || contact === second ||
-          contact === selectedWire?.from || contact === selectedWire?.to;
+        const selected = contact === first || contact === second || selectedContacts.includes(contact);
+        const installed = occupied.get(contact);
         button.classList.toggle('is-connected', connected?.has(contact.strip) ?? false);
+        button.classList.toggle('is-cathode-option', tool === 'led' && !!first && !installed && ledFits(first, contact));
         button.classList.toggle('is-selected', selected);
-        button.setAttribute('aria-label', occupied.has(contact) ? `${contact.label}, occupied` : contact.label);
+        button.setAttribute('aria-label', installed ? `${contact.label}, ${installed}` : contact.label);
       }
     }
-    wireContext.clearRect(0, 0, wireCanvas.width, wireCanvas.height);
-    drawJumpers(wireContext, board.jumpers, selectedWire);
-    remove.hidden = selectedWire === undefined;
+    partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
+    drawBreadboardParts(partsContext, board.parts, selectedPart);
+    if (selectedPart) remove.textContent = `Remove ${partNames[selectedPart.kind]}`;
+    remove.hidden = selectedPart === undefined;
     status.textContent = message;
+  }
+
+  function placementPrompt(kind: PartKind): string {
+    return kind === 'led' ? 'Choose a free contact for the LED anode (+).' : 'Choose the first contact for the jumper.';
   }
 
   function chooseContact(contact: Contact): void {
@@ -95,51 +120,62 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       return;
     }
 
-    const wire = board.jumperAt(contact);
-    if (wire) {
+    const existingPart = board.partAt(contact);
+    const color = inventory.selectedColor;
+    if (existingPart) {
       first = undefined;
-      selectedWire = wire;
-      render(`${cableColors[wire.color].name} jumper between ${wire.from.label} and ${wire.to.label}.`);
+      selectedPart = existingPart;
+      render(describePart(existingPart));
     } else if (first === contact) {
       first = undefined;
-      render('Choose the first contact for the jumper.');
-    } else if (!inventory.count(inventory.selectedColor)) {
-      selectedWire = undefined;
-      render('This color is out of stock. Choose another color or remove a jumper.');
+      render(placementPrompt(tool));
+    } else if (!inventory.count(tool, color)) {
+      selectedPart = undefined;
+      render('This color is out of stock. Choose another color or remove a part.');
     } else if (first) {
-      const color = inventory.selectedColor;
-      if (!board.insertJumper(first, contact, color)) return;
-      inventory.take(color);
-      const message = `${cableColors[color].name} jumper placed between ${first.label} and ${contact.label}.`;
+      const part: BoardPart = tool === 'led'
+        ? { kind: 'led', anode: first, cathode: contact, color }
+        : { kind: 'jumper', from: first, to: contact, color };
+      if (!board.insertPart(part)) {
+        render('Choose a highlighted contact for the LED cathode (−).');
+        return;
+      }
+      inventory.take(tool, color);
       first = undefined;
-      onWiringChange(board.jumpers);
-      render(message);
+      onPartsChange(board.parts);
+      render(describePart(part, true));
     } else {
       first = contact;
-      selectedWire = undefined;
-      render(`First end on ${contact.label}. Choose another free contact.`);
+      selectedPart = undefined;
+      render(tool === 'led'
+        ? `Anode (+) at ${contact.label}. Choose a highlighted contact for the cathode (−).`
+        : `First end on ${contact.label}. Choose another free contact.`);
     }
   }
 
-  function setTool(next: typeof tool): void {
+  function setTool(next: Tool): void {
     tool = next;
     first = second = undefined;
-    selectedWire = undefined;
-    wireTool.setAttribute('aria-pressed', String(tool === 'wire'));
-    probeTool.setAttribute('aria-pressed', String(tool === 'probe'));
-    render(tool === 'wire' ? 'Choose the first contact for the jumper.' : 'Choose a contact for the first probe.');
+    selectedPart = undefined;
+    for (const [kind, button] of Object.entries(tools)) {
+      button.setAttribute('aria-pressed', String(kind === tool));
+    }
+    if (tool !== 'probe') inventory.selectKind(tool);
+    render(tool === 'probe' ? 'Choose a contact for the first probe.' : placementPrompt(tool));
   }
 
-  wireTool.addEventListener('click', () => setTool('wire'));
-  probeTool.addEventListener('click', () => setTool('probe'));
+  tools.jumper.addEventListener('click', () => setTool('jumper'));
+  tools.led.addEventListener('click', () => setTool('led'));
+  tools.probe.addEventListener('click', () => setTool('probe'));
   remove.addEventListener('click', () => {
-    if (!selectedWire || !board.removeJumper(selectedWire)) return;
-    inventory.restore(selectedWire.color);
-    selectedWire = undefined;
-    onWiringChange(board.jumpers);
-    render('Jumper removed. Choose a contact to place another.');
+    if (!selectedPart || !board.removePart(selectedPart)) return;
+    inventory.restore(selectedPart.kind, selectedPart.color);
+    const name = selectedPart.kind === 'led' ? 'LED' : 'Jumper';
+    selectedPart = undefined;
+    onPartsChange(board.parts);
+    render(`${name} removed. Choose a contact to place another part.`);
     focusSocket?.focus({ preventScroll: true });
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
-  setTool('wire');
+  setTool('jumper');
 }

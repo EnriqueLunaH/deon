@@ -1,5 +1,5 @@
-import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type Jumper } from './breadboard';
-import { cableColors } from './inventory';
+import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Jumper, type Led } from './breadboard';
+import { partColors } from './inventory';
 
 export function createFaceCanvas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -72,25 +72,72 @@ export function drawBreadboardFace(ctx: CanvasRenderingContext2D): void {
   }
 }
 
-export function drawJumpers(ctx: CanvasRenderingContext2D, wires: readonly Jumper[], selected?: Jumper): void {
-  ctx.lineCap = 'round';
-  for (const wire of wires) {
-    const { from, to } = wire;
-    const bend = Math.min(50, Math.hypot(to.x - from.x, to.y - from.y) * 0.22);
-    const controlY = Math.min(334, (from.y + to.y) / 2 + bend);
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.quadraticCurveTo((from.x + to.x) / 2, controlY, to.x, to.y);
-    if (wire === selected) {
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = '#65c4ac';
-      ctx.stroke();
-    }
+function drawJumper(ctx: CanvasRenderingContext2D, wire: Jumper, selected: boolean): void {
+  const { from, to } = wire;
+  const bend = Math.min(50, Math.hypot(to.x - from.x, to.y - from.y) * 0.22);
+  const controlY = Math.min(334, (from.y + to.y) / 2 + bend);
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.quadraticCurveTo((from.x + to.x) / 2, controlY, to.x, to.y);
+  if (selected) {
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#65c4ac';
+    ctx.stroke();
+  }
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#242d2a';
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = partColors[wire.color].hex;
+  ctx.stroke();
+}
+
+function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean): void {
+  const { anode, cathode } = led;
+  const dx = cathode.x - anode.x;
+  const dy = cathode.y - anode.y;
+  const halfSpan = Math.hypot(dx, dy) / 2;
+  ctx.save();
+  ctx.translate(anode.x + dx / 2, anode.y + dy / 2);
+  ctx.rotate(Math.atan2(dy, dx));
+
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan, 0);
+  ctx.lineTo(halfSpan, 0);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#4e5a55';
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#d6ddd5';
+  ctx.stroke();
+
+  // The flat edge faces the cathode.
+  ctx.beginPath();
+  ctx.arc(0, 0, 9, Math.PI / 4, 7 * Math.PI / 4);
+  ctx.closePath();
+  if (selected) {
     ctx.lineWidth = 6;
-    ctx.strokeStyle = '#242d2a';
+    ctx.strokeStyle = '#65c4ac';
     ctx.stroke();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = cableColors[wire.color].hex;
-    ctx.stroke();
+  }
+  ctx.fillStyle = partColors[led.color].hex;
+  ctx.fill();
+  ctx.lineWidth = 1.75;
+  ctx.strokeStyle = '#242d2a';
+  ctx.stroke();
+  ctx.fillStyle = '#ffffff60';
+  ctx.beginPath();
+  ctx.ellipse(-2.5, -2.5, 3.6, 2, Math.PI / 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export function drawBreadboardParts(ctx: CanvasRenderingContext2D, parts: readonly BoardPart[], selected?: BoardPart): void {
+  ctx.lineCap = 'round';
+  for (const part of parts) {
+    if (part.kind === 'jumper') drawJumper(ctx, part, part === selected);
+  }
+  for (const part of parts) {
+    if (part.kind === 'led') drawLed(ctx, part, part === selected);
   }
 }

@@ -1,12 +1,10 @@
-import { cableColors, cableSlots, type CableInventory } from './inventory';
+import { colorSlots, partColors, partNames, type PartInventory } from './inventory';
 
-export function mountHotbar(bar: HTMLElement, inventory: CableInventory): void {
-  const slots = cableSlots.map((color, index) => {
-    const item = cableColors[color];
+export function mountHotbar(bar: HTMLElement, inventory: PartInventory): void {
+  const slots = colorSlots.map((color, index) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'hotbar-slot';
-    button.title = `${item.name} jumper · ${index + 1}`;
     button.setAttribute('aria-keyshortcuts', String(index + 1));
     button.addEventListener('click', () => inventory.select(index));
 
@@ -14,8 +12,8 @@ export function mountHotbar(bar: HTMLElement, inventory: CableInventory): void {
     shortcut.className = 'hotbar-key';
     shortcut.textContent = String(index + 1);
     const icon = document.createElement('span');
-    icon.className = 'hotbar-cable';
-    icon.style.setProperty('--cable-color', item.hex);
+    icon.className = 'hotbar-part';
+    icon.style.setProperty('--part-color', partColors[color].hex);
     const count = document.createElement('span');
     count.className = 'hotbar-count';
     button.append(shortcut, icon, count);
@@ -24,17 +22,22 @@ export function mountHotbar(bar: HTMLElement, inventory: CableInventory): void {
   });
 
   inventory.onChange(() => {
-    for (const { button, count, color } of slots) {
-      const quantity = inventory.count(color);
+    const kind = inventory.selectedKind;
+    bar.dataset.kind = kind;
+    bar.setAttribute('aria-label', kind === 'led' ? 'LED inventory' : 'Jumper inventory');
+    slots.forEach(({ button, count, color }, index) => {
+      const quantity = inventory.count(kind, color);
+      const name = `${partColors[color].name} ${partNames[kind]}`;
       count.textContent = String(quantity);
+      button.title = `${name} · ${index + 1}`;
       button.setAttribute('aria-pressed', String(inventory.selectedColor === color));
-      button.setAttribute('aria-label', `${cableColors[color].name} jumper, ${quantity} in inventory`);
+      button.setAttribute('aria-label', `${name}, ${quantity} in inventory`);
       button.classList.toggle('is-empty', quantity === 0);
-    }
+    });
   });
 }
 
-export function bindHotbarWheel(target: HTMLElement, inventory: CableInventory): void {
+export function bindHotbarWheel(target: HTMLElement, inventory: PartInventory): void {
   target.addEventListener('wheel', event => {
     if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
