@@ -21,6 +21,7 @@
         <div class="breadboard-tools" role="group" aria-label="Tools">
           <button id="open-inventory" type="button" aria-haspopup="dialog" aria-controls="inventory-panel" aria-keyshortcuts="I" autofocus>Inventory <kbd>I</kbd></button>
           <button id="breadboard-probe" type="button" aria-pressed="false">Continuity</button>
+          <button id="breadboard-dc" type="button" aria-pressed="false">DC readings</button>
           <button id="breadboard-remove" type="button" hidden>Remove part</button>
         </div>
         <section id="supply-panel" aria-label="DC power supply" hidden>
@@ -63,6 +64,7 @@
           <button type="button" data-filter="all" aria-pressed="true">All</button>
           <button type="button" data-filter="jumper" aria-pressed="false">Jumpers</button>
           <button type="button" data-filter="led" aria-pressed="false">LEDs</button>
+          <button type="button" data-filter="resistor" aria-pressed="false">Resistors</button>
           <button type="button" data-filter="supply" aria-pressed="false">Power</button>
         </div>
         <div id="inventory-items" class="inventory-grid" role="group" aria-label="Inventory items"></div>

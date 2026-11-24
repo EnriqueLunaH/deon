@@ -1,10 +1,4 @@
-import { colorSlots, partColors, partNames, type InventoryItem, type PartInventory } from './inventory';
-
-const items: readonly InventoryItem[] = [
-  ...colorSlots.map(color => ({ kind: 'jumper' as const, color })),
-  ...colorSlots.map(color => ({ kind: 'led' as const, color })),
-  { kind: 'supply' },
-];
+import { inventoryItems, itemLabel, partColors, type InventoryItem, type PartInventory } from './inventory';
 
 export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartInventory,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void) {
@@ -12,8 +6,8 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
   const filters = [...dialog.querySelectorAll<HTMLButtonElement>('.inventory-filters button')];
   let filter = 'all';
 
-  const entries = items.map(item => {
-    const name = item.kind === 'supply' ? 'Power supply' : `${partColors[item.color].name} ${partNames[item.kind]}`;
+  const entries = inventoryItems.map(item => {
+    const name = itemLabel(item);
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'inventory-item';
@@ -24,7 +18,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     const icon = document.createElement('span');
     icon.className = 'inventory-icon';
     icon.setAttribute('aria-hidden', 'true');
-    if (item.kind !== 'supply') icon.style.setProperty('--part-color', partColors[item.color].hex);
+    if (item.kind === 'jumper' || item.kind === 'led') icon.style.setProperty('--part-color', partColors[item.color].hex);
     const count = document.createElement('span');
     count.className = 'inventory-count';
     count.setAttribute('aria-hidden', 'true');
@@ -41,7 +35,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
       button.hidden = filter !== 'all' && filter !== item.kind;
       button.setAttribute('aria-pressed', String(isSelected(item)));
       if (item.kind === 'supply') continue;
-      const quantity = inventory.count(item.kind, item.color);
+      const quantity = inventory.count(item);
       count.textContent = String(quantity);
       button.setAttribute('aria-label', `${name}, ${quantity} in inventory`);
       button.classList.toggle('is-empty', quantity === 0);

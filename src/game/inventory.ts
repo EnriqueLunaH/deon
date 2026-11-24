@@ -9,44 +9,54 @@ export const partColors = {
 } as const;
 
 export type PartColor = keyof typeof partColors;
-export const colorSlots = Object.keys(partColors) as readonly PartColor[];
-export const partNames = { jumper: 'jumper', led: 'LED' } as const;
-export type PartKind = keyof typeof partNames;
-export type InventoryItem = { kind: PartKind; color: PartColor } | { kind: 'supply' };
+const colors = Object.keys(partColors) as PartColor[];
+const resistanceValues = [330, 1000] as const;
+export type Resistance = typeof resistanceValues[number];
+export type StockItem =
+  | { readonly kind: 'jumper' | 'led'; readonly color: PartColor }
+  | { readonly kind: 'resistor'; readonly ohms: Resistance };
+export type InventoryItem = StockItem | { readonly kind: 'supply' };
 
-function makeStock() {
-  return new Map(colorSlots.map(color => [color, 64]));
+const stockItems: readonly StockItem[] = [
+  ...colors.map(color => ({ kind: 'jumper' as const, color })),
+  ...colors.map(color => ({ kind: 'led' as const, color })),
+  ...resistanceValues.map(ohms => ({ kind: 'resistor' as const, ohms })),
+];
+export const inventoryItems: readonly InventoryItem[] = [...stockItems, { kind: 'supply' }];
+
+export function resistanceLabel(ohms: Resistance): string {
+  return ohms === 1000 ? '1 kΩ' : `${ohms} Ω`;
+}
+
+export function itemLabel(item: InventoryItem): string {
+  if (item.kind === 'supply') return 'Power supply';
+  if (item.kind === 'resistor') return `${resistanceLabel(item.ohms)} resistor`;
+  return `${partColors[item.color].name} ${item.kind === 'led' ? 'LED' : 'jumper'}`;
+}
+
+export function itemKey(item: InventoryItem): string {
+  if (item.kind === 'supply') return item.kind;
+  return `${item.kind}-${item.kind === 'resistor' ? item.ohms : item.color}`;
 }
 
 export class PartInventory {
-  private activeColor: PartColor = 'red';
-  private stock = { jumper: makeStock(), led: makeStock() };
+  private stock = new Map(stockItems.map(item => [itemKey(item), 64]));
   private listeners = new Set<() => void>();
 
-  get selectedColor(): PartColor {
-    return this.activeColor;
+  count(item: StockItem): number {
+    return this.stock.get(itemKey(item)) ?? 0;
   }
 
-  count(kind: PartKind, color: PartColor): number {
-    return this.stock[kind].get(color)!;
-  }
-
-  selectColor(color: PartColor): void {
-    if (color === this.activeColor) return;
-    this.activeColor = color;
-    this.notify();
-  }
-
-  take(kind: PartKind, color: PartColor): boolean {
-    const quantity = this.count(kind, color);
+  take(item: StockItem): boolean {
+    const quantity = this.count(item);
     if (!quantity) return false;
-    this.stock[kind].set(color, quantity - 1);
+    this.stock.set(itemKey(item), quantity - 1);
     this.notify();
     return true;
   }
 
-  restore(kind: PartKind, color: PartColor): void {
-    this.stock[kind].set(color, this.count(kind, color) + 1);
+  restore(item: StockItem): void {
+    this.stock.set(itemKey(item), this.count(item) + 1);
     this.notify();
   }
 

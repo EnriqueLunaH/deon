@@ -28,16 +28,22 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-The inventory opens on the right and contains 64 jumpers and 64 LEDs of
-each of seven colors, plus the power supply. Choose a category and select
-an item to equip it. At the 830-contact breadboard, select two free contacts
-to place a jumper. To place a polarized LED, select its anode (+) first and
-then a highlighted contact for its cathode (−). Select either contact of a
-placed part and remove it to return it to its inventory slot.
+The inventory opens on the right and contains jumpers and LEDs in seven
+colors, 330 Ω and 1 kΩ resistors, and the power supply. Choose a category
+and select an item to equip it. At the 830-contact breadboard, select two
+free contacts to place a jumper or resistor. The highlighted contacts show
+where the resistor can reach. Resistors work in either orientation. To place
+an LED, select its anode (+) first and then its cathode (−). Select either
+terminal of a placed part and remove it to return it to its inventory slot.
 
 In **Continuity**, select two contacts to check their connection. The first
 probe highlights the contacts it can reach through the board and jumpers.
 Use the arrow keys to move between contacts and Enter to select one.
+
+In **DC readings**, select a contact to read its voltage relative to the
+negative output. Select either terminal of a resistor or LED to also
+read its branch current and direction. Floating contacts have no
+referenced voltage.
 
 Select **Power supply** in the inventory to use the regulated DC supply.
 Click or tap the supply in the scene to open its controls with the voltage
@@ -51,10 +57,14 @@ a lead, select it and choose its current contact again.
 
 The display shows the simulated terminal voltage and load current. In **CV**
 the voltage stays at its setpoint. In **CC** the supply lowers the voltage to
-enforce the current limit. A direct short shows **CC · Short**. In the
-simulator, a red LED can be tested at the default 5 V and 10 mA limit.
-Connect the positive lead to the anode's strip and the negative lead to the
-cathode's strip using separate free contacts.
+enforce the current limit. A direct short shows **CC · Short**.
+
+To test a red LED at the default 5 V and 10 mA limit, connect the positive
+lead to B1 and the negative lead to B3. Place a 330 Ω resistor from A1 to A2
+and a red LED with its anode at C2 and cathode at C3. Read the current from
+either component's terminal. For a voltage divider, replace the LED with a
+1 kΩ resistor and read the midpoint at B2. The midpoint is approximately
+3.759 V.
 
 ## Development
 

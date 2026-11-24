@@ -1,5 +1,5 @@
-import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led } from './breadboard';
-import { partColors } from './inventory';
+import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led, type Resistor } from './breadboard';
+import { partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
 export function createFaceCanvas(): HTMLCanvasElement {
@@ -93,15 +93,7 @@ function drawJumper(ctx: CanvasRenderingContext2D, wire: Jumper, selected: boole
   ctx.stroke();
 }
 
-function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, current: number): void {
-  const { anode, cathode } = led;
-  const dx = cathode.x - anode.x;
-  const dy = cathode.y - anode.y;
-  const halfSpan = Math.hypot(dx, dy) / 2;
-  ctx.save();
-  ctx.translate(anode.x + dx / 2, anode.y + dy / 2);
-  ctx.rotate(Math.atan2(dy, dx));
-
+function drawPins(ctx: CanvasRenderingContext2D, halfSpan: number): void {
   ctx.beginPath();
   ctx.moveTo(-halfSpan, 0);
   ctx.lineTo(halfSpan, 0);
@@ -111,6 +103,45 @@ function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, cur
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#d6ddd5';
   ctx.stroke();
+}
+
+function drawResistor(ctx: CanvasRenderingContext2D, resistor: Resistor, selected: boolean): void {
+  const { from, to, ohms } = resistor;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const angle = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(from.x + dx / 2, from.y + dy / 2);
+  ctx.rotate(Math.abs(angle) > Math.PI / 2 ? angle + Math.PI : angle);
+  drawPins(ctx, Math.hypot(dx, dy) / 2);
+  ctx.beginPath();
+  ctx.rect(-17, -6.5, 34, 13);
+  if (selected) {
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#65c4ac';
+    ctx.stroke();
+  }
+  ctx.fillStyle = ohms === 330 ? '#ead0a4' : '#d7e6eb';
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = '#655749';
+  ctx.stroke();
+  ctx.fillStyle = '#26332e';
+  ctx.font = 'bold 8.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(resistanceLabel(ohms), 0, 0);
+  ctx.restore();
+}
+
+function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, current: number): void {
+  const { anode, cathode } = led;
+  const dx = cathode.x - anode.x;
+  const dy = cathode.y - anode.y;
+  ctx.save();
+  ctx.translate(anode.x + dx / 2, anode.y + dy / 2);
+  ctx.rotate(Math.atan2(dy, dx));
+  drawPins(ctx, Math.hypot(dx, dy) / 2);
 
   // The flat edge faces the cathode.
   ctx.beginPath();
@@ -153,7 +184,8 @@ export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadb
     if (part.kind === 'jumper') drawJumper(ctx, part, part === selected);
   }
   for (const part of board.parts) {
-    if (part.kind === 'led') drawLed(ctx, part, part === selected, power.ledCurrents.get(part) ?? 0);
+    if (part.kind === 'led') drawLed(ctx, part, part === selected, power.branchCurrents.get(part) ?? 0);
+    if (part.kind === 'resistor') drawResistor(ctx, part, part === selected);
   }
   for (const [contact, color] of [[board.leads.positive, '#b43c36'], [board.leads.negative, '#283530']] as const) {
     if (!contact) continue;

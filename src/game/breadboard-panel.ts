@@ -1,13 +1,13 @@
-import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
+import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, resistorFits, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
 import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
-import { partColors, partNames, type InventoryItem, type PartInventory, type PartKind } from './inventory';
+import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem } from './inventory';
 import { defaultSupplySettings, readSupply, type SupplyReadback } from './power-supply';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
 
-type Tool = PartKind | 'probe' | 'supply';
+type Tool = InventoryItem['kind'] | 'probe' | 'dc';
 
 function describePart(part: BoardPart, placed = false): string {
-  const name = `${partColors[part.color].name} ${partNames[part.kind]}${placed ? ' placed' : ''}`;
+  const name = `${itemLabel(part)}${placed ? ' placed' : ''}`;
   return part.kind === 'led'
     ? `${name} with anode at ${part.anode.label} and cathode at ${part.cathode.label}.`
     : `${name} between ${part.from.label} and ${part.to.label}.`;
@@ -21,6 +21,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
   const probe = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
+  const dc = dialog.querySelector<HTMLButtonElement>('#breadboard-dc')!;
   const remove = dialog.querySelector<HTMLButtonElement>('#breadboard-remove')!;
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
   const partsCanvas = createFaceCanvas();
@@ -28,6 +29,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   socketGrid.append(face, partsCanvas);
 
   let tool: Tool = 'jumper';
+  let equipped: InventoryItem = { kind: 'jumper', color: 'red' };
   let first: Contact | undefined;
   let second: Contact | undefined;
   let selectedPart: BoardPart | undefined;
@@ -79,11 +81,16 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   function render(message?: string): void {
     const connected = tool === 'probe' && first ? board.connectedStrips(first) : undefined;
     const occupied = new Map<Contact, string>();
+    const resistorTerminals = new Set<Contact>();
     for (const part of board.parts) {
       const [start, end] = partContacts(part);
-      const name = `${partColors[part.color].name} ${partNames[part.kind]}`;
+      const name = itemLabel(part);
       occupied.set(start, part.kind === 'led' ? `${name} anode` : name);
       occupied.set(end, part.kind === 'led' ? `${name} cathode` : name);
+      if (part.kind === 'resistor') {
+        resistorTerminals.add(start);
+        resistorTerminals.add(end);
+      }
     }
     for (const terminal of supplyTerminals) {
       const lead = board.leads[terminal];
@@ -95,14 +102,18 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         const selected = contact === first || contact === second || selectedContacts.includes(contact);
         const installed = occupied.get(contact);
         button.classList.toggle('is-connected', connected?.has(contact.strip) ?? false);
-        button.classList.toggle('is-cathode-option', tool === 'led' && !!first && !installed && ledFits(first, contact));
+        const available = first && !installed && (
+          (tool === 'led' && ledFits(first, contact)) || (tool === 'resistor' && resistorFits(first, contact))
+        );
+        button.classList.toggle('is-terminal-option', Boolean(available));
         button.classList.toggle('is-selected', selected);
+        button.classList.toggle('is-resistor-terminal', resistorTerminals.has(contact));
         button.setAttribute('aria-label', installed ? `${contact.label}, ${installed}` : contact.label);
       }
     }
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
     drawBreadboardParts(partsContext, board, power, selectedPart);
-    if (selectedPart) remove.textContent = `Remove ${partNames[selectedPart.kind]}`;
+    if (selectedPart) remove.textContent = `Remove ${selectedPart.kind === 'led' ? 'LED' : selectedPart.kind}`;
     remove.hidden = selectedPart === undefined;
     supply.render(power, board.leads, selectedTerminal);
     if (message !== undefined) status.textContent = message;
@@ -141,11 +152,27 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     refreshCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`);
   }
 
-  function placementPrompt(kind: PartKind): string {
-    const color = partColors[inventory.selectedColor].name.toLowerCase();
-    return kind === 'led'
-      ? `Choose a free contact for the ${color} LED anode (+).`
-      : `Choose the first contact for the ${color} jumper.`;
+  function placementPrompt(item: StockItem): string {
+    return item.kind === 'led'
+      ? `Choose a free contact for the anode (+) of the ${itemLabel(item)}.`
+      : `Choose the first contact for the ${itemLabel(item)}.`;
+  }
+
+  function describeReading(contact: Contact): string {
+    const voltage = power.nodeVoltages.get(contact.strip);
+    let message = voltage === undefined
+      ? `${contact.label} has no referenced voltage${power.mode === 'Off' ? ' while the output is off' : ''}.`
+      : `${contact.label} is ${voltage.toFixed(3)} V relative to the negative output.`;
+    const part = board.partAt(contact);
+    if (part && part.kind !== 'jumper') {
+      const current = power.branchCurrents.get(part) ?? 0;
+      const [a, b] = partContacts(part);
+      const [from, to] = current < 0 ? [b, a] : [a, b];
+      message += ` ${Math.abs(current).toFixed(3)} mA through the ${itemLabel(part)}`;
+      if (current !== 0) message += ` from ${from.label} to ${to.label}`;
+      message += '.';
+    }
+    return message;
   }
 
   function chooseContact(contact: Contact): void {
@@ -165,9 +192,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       return;
     }
+    if (tool === 'dc') {
+      first = contact;
+      render(describeReading(contact));
+      return;
+    }
 
+    if (equipped.kind === 'supply') return;
     const existingPart = board.partAt(contact);
-    const color = inventory.selectedColor;
     if (board.terminalAt(contact)) {
       render('A supply lead occupies this contact.');
     } else if (existingPart) {
@@ -176,19 +208,21 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       render(describePart(existingPart));
     } else if (first === contact) {
       first = undefined;
-      render(placementPrompt(tool));
-    } else if (!inventory.count(tool, color)) {
+      render(placementPrompt(equipped));
+    } else if (!inventory.count(equipped)) {
       selectedPart = undefined;
-      render('This color is out of stock. Choose another color or remove a part.');
+      render('This part is out of stock. Choose another item or remove a part.');
     } else if (first) {
-      const part: BoardPart = tool === 'led'
-        ? { kind: 'led', anode: first, cathode: contact, color }
-        : { kind: 'jumper', from: first, to: contact, color };
+      const part: BoardPart = equipped.kind === 'led'
+        ? { kind: 'led', color: equipped.color, anode: first, cathode: contact }
+        : equipped.kind === 'resistor'
+          ? { ...equipped, from: first, to: contact }
+          : { kind: 'jumper', color: equipped.color, from: first, to: contact };
       if (!board.insertPart(part)) {
-        render('Choose a highlighted contact for the LED cathode (−).');
+        render('Choose a nearby free contact for the second terminal.');
         return;
       }
-      inventory.take(tool, color);
+      inventory.take(equipped);
       first = undefined;
       refreshCircuit(describePart(part, true));
     } else {
@@ -196,7 +230,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       selectedPart = undefined;
       render(tool === 'led'
         ? `Anode (+) at ${contact.label}. Choose a highlighted contact for the cathode (−).`
-        : `First end on ${contact.label}. Choose another free contact.`);
+        : `First end on ${contact.label}. Choose another ${tool === 'resistor' ? 'highlighted' : 'free'} contact.`);
     }
   }
 
@@ -206,17 +240,20 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     selectedPart = undefined;
     selectedTerminal = undefined;
     probe.setAttribute('aria-pressed', String(tool === 'probe'));
+    dc.setAttribute('aria-pressed', String(tool === 'dc'));
     supply.show(tool === 'supply');
     if (tool === 'supply') render('Select an output lead to connect it.');
     else if (tool === 'probe') render('Choose a contact for the first probe.');
-    else render(placementPrompt(tool));
+    else if (tool === 'dc') render('Select a contact for its voltage. Select a resistor or LED terminal for its branch current.');
+    else if (equipped.kind !== 'supply') render(placementPrompt(equipped));
   }
 
   probe.addEventListener('click', () => setTool('probe'));
+  dc.addEventListener('click', () => setTool('dc'));
   remove.addEventListener('click', () => {
     if (!selectedPart || !board.removePart(selectedPart)) return;
-    inventory.restore(selectedPart.kind, selectedPart.color);
-    const name = selectedPart.kind === 'led' ? 'LED' : 'Jumper';
+    inventory.restore(selectedPart);
+    const name = itemLabel(selectedPart);
     selectedPart = undefined;
     refreshCircuit(`${name} removed. Choose a contact to place another part.`);
     focusSocket?.focus({ preventScroll: true });
@@ -226,16 +263,17 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   setTool('jumper');
   return {
     isEquipped(item: InventoryItem) {
-      return tool === item.kind && (item.kind === 'supply' || item.color === inventory.selectedColor);
+      return tool === item.kind && itemKey(item) === itemKey(equipped);
     },
     equip(item: InventoryItem) {
-      if (item.kind !== 'supply') inventory.selectColor(item.color);
+      equipped = item;
       setTool(item.kind);
       if (!dialog.open) return;
       if (item.kind === 'supply') supply.focusVoltage();
       else focusSocket?.focus({ preventScroll: true });
     },
     focusPowerSupply() {
+      equipped = { kind: 'supply' };
       setTool('supply');
       supply.focusVoltage();
     },

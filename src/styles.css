@@ -189,6 +189,24 @@ main:has(#breadboard-panel[open]) #use-breadboard {
 .inventory-item[data-kind="led"] .inventory-icon::after { right: 25%; bottom: -0.28rem; height: 0.28rem; }
 .inventory-item.is-empty .inventory-icon { opacity: 0.4; }
 
+.inventory-item[data-kind="resistor"] .inventory-icon {
+  width: 1.6rem;
+  height: 0.68rem;
+  border: 1px solid #655749;
+  border-radius: 0.22rem;
+  background: linear-gradient(90deg, #ead0a4 24%, #a86240 24% 36%, #ead0a4 36% 58%, #374e48 58% 70%, #ead0a4 70%);
+}
+
+.inventory-item[data-kind="resistor"] .inventory-icon::before,
+.inventory-item[data-kind="resistor"] .inventory-icon::after {
+  top: calc(50% - 1px);
+  width: 0.41rem;
+  height: 2px;
+}
+
+.inventory-item[data-kind="resistor"] .inventory-icon::before { right: 100%; }
+.inventory-item[data-kind="resistor"] .inventory-icon::after { left: 100%; }
+
 .inventory-item[data-kind="supply"] .inventory-icon {
   width: 2.25rem;
   height: 1.42rem;
@@ -444,8 +462,14 @@ main:has(#breadboard-panel[open]) #use-breadboard {
 }
 
 .breadboard-contact.is-connected::after { background: #49bd9b; }
-.breadboard-contact.is-cathode-option::after { outline: 2px solid #15816a; }
+.breadboard-contact.is-terminal-option::after { outline: 2px solid #15816a; }
 .breadboard-contact.is-selected::after { background: #ffc65b; }
+
+.breadboard-contact.is-resistor-terminal.is-selected::after {
+  width: 38%;
+  height: 2px;
+  transform: translateY(6px);
+}
 
 .breadboard-contact:hover, .breadboard-contact:focus-visible {
   z-index: 1;

@@ -1,4 +1,4 @@
-import type { PartColor } from './inventory';
+import type { PartColor, Resistance } from './inventory';
 
 export const breadboardSize = { width: 0.1651, depth: 0.0546, height: 0.0085 };
 export const breadboardFace = { width: 1040, height: 344 };
@@ -61,7 +61,15 @@ export interface Led {
   readonly color: PartColor;
 }
 
-export type BoardPart = Jumper | Led;
+export interface Resistor {
+  readonly kind: 'resistor';
+  readonly ohms: Resistance;
+  readonly from: Contact;
+  readonly to: Contact;
+}
+
+export type CircuitBranch = Led | Resistor;
+export type BoardPart = Jumper | CircuitBranch;
 export type SupplyTerminal = 'positive' | 'negative';
 export interface SupplyLeads {
   readonly positive?: Contact;
@@ -74,6 +82,10 @@ export function partContacts(part: BoardPart): readonly [Contact, Contact] {
 
 export function ledFits(anode: Contact, cathode: Contact): boolean {
   return anode !== cathode && Math.hypot(anode.x - cathode.x, anode.y - cathode.y) <= 3 * pitch;
+}
+
+export function resistorFits(first: Contact, second: Contact): boolean {
+  return first !== second && Math.hypot(first.x - second.x, first.y - second.y) <= 6 * pitch;
 }
 
 export class Breadboard {
@@ -108,6 +120,7 @@ export class Breadboard {
     if (first === second || this.partAt(first) || this.partAt(second)) return false;
     if (this.terminalAt(first) || this.terminalAt(second)) return false;
     if (part.kind === 'led' && !ledFits(first, second)) return false;
+    if (part.kind === 'resistor' && !resistorFits(first, second)) return false;
     this.placedParts.push(part);
     return true;
   }
