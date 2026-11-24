@@ -29,7 +29,7 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
 The inventory opens on the right and contains jumpers and LEDs in seven
-colors, 330 Ω and 1 kΩ resistors, and the power supply. Choose a category
+colors, 330 Ω and 1 kΩ resistors, pushbuttons, and the power supply. Choose a category
 and select an item to equip it. At the 830-contact breadboard, select two
 free contacts to place a jumper or resistor. The highlighted contacts show
 where the resistor can reach. Resistors work in either orientation. To place
@@ -44,9 +44,19 @@ Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
 placements, removals, lead changes and power supply adjustments. A knob
 drag or a numeric edit is undone in one step.
 
+Place a normally open **Pushbutton** from **Switches** by selecting two
+highlighted contacts two to six hole spacings apart. Hold the cap with the
+mouse or a finger to connect the terminals. You can also focus the cap
+with Tab and hold Space or Enter. The switch releases when you let go.
+
 In **Continuity**, select two contacts to check their connection. The first
 probe highlights the contacts it can reach through the board and jumpers.
 Use the arrow keys to move between contacts and Enter to select one.
+
+In **V⎓**, select the red probe contact first and the black probe contact
+second. The reading is the red potential minus the black potential,
+using an ideal voltmeter. The continuity and voltage readings update as
+you hold and release a pushbutton.
 
 In **DC readings**, select a contact to read its voltage relative to the
 negative output. Select either terminal of a resistor or LED to also

@@ -207,6 +207,24 @@ main:has(#breadboard-panel[open]) #use-breadboard {
 .inventory-item[data-kind="resistor"] .inventory-icon::before { right: 100%; }
 .inventory-item[data-kind="resistor"] .inventory-icon::after { left: 100%; }
 
+.inventory-item[data-kind="pushbutton"] .inventory-icon {
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 1px solid #1c2c26;
+  border-radius: 0.2rem;
+  background: radial-gradient(circle, #e08359 42%, #f1b088 43% 47%, #364942 48%);
+}
+
+.inventory-item[data-kind="pushbutton"] .inventory-icon::before,
+.inventory-item[data-kind="pushbutton"] .inventory-icon::after {
+  top: calc(50% - 1px);
+  width: 0.37rem;
+  height: 2px;
+}
+
+.inventory-item[data-kind="pushbutton"] .inventory-icon::before { right: 100%; }
+.inventory-item[data-kind="pushbutton"] .inventory-icon::after { left: 100%; }
+
 .inventory-item[data-kind="supply"] .inventory-icon {
   width: 2.25rem;
   height: 1.42rem;
@@ -475,6 +493,8 @@ main:has(#breadboard-panel[open]) #use-breadboard {
 .breadboard-contact.is-connected::after { background: #49bd9b; }
 .breadboard-contact.is-terminal-option::after { outline: 2px solid #15816a; }
 .breadboard-contact.is-selected::after { background: #ffc65b; }
+.breadboard-contact.is-red-probe::after { background: #db5948; box-shadow: 0 0 0 1px #fff6e9; }
+.breadboard-contact.is-black-probe::after { background: #26332e; box-shadow: 0 0 0 1px #fff6e9; }
 
 .breadboard-contact.is-resistor-terminal.is-selected::after {
   width: 38%;
@@ -488,6 +508,27 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   cursor: pointer;
   box-shadow: inset 0 0 0 1px #a34f3f;
 }
+
+.breadboard-actuator {
+  position: absolute;
+  z-index: 2;
+  width: 2.7%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.breadboard-actuator:hover, .breadboard-actuator:focus-visible {
+  outline: 2px solid #126375;
+  outline-offset: -1px;
+}
+
+#breadboard-contacts.is-removing .breadboard-actuator { outline: 1px solid #a34f3f; }
 
 .breadboard-contact:hover, .breadboard-contact:focus-visible {
   z-index: 1;

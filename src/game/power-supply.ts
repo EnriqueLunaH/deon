@@ -18,6 +18,13 @@ export interface SupplyReadback {
 
 export const defaultSupplySettings: Readonly<SupplySettings> = { enabled: false, voltage: 5, currentLimit: 10 };
 
+export function measureVoltage(board: Breadboard, readback: SupplyReadback, red: Contact, black: Contact): number | undefined {
+  const redVoltage = readback.nodeVoltages.get(red.strip);
+  const blackVoltage = readback.nodeVoltages.get(black.strip);
+  if (redVoltage !== undefined && blackVoltage !== undefined) return redVoltage - blackVoltage;
+  if (board.connectedStrips(red).has(black.strip)) return 0;
+}
+
 // Piecewise-linear approximation for the simulated LEDs. Black is a lens tint.
 const kneeVoltage: Record<PartColor, number> = {
   red: 1.7, blue: 2.7, green: 2, yellow: 1.9, orange: 1.8, purple: 2.8, black: 1.8,
@@ -131,7 +138,7 @@ export function readSupply(board: Breadboard, settings: SupplySettings): SupplyR
     nodeVoltages: new Map(),
     branchCurrents: new Map(),
   };
-  const parts = board.parts.filter(part => part.kind !== 'jumper');
+  const parts = board.parts.filter(part => part.kind === 'led' || part.kind === 'resistor');
   const { positive, negative } = board.leads;
   if (!settings.enabled || (!positive && !negative)) {
     return { ...open, branchCurrents: new Map(parts.map(part => [part, 0])) };

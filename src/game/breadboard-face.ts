@@ -1,4 +1,4 @@
-import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led, type Resistor } from './breadboard';
+import { breadboardFace, contactRows, lowerTerminals, powerRails, upperTerminals, type BoardPart, type Breadboard, type Jumper, type Led, type Pushbutton, type Resistor } from './breadboard';
 import { partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
@@ -178,6 +178,33 @@ function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, cur
   ctx.restore();
 }
 
+function drawPushbutton(ctx: CanvasRenderingContext2D, part: Pushbutton, selected: boolean, pressed: boolean): void {
+  const { from, to } = part;
+  ctx.save();
+  ctx.translate((from.x + to.x) / 2, (from.y + to.y) / 2);
+  ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+  drawPins(ctx, Math.hypot(to.x - from.x, to.y - from.y) / 2);
+  ctx.beginPath();
+  ctx.rect(-11, -11, 22, 22);
+  if (selected) {
+    ctx.strokeStyle = '#65c4ac';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#364942';
+  ctx.fill();
+  ctx.strokeStyle = '#1c2c26';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, pressed ? 6.4 : 7.5, 0, 2 * Math.PI);
+  ctx.fillStyle = pressed ? '#a54a35' : '#e08359';
+  ctx.fill();
+  ctx.strokeStyle = pressed ? '#5d332b' : '#f1b088';
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback, selected?: BoardPart): void {
   ctx.lineCap = 'round';
   for (const part of board.parts) {
@@ -186,6 +213,7 @@ export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadb
   for (const part of board.parts) {
     if (part.kind === 'led') drawLed(ctx, part, part === selected, power.branchCurrents.get(part) ?? 0);
     if (part.kind === 'resistor') drawResistor(ctx, part, part === selected);
+    if (part.kind === 'pushbutton') drawPushbutton(ctx, part, part === selected, board.isPressed(part));
   }
   for (const [contact, color] of [[board.leads.positive, '#b43c36'], [board.leads.negative, '#283530']] as const) {
     if (!contact) continue;

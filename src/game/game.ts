@@ -80,6 +80,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
       return;
     }
     pausePlayer();
+    workbench.releasePushbuttons();
     inventoryView.render();
     inventoryDialog.showModal();
   };

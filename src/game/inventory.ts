@@ -13,14 +13,17 @@ const colors = Object.keys(partColors) as PartColor[];
 const resistanceValues = [330, 1000] as const;
 export type Resistance = typeof resistanceValues[number];
 export type StockItem =
-  | { readonly kind: 'jumper' | 'led'; readonly color: PartColor }
-  | { readonly kind: 'resistor'; readonly ohms: Resistance };
+  | { readonly kind: 'jumper'; readonly color: PartColor }
+  | { readonly kind: 'led'; readonly color: PartColor }
+  | { readonly kind: 'resistor'; readonly ohms: Resistance }
+  | { readonly kind: 'pushbutton' };
 export type InventoryItem = StockItem | { readonly kind: 'supply' };
 
 const stockItems: readonly StockItem[] = [
   ...colors.map(color => ({ kind: 'jumper' as const, color })),
   ...colors.map(color => ({ kind: 'led' as const, color })),
   ...resistanceValues.map(ohms => ({ kind: 'resistor' as const, ohms })),
+  { kind: 'pushbutton' },
 ];
 export const inventoryItems: readonly InventoryItem[] = [...stockItems, { kind: 'supply' }];
 
@@ -30,12 +33,13 @@ export function resistanceLabel(ohms: Resistance): string {
 
 export function itemLabel(item: InventoryItem): string {
   if (item.kind === 'supply') return 'Power supply';
+  if (item.kind === 'pushbutton') return 'Pushbutton';
   if (item.kind === 'resistor') return `${resistanceLabel(item.ohms)} resistor`;
   return `${partColors[item.color].name} ${item.kind === 'led' ? 'LED' : 'jumper'}`;
 }
 
 export function itemKey(item: InventoryItem): string {
-  if (item.kind === 'supply') return item.kind;
+  if (item.kind === 'supply' || item.kind === 'pushbutton') return item.kind;
   return `${item.kind}-${item.kind === 'resistor' ? item.ohms : item.color}`;
 }
 

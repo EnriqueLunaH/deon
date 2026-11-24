@@ -1,10 +1,11 @@
-import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, resistorFits, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
+import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, pushbuttonFits, resistorFits, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
 import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem } from './inventory';
-import { defaultSupplySettings, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { defaultSupplySettings, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { mountPushbuttonControls } from './pushbutton-controls';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
 
-type Tool = InventoryItem['kind'] | 'probe' | 'dc';
+type Tool = InventoryItem['kind'] | 'probe' | 'voltage' | 'dc';
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
 type UndoAction =
   | { label: string; revert: () => boolean }
@@ -31,6 +32,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
   const probe = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
+  const voltageProbe = dialog.querySelector<HTMLButtonElement>('#breadboard-voltage')!;
   const dc = dialog.querySelector<HTMLButtonElement>('#breadboard-dc')!;
   const remove = dialog.querySelector<HTMLButtonElement>('#breadboard-remove')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
@@ -69,6 +71,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   focusSocket = sockets[0][0].button;
   focusSocket.tabIndex = 0;
   const contactsByButton = new Map(sockets.flat().map(({ button, contact }) => [button, contact]));
+  const pushbuttons = mountPushbuttonControls(socketGrid, board, () => removing,
+    () => refreshCircuit(), part => removeTarget({ part }));
 
   function navigate(event: KeyboardEvent, x: number, y: number, contact: Contact): void {
     let target: HTMLButtonElement;
@@ -119,19 +123,24 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         const installed = occupied.get(contact);
         button.classList.toggle('is-connected', connected?.has(contact.strip) ?? false);
         const available = first && !installed && (
-          (tool === 'led' && ledFits(first, contact)) || (tool === 'resistor' && resistorFits(first, contact))
+          (tool === 'led' && ledFits(first, contact)) || (tool === 'resistor' && resistorFits(first, contact)) ||
+          (tool === 'pushbutton' && pushbuttonFits(first, contact))
         );
         button.classList.toggle('is-terminal-option', Boolean(available));
         button.classList.toggle('is-selected', selected);
         button.classList.toggle('is-resistor-terminal', resistorTerminals.has(contact));
+        button.classList.toggle('is-red-probe', tool === 'voltage' && contact === first);
+        button.classList.toggle('is-black-probe', tool === 'voltage' && contact === second);
         button.classList.toggle('is-removable', removing && !!installed);
         button.setAttribute('aria-label', installed ? `${contact.label}, ${installed}` : contact.label);
       }
     }
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
     drawBreadboardParts(partsContext, board, power, selectedPart);
+    pushbuttons.render();
     socketGrid.classList.toggle('is-removing', removing);
     probe.setAttribute('aria-pressed', String(!removing && tool === 'probe'));
+    voltageProbe.setAttribute('aria-pressed', String(!removing && tool === 'voltage'));
     dc.setAttribute('aria-pressed', String(!removing && tool === 'dc'));
     remove.setAttribute('aria-pressed', String(removing));
     remove.textContent = selectedPart ? `Remove ${selectedPart.kind === 'led' ? 'LED' : selectedPart.kind}`
@@ -143,6 +152,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     undo.title = `${undoLabel} (Ctrl+Z / Cmd+Z)`;
     supply.render(power, board.leads, selectedTerminal);
     if (message !== undefined) status.textContent = message;
+    else if (!removing && first) {
+      if (tool === 'dc') status.textContent = describeReading(first);
+      if (second && (tool === 'probe' || tool === 'voltage')) status.textContent = describeProbePair(first, second);
+    }
   }
 
   function refreshCircuit(message?: string): void {
@@ -277,7 +290,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       ? `${contact.label} has no referenced voltage${power.mode === 'Off' ? ' while the output is off' : ''}.`
       : `${contact.label} is ${voltage.toFixed(3)} V relative to the negative output.`;
     const part = board.partAt(contact);
-    if (part && part.kind !== 'jumper') {
+    if (part && (part.kind === 'led' || part.kind === 'resistor')) {
       const current = power.branchCurrents.get(part) ?? 0;
       const [a, b] = partContacts(part);
       const [from, to] = current < 0 ? [b, a] : [a, b];
@@ -286,6 +299,20 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       message += '.';
     }
     return message;
+  }
+
+  function describeProbePair(red: Contact, black: Contact): string {
+    if (tool === 'probe') {
+      const result = board.connectedStrips(red).has(black.strip) ? 'Continuity' : 'No continuity';
+      return `${result} between ${red.label} and ${black.label}.`;
+    }
+    const difference = measureVoltage(board, power, red, black);
+    if (difference === undefined) {
+      return `No DC reading between red ${red.label} and black ${black.label}. At least one contact has no referenced voltage.`;
+    }
+    const magnitude = Math.abs(difference).toFixed(3);
+    const sign = magnitude === '0.000' ? '' : difference < 0 ? '−' : '+';
+    return `${sign}${magnitude} V (red ${red.label} − black ${black.label}).`;
   }
 
   function chooseContact(contact: Contact): void {
@@ -299,15 +326,16 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       connectSupplyContact(contact);
       return;
     }
-    if (tool === 'probe') {
+    if (tool === 'probe' || tool === 'voltage') {
       if (first && !second) {
         second = contact;
-        const result = board.connectedStrips(first).has(contact.strip) ? 'Continuity' : 'No continuity';
-        render(`${result} between ${first.label} and ${contact.label}.`);
+        render();
       } else {
         first = contact;
         second = undefined;
-        render(`First probe on ${contact.label}. Choose the second contact.`);
+        render(tool === 'voltage'
+          ? `Red probe (+) on ${contact.label}. Choose a contact for the black probe (−).`
+          : `First probe on ${contact.label}. Choose the second contact.`);
       }
       return;
     }
@@ -331,10 +359,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       render('This part is out of stock. Choose another item or remove a part.');
     } else if (first) {
       const part: BoardPart = equipped.kind === 'led'
-        ? { kind: 'led', color: equipped.color, anode: first, cathode: contact }
-        : equipped.kind === 'resistor'
-          ? { ...equipped, from: first, to: contact }
-          : { kind: 'jumper', color: equipped.color, from: first, to: contact };
+        ? { ...equipped, anode: first, cathode: contact }
+        : { ...equipped, from: first, to: contact };
       if (!installPart(part)) {
         render('Choose a nearby free contact for the second terminal.');
         return;
@@ -347,7 +373,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       selectedTarget = undefined;
       render(tool === 'led'
         ? `Anode (+) at ${contact.label}. Choose a highlighted contact for the cathode (−).`
-        : `First end on ${contact.label}. Choose another ${tool === 'resistor' ? 'highlighted' : 'free'} contact.`);
+        : `First end on ${contact.label}. Choose another ${tool === 'jumper' ? 'free' : 'highlighted'} contact.`);
     }
   }
 
@@ -358,11 +384,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     supply.show(tool === 'supply');
     if (tool === 'supply') render('Select an output lead to connect it.');
     else if (tool === 'probe') render('Choose a contact for the first probe.');
+    else if (tool === 'voltage') render('Choose a contact for the red probe (+), then one for the black probe (−).');
     else if (tool === 'dc') render('Select a contact for its voltage. Select a resistor or LED terminal for its branch current.');
     else if (equipped.kind !== 'supply') render(placementPrompt(equipped));
   }
 
   probe.addEventListener('click', () => setTool('probe'));
+  voltageProbe.addEventListener('click', () => setTool('voltage'));
   dc.addEventListener('click', () => setTool('dc'));
   remove.addEventListener('click', () => {
     if (removing) {
@@ -388,7 +416,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
       const contact = source instanceof HTMLButtonElement ? contactsByButton.get(source) : undefined;
-      const target = contact ? targetAt(contact) : selectedTarget;
+      const part = source instanceof HTMLButtonElement ? pushbuttons.partFor(source) : undefined;
+      const target = part ? { part } : contact ? targetAt(contact) : selectedTarget;
       if (target) removeTarget(target);
     }
   });
@@ -398,12 +427,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     setTool(tool);
   });
   dialog.addEventListener('close', () => {
+    pushbuttons.releaseAll();
     if (!dialog.open && removing) setTool(tool);
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
   onCircuitChange(board, power, settings.voltage);
   setTool('jumper');
   return {
+    releasePushbuttons: pushbuttons.releaseAll,
     isEquipped(item: InventoryItem) {
       return tool === item.kind && itemKey(item) === itemKey(equipped);
     },

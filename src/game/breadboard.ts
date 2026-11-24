@@ -68,8 +68,14 @@ export interface Resistor {
   readonly to: Contact;
 }
 
+export interface Pushbutton {
+  readonly kind: 'pushbutton';
+  readonly from: Contact;
+  readonly to: Contact;
+}
+
 export type CircuitBranch = Led | Resistor;
-export type BoardPart = Jumper | CircuitBranch;
+export type BoardPart = Jumper | Pushbutton | CircuitBranch;
 export type SupplyTerminal = 'positive' | 'negative';
 export interface SupplyLeads {
   readonly positive?: Contact;
@@ -88,9 +94,15 @@ export function resistorFits(first: Contact, second: Contact): boolean {
   return first !== second && Math.hypot(first.x - second.x, first.y - second.y) <= 6 * pitch;
 }
 
+export function pushbuttonFits(first: Contact, second: Contact): boolean {
+  const span = Math.hypot(first.x - second.x, first.y - second.y);
+  return span >= 2 * pitch && span <= 6 * pitch;
+}
+
 export class Breadboard {
   private placedParts: BoardPart[] = [];
   private connections: SupplyLeads = {};
+  private pressedButtons = new Set<Pushbutton>();
 
   get parts(): readonly BoardPart[] {
     return this.placedParts;
@@ -121,6 +133,7 @@ export class Breadboard {
     if (this.terminalAt(first) || this.terminalAt(second)) return false;
     if (part.kind === 'led' && !ledFits(first, second)) return false;
     if (part.kind === 'resistor' && !resistorFits(first, second)) return false;
+    if (part.kind === 'pushbutton' && !pushbuttonFits(first, second)) return false;
     this.placedParts.splice(index, 0, part);
     return true;
   }
@@ -129,6 +142,18 @@ export class Breadboard {
     const index = this.placedParts.indexOf(part);
     if (index === -1) return false;
     this.placedParts.splice(index, 1);
+    if (part.kind === 'pushbutton') this.pressedButtons.delete(part);
+    return true;
+  }
+
+  isPressed(part: Pushbutton): boolean {
+    return this.pressedButtons.has(part);
+  }
+
+  setPressed(part: Pushbutton, pressed: boolean): boolean {
+    if (!pressed) return this.pressedButtons.delete(part);
+    if (!this.placedParts.includes(part) || this.pressedButtons.has(part)) return false;
+    this.pressedButtons.add(part);
     return true;
   }
 
@@ -140,7 +165,7 @@ export class Breadboard {
       links.set(from, neighbors);
     };
     for (const part of this.placedParts) {
-      if (part.kind !== 'jumper') continue;
+      if (part.kind !== 'jumper' && (part.kind !== 'pushbutton' || !this.isPressed(part))) continue;
       link(part.from.strip, part.to.strip);
       link(part.to.strip, part.from.strip);
     }
