@@ -25,20 +25,21 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Release the cursor | Escape |
 | Return to the table | R |
 | Use the breadboard near the table | E or **Use breadboard** |
-| Select a cable | 1–7, scroll over the scene or hotbar, or click or tap a slot |
+| Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-The hotbar starts with 64 jumpers and 64 LEDs of each of seven colors.
-Use **Jumpers** at the 830-contact breadboard to join two free contacts.
-Use **LEDs** to place a polarized LED. Select its anode (+) first and then
-a highlighted contact for its cathode (−). Select either contact of a
+The inventory opens on the right and contains 64 jumpers and 64 LEDs of
+each of seven colors, plus the power supply. Choose a category and select
+an item to equip it. At the 830-contact breadboard, select two free contacts
+to place a jumper. To place a polarized LED, select its anode (+) first and
+then a highlighted contact for its cathode (−). Select either contact of a
 placed part and remove it to return it to its inventory slot.
 
 In **Continuity**, select two contacts to check their connection. The first
 probe highlights the contacts it can reach through the board and jumpers.
 Use the arrow keys to move between contacts and Enter to select one.
 
-Open **Power supply** to use the regulated DC supply on the worktable.
+Select **Power supply** in the inventory to use the regulated DC supply.
 Click or tap the supply in the scene to open its controls with the voltage
 knob focused. Drag the knob up or down, use the arrow keys for 0.1 V
 steps, or use Page Up and Page Down for 1 V steps. You can also use the

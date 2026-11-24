@@ -1,6 +1,6 @@
 import { Breadboard, breadboardFace, contactRows, ledFits, partContacts, type BoardPart, type Contact, type SupplyTerminal } from './breadboard';
 import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
-import { partColors, partNames, type PartInventory, type PartKind } from './inventory';
+import { partColors, partNames, type InventoryItem, type PartInventory, type PartKind } from './inventory';
 import { defaultSupplySettings, readSupply, type SupplyReadback } from './power-supply';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
 
@@ -20,13 +20,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let power = readSupply(board, settings);
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
-  const tools: Record<Tool, HTMLButtonElement> = {
-    jumper: dialog.querySelector<HTMLButtonElement>('#breadboard-wire')!,
-    led: dialog.querySelector<HTMLButtonElement>('#breadboard-led')!,
-    probe: dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!,
-    supply: dialog.querySelector<HTMLButtonElement>('#breadboard-supply')!,
-  };
-  const hotbar = dialog.querySelector<HTMLElement>('#breadboard-hotbar')!;
+  const probe = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
   const remove = dialog.querySelector<HTMLButtonElement>('#breadboard-remove')!;
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
   const partsCanvas = createFaceCanvas();
@@ -148,7 +142,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function placementPrompt(kind: PartKind): string {
-    return kind === 'led' ? 'Choose a free contact for the LED anode (+).' : 'Choose the first contact for the jumper.';
+    const color = partColors[inventory.selectedColor].name.toLowerCase();
+    return kind === 'led'
+      ? `Choose a free contact for the ${color} LED anode (+).`
+      : `Choose the first contact for the ${color} jumper.`;
   }
 
   function chooseContact(contact: Contact): void {
@@ -208,23 +205,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     first = second = undefined;
     selectedPart = undefined;
     selectedTerminal = undefined;
-    for (const [kind, button] of Object.entries(tools)) {
-      button.setAttribute('aria-pressed', String(kind === tool));
-    }
-    hotbar.hidden = tool === 'supply';
+    probe.setAttribute('aria-pressed', String(tool === 'probe'));
     supply.show(tool === 'supply');
     if (tool === 'supply') render('Select an output lead to connect it.');
     else if (tool === 'probe') render('Choose a contact for the first probe.');
-    else {
-      inventory.selectKind(tool);
-      render(placementPrompt(tool));
-    }
+    else render(placementPrompt(tool));
   }
 
-  tools.jumper.addEventListener('click', () => setTool('jumper'));
-  tools.led.addEventListener('click', () => setTool('led'));
-  tools.probe.addEventListener('click', () => setTool('probe'));
-  tools.supply.addEventListener('click', () => setTool('supply'));
+  probe.addEventListener('click', () => setTool('probe'));
   remove.addEventListener('click', () => {
     if (!selectedPart || !board.removePart(selectedPart)) return;
     inventory.restore(selectedPart.kind, selectedPart.color);
@@ -237,6 +225,16 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   onCircuitChange(board, power, settings.voltage);
   setTool('jumper');
   return {
+    isEquipped(item: InventoryItem) {
+      return tool === item.kind && (item.kind === 'supply' || item.color === inventory.selectedColor);
+    },
+    equip(item: InventoryItem) {
+      if (item.kind !== 'supply') inventory.selectColor(item.color);
+      setTool(item.kind);
+      if (!dialog.open) return;
+      if (item.kind === 'supply') supply.focusVoltage();
+      else focusSocket?.focus({ preventScroll: true });
+    },
     focusPowerSupply() {
       setTool('supply');
       supply.focusVoltage();

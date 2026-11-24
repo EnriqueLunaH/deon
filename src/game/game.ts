@@ -3,8 +3,8 @@ import { canvasTexture } from '../diorama/model';
 import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
-import { bindHotbarWheel, mountHotbar } from './hotbar';
-import { PartInventory, colorSlots } from './inventory';
+import { PartInventory } from './inventory';
+import { mountInventoryPanel } from './inventory-panel';
 import { Player } from './player';
 import { addBreadboardToWorktable, addPowerSupplyToWorktable } from './worktable';
 
@@ -47,14 +47,9 @@ export function startGame(canvas: HTMLCanvasElement): void {
   const powerSupply = addPowerSupplyToWorktable(city.worktable);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
+  const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
   const inventory = new PartInventory();
-  for (const bar of document.querySelectorAll<HTMLElement>('.hotbar')) {
-    mountHotbar(bar, inventory);
-    bindHotbarWheel(bar, inventory);
-  }
-  bindHotbarWheel(canvas, inventory);
-  document.querySelector<HTMLElement>('#game-hud')!.hidden = false;
   const workbench = mountBreadboardPanel(dialog, face, inventory, (board, power, setVoltage) => {
     worldContext.drawImage(face, 0, 0);
     drawBreadboardParts(worldContext, board, power);
@@ -62,22 +57,39 @@ export function startGame(canvas: HTMLCanvasElement): void {
     boardTexture.needsUpdate = true;
     needsRender = true;
   });
+  const inventoryView = mountInventoryPanel(inventoryDialog, inventory, workbench.isEquipped, item => {
+    inventoryDialog.close();
+    workbench.equip(item);
+  });
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
     camera.position.z - parkTablePosition.z) <= 3.5;
-  const openBoard = (fromSupply = false) => {
-    if (!nearTable() || dialog.open) return;
+  const pausePlayer = () => {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     player.setControlsEnabled(false);
+  };
+  const openBoard = (fromSupply = false) => {
+    if (!nearTable() || dialog.open || inventoryDialog.open) return;
+    pausePlayer();
     dialog.showModal();
     if (fromSupply) workbench.focusPowerSupply();
   };
   useBoard.addEventListener('click', () => openBoard());
+  const toggleInventory = () => {
+    if (inventoryDialog.open) {
+      inventoryDialog.close();
+      return;
+    }
+    pausePlayer();
+    inventoryView.render();
+    inventoryDialog.showModal();
+  };
+  dialog.querySelector('#open-inventory')!.addEventListener('click', toggleInventory);
 
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   let supplyPress: { pointerId: number; x: number; y: number } | undefined;
   canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !nearTable() || dialog.open || supplyPress) return;
+    if (event.button !== 0 || !nearTable() || dialog.open || inventoryDialog.open || supplyPress) return;
     if (document.pointerLockElement === canvas) {
       pointer.set(0, 0);
     } else {
@@ -101,18 +113,20 @@ export function startGame(canvas: HTMLCanvasElement): void {
     if (supplyPress?.pointerId === event.pointerId) supplyPress = undefined;
   });
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
-      event.target instanceof HTMLInputElement) return;
-    const slot = Number(event.key) - 1;
-    if (colorSlots[slot] !== undefined) {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === 'i') {
       event.preventDefault();
-      inventory.select(slot);
-    } else if (event.key.toLowerCase() === 'e') {
+      toggleInventory();
+    } else if (key === 'e' && !(event.target instanceof HTMLInputElement)) {
       openBoard();
     }
   });
+  inventoryDialog.addEventListener('close', () => {
+    if (!inventoryDialog.open && !dialog.open) player.setControlsEnabled(true);
+  });
   dialog.addEventListener('close', () => {
-    if (dialog.open) return;
+    if (dialog.open || inventoryDialog.open) return;
     player.setControlsEnabled(true);
     useBoard.focus({ preventScroll: true });
   });

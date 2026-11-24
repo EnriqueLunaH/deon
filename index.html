@@ -10,11 +10,8 @@
   </head>
   <body>
     <main>
-      <canvas id="game" tabindex="0" aria-label="Deon. Move with WASD or the arrow keys. Click to look around. Press R to return to the table."></canvas>
-      <div id="game-hud" hidden>
-        <button id="use-breadboard" type="button" hidden>Use breadboard <kbd>E</kbd></button>
-        <div id="game-hotbar" class="hotbar" role="group" aria-label="Jumper inventory"></div>
-      </div>
+      <canvas id="game" tabindex="0" aria-label="Deon. Move with WASD or the arrow keys. Click to look around. Press R to return to the table or I to open the inventory."></canvas>
+      <button id="use-breadboard" type="button" hidden>Use breadboard <kbd>E</kbd></button>
       <p id="game-error" role="alert" hidden>Deon needs a browser with WebGL 2.</p>
       <dialog id="breadboard-panel" aria-labelledby="breadboard-title">
         <header class="breadboard-header">
@@ -22,9 +19,7 @@
           <button id="breadboard-close" type="button">Back to worktable</button>
         </header>
         <div class="breadboard-tools" role="group" aria-label="Tools">
-          <button id="breadboard-wire" type="button" aria-pressed="true" autofocus>Jumpers</button>
-          <button id="breadboard-led" type="button" aria-pressed="false">LEDs</button>
-          <button id="breadboard-supply" type="button" aria-pressed="false">Power supply</button>
+          <button id="open-inventory" type="button" aria-haspopup="dialog" aria-controls="inventory-panel" aria-keyshortcuts="I" autofocus>Inventory <kbd>I</kbd></button>
           <button id="breadboard-probe" type="button" aria-pressed="false">Continuity</button>
           <button id="breadboard-remove" type="button" hidden>Remove part</button>
         </div>
@@ -58,7 +53,19 @@
           <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select."></div>
         </div>
         <p id="breadboard-status" role="status"></p>
-        <div id="breadboard-hotbar" class="hotbar" role="group" aria-label="Jumper inventory"></div>
+      </dialog>
+      <dialog id="inventory-panel" aria-labelledby="inventory-title">
+        <header class="inventory-header">
+          <h2 id="inventory-title">Inventory</h2>
+          <button id="close-inventory" type="button" aria-keyshortcuts="I Escape" autofocus>Close <kbd>I</kbd></button>
+        </header>
+        <div class="inventory-filters" role="group" aria-label="Item categories">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="jumper" aria-pressed="false">Jumpers</button>
+          <button type="button" data-filter="led" aria-pressed="false">LEDs</button>
+          <button type="button" data-filter="supply" aria-pressed="false">Power</button>
+        </div>
+        <div id="inventory-items" class="inventory-grid" role="group" aria-label="Inventory items"></div>
       </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>
