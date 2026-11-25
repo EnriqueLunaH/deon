@@ -206,5 +206,5 @@ export function lampGlow(): THREE.MeshBasicMaterial {
 }
 
 export const lanternGlass = new THREE.MeshStandardMaterial({
-  color: 0xffd79b, emissive: 0xffaa50, emissiveIntensity: 0.75, roughness: 0.73,
+  color: 0xffd79b, emissive: 0xffaa50, emissiveIntensity: 0, roughness: 0.73,
 });

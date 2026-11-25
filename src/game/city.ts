@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { townhouse } from '../diorama/architecture';
 import { Model, seededRandom } from '../diorama/model';
 import { createMarketRow, createTram, planter } from '../diorama/neighborhood';
-import { contactShade, streetlamp } from '../diorama/streetscape';
+import { contactShade, streetlamp, type StreetLamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
 import { shrub, tree, type TreePalette } from '../diorama/vegetation';
+import { createStreetLighting } from './street-lighting';
 import { createWorktable, tableSize } from './worktable';
 
 const blockCount = 4;
@@ -52,7 +53,7 @@ function bench(model: Model, obstacles: Footprint[], x: number, z: number, rever
   obstacles.push({ x, z, width: 1.95, depth: 0.5 });
 }
 
-function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
+function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]): THREE.Group {
   const details = new THREE.Group();
   parent.add(details);
   const model = new Model(details);
@@ -105,7 +106,9 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
   }
   for (const [x, z, direction] of [[-3.7, -5.8, 1], [3.75, -12, -1], [-3.74, -15.3, 1],
     [3.7, 6.4, -1], [10.8, -8.4, -1], [-12.75, -19.5, 1], [14.2, -19.5, -1], [3.7, 18.9, -1]]) {
-    streetlamp(model, x, 0.048, z, 3.18, direction);
+    const lamp = streetlamp(model, x, 0.048, z, 3.18, direction);
+    lamp.position.add(parent.position);
+    lamps.push(lamp);
     obstacles.push({ x, z, width: 0.42, depth: 0.42 });
   }
   for (const [x, z] of [[-4.48, -1.1], [4.28, -0.4], [-8.9, -7], [10.1, -15.2], [-9.6, -16.9]]) {
@@ -156,11 +159,6 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
       depth: depth * marketScale,
     });
   }
-  for (const [x, z] of [[-12.13, -19.5], [13.58, -19.5]]) {
-    const light = new THREE.PointLight(0xffb864, 11, 4.7);
-    light.position.set(x, 2.85, z);
-    parent.add(light);
-  }
   const table = createWorktable();
   const { x, y, z } = tableInPark;
   table.position.set(x, y, z);
@@ -169,7 +167,7 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
   return table;
 }
 
-function createBlocks(parent: THREE.Group, obstacles: Footprint[]): void {
+function createBlocks(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]): void {
   const random = seededRandom(817236);
   const chunkSize = 2;
   const chunkColumns = Math.ceil(blockCount / chunkSize);
@@ -218,7 +216,7 @@ function createBlocks(parent: THREE.Group, obstacles: Footprint[]): void {
         obstacles.push({ x: treeX, z: treeZ, width: 0.28 * scale, depth: 0.28 * scale });
         const lampX = x + side * (edge - 1.16);
         const lampZ = z - side * (edge - 1.15);
-        streetlamp(details, lampX, 0.09, lampZ, 3.65, -side);
+        lamps.push(streetlamp(details, lampX, 0.09, lampZ, 3.65, -side));
         obstacles.push({ x: lampX, z: lampZ, width: 0.42, depth: 0.42 });
       }
       const distanceToPark = Math.abs(blockX - parkBlock) + Math.abs(blockZ - parkBlock);
@@ -288,13 +286,14 @@ function createRoads(parent: THREE.Group): number {
 export function createCity() {
   const group = new THREE.Group();
   const obstacles: Footprint[] = [];
+  const lamps: StreetLamp[] = [];
   const rail = createRoads(group);
-  createBlocks(group, obstacles);
+  createBlocks(group, obstacles, lamps);
   const parkGroup = new THREE.Group();
   parkGroup.position.set(parkCenter, 0, parkCenter);
   group.add(parkGroup);
   const parkObstacles: Footprint[] = [];
-  const worktable = park(parkGroup, parkObstacles);
+  const worktable = park(parkGroup, parkObstacles, lamps);
   for (const footprint of parkObstacles) {
     obstacles.push({ ...footprint, x: footprint.x + parkCenter, z: footprint.z + parkCenter });
   }
@@ -312,6 +311,7 @@ export function createCity() {
     group,
     obstacles,
     worktable,
+    updateLighting: createStreetLighting(group, lamps),
     update(time: number) {
       car.position.x = ((time * 8 + tramStartX + tramLimit) % (2 * tramLimit)) - tramLimit;
     },

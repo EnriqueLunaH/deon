@@ -33,11 +33,12 @@ export function tileRoof(model: Model, x: number, y: number, z: number,
   model.box(color, x, y + rise + 0.08, z, width + 0.1, 0.18, 0.28, undefined, painted('tiles'));
 }
 
-export function lantern(model: Model, x: number, y: number, z: number, scale = 1, color = bronze): void {
+export function lantern(model: Model, x: number, y: number, z: number, scale = 1, color = bronze,
+  glass = lanternGlass): void {
   const place = (offset: number) => y + offset * scale;
   model.part('cylinder', color, [x, place(-0.24), z], [0.4 * scale, 0.08 * scale, 0.4 * scale]);
   model.part('cylinder', 0xffe3b1, [x, y, z], [0.4 * scale, 0.45 * scale, 0.4 * scale],
-    undefined, false, lanternGlass);
+    undefined, false, glass);
   for (const dx of [-0.134, 0.134]) {
     for (const dz of [-0.134, 0.134]) {
       model.box(color, x + dx * scale, y, z + dz * scale, 0.036 * scale, 0.48 * scale, 0.036 * scale);
@@ -48,8 +49,14 @@ export function lantern(model: Model, x: number, y: number, z: number, scale = 1
   model.part('sphere', 0x867454, [x, place(0.48), z], [0.095 * scale, 0.12 * scale, 0.095 * scale]);
 }
 
+export interface StreetLamp {
+  position: THREE.Vector3;
+  glass: THREE.MeshStandardMaterial;
+  glow: THREE.MeshBasicMaterial;
+}
+
 export function streetlamp(model: Model, x: number, y: number, z: number,
-  height: number, direction = 0, warmLight = true): void {
+  height: number, direction: number): StreetLamp {
   const lampX = x + direction * 0.62;
   model.part('cylinder', charcoal, [x, y + height * 0.48, z], [0.112, height * 0.96, 0.112]);
   model.part('cylinder', bronze, [x, y + 0.31, z], [0.248, 0.62, 0.248]);
@@ -61,8 +68,15 @@ export function streetlamp(model: Model, x: number, y: number, z: number,
     model.beam(charcoal, 0.054, [x, y + height - 0.46, z], [lampX, y + height - 0.13, z]);
     model.beam(bronze, 0.033, [x, y + height - 0.95, z], [lampX - direction * 0.12, y + height - 0.19, z]);
   }
-  lantern(model, lampX, y + height + 0.08, z, 0.96);
-  if (warmLight) model.ground(0xffffff, lampX, y + 0.015, z, 3.8, 3.8, lampGlow());
+  const glass = lanternGlass.clone();
+  glass.emissiveIntensity = 0;
+  const glow = lampGlow().clone();
+  glow.visible = false;
+  glow.blending = THREE.AdditiveBlending;
+  const lampY = y + height + 0.08;
+  lantern(model, lampX, lampY, z, 0.96, bronze, glass);
+  model.ground(0xffffff, lampX, y + 0.015, z, 7, 7, glow);
+  return { position: new THREE.Vector3(lampX, lampY, z), glass, glow };
 }
 
 export function contactShade(model: Model, x: number, y: number, z: number, width: number, depth: number): void {

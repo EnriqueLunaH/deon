@@ -3,6 +3,7 @@ import { canvasTexture } from '../diorama/model';
 import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
+import { createDayNight } from './day-night';
 import { PartInventory } from './inventory';
 import { mountInventoryPanel } from './inventory-panel';
 import { Player } from './player';
@@ -15,27 +16,13 @@ export function startGame(canvas: HTMLCanvasElement): void {
   const city = createCity();
   const player = new Player(camera, canvas, city.obstacles);
   scene.add(city.group);
-  scene.fog = new THREE.Fog(0xc8d3c5, 47, 213);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const sun = new THREE.DirectionalLight(0xffe6ba, 2.23);
-  const sunlight = new THREE.Vector3(-27, 33, 24);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.022;
-  sun.shadow.intensity = 0.87;
-  const shadow = sun.shadow.camera;
-  shadow.left = shadow.bottom = -34;
-  shadow.right = shadow.top = 34;
-  shadow.far = 110;
-  shadow.updateProjectionMatrix();
-  sun.shadow.autoUpdate = false;
-  const fill = new THREE.HemisphereLight(0xd7eeff, 0xc1b3a0, 1.7);
-  scene.add(sun, sun.target, fill);
+  const dayNight = createDayNight(scene, camera);
 
   let needsRender = true;
   const face = createFaceCanvas();
@@ -56,7 +43,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
       boardTexture.dispose();
       worldFace.width = face.width;
       worldFace.height = face.height;
-      sun.shadow.needsUpdate = true;
+      dayNight.refreshShadows();
     }
     worldContext.drawImage(face, 0, 0);
     drawBreadboardParts(worldContext, board, power);
@@ -182,9 +169,8 @@ export function startGame(canvas: HTMLCanvasElement): void {
 
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let lastFrame: number | undefined;
+  let firstFrame: number | undefined;
   let elapsed = 0;
-  let shadowX = Infinity;
-  let shadowZ = Infinity;
   const lastPosition = new THREE.Vector3();
   const lastRotation = new THREE.Quaternion();
   renderer.setAnimationLoop(time => {
@@ -193,17 +179,12 @@ export function startGame(canvas: HTMLCanvasElement): void {
     player.update(delta);
     workbench.advanceCircuit(time);
     useBoard.toggleAttribute('hidden', !nearTable());
-    if (motion.matches && !needsRender && lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
-
-    const x = Math.round(camera.position.x / 8) * 8;
-    const z = Math.round(camera.position.z / 8) * 8;
-    if (x !== shadowX || z !== shadowZ) {
-      shadowX = x;
-      shadowZ = z;
-      sun.target.position.set(x, 0, z);
-      sun.position.copy(sun.target.position).add(sunlight);
-      sun.shadow.needsUpdate = true;
-    }
+    firstFrame ??= time;
+    const worldTime = (time - firstFrame) / 1000;
+    const skyChanged = dayNight.update(worldTime);
+    const lampsChanged = city.updateLighting(worldTime, dayNight.lampPower, camera.position, motion.matches);
+    if (motion.matches && !needsRender && !skyChanged && !lampsChanged &&
+      lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
 
     if (!motion.matches) {
       elapsed += delta;
