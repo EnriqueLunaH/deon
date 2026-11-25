@@ -70,6 +70,8 @@ with Tab and hold Space or Enter. The switch releases when you let go.
 In **Continuity**, select two contacts to check their connection. The first
 probe highlights the contacts it can reach through the board and jumpers.
 Use the arrow keys to move between contacts and Enter to select one.
+Hover over a contact or focus it with the keyboard to see its strip or rail
+and any attached component. Press Escape to dismiss the tooltip.
 
 In **V⎓**, select the red probe contact first and the black probe contact
 second. The reading is the red potential minus the black potential,

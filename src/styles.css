@@ -652,6 +652,71 @@ button.diagnostic-row:hover { background: #eef3ed; }
   outline-offset: -1px;
 }
 
+#contact-tooltip {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 4;
+  display: grid;
+  gap: 0.18rem;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(15rem, calc(100vw - 2.5rem));
+  padding: 0.44rem 0.68rem;
+  border: 1px solid #54796e;
+  border-radius: 0.55rem;
+  background: #142d2a;
+  box-shadow: 0 0.3rem 0.85rem #10282455;
+  color: #edf7ed;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+#contact-tooltip[hidden] { display: none; }
+
+.contact-tooltip-name {
+  color: #c1f4de;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.contact-tooltip-detail { color: #c0d6ce; }
+.contact-tooltip-occupant { color: #f8dda0; }
+
+#contact-tooltip::after {
+  position: absolute;
+  left: calc(var(--tooltip-arrow-x, 0px) - 3px);
+  width: 14px;
+  height: 8px;
+  content: "";
+}
+
+#contact-tooltip[data-placement="top"]::after { top: 100%; }
+#contact-tooltip[data-placement="bottom"]::after { bottom: 100%; }
+
+.contact-tooltip-arrow {
+  position: absolute;
+  left: var(--tooltip-arrow-x, 0px);
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: inherit;
+  pointer-events: none;
+}
+
+#contact-tooltip[data-placement="top"] .contact-tooltip-arrow {
+  bottom: -5px;
+  border-right: 1px solid #54796e;
+  border-bottom: 1px solid #54796e;
+}
+
+#contact-tooltip[data-placement="bottom"] .contact-tooltip-arrow {
+  top: -5px;
+  border-top: 1px solid #54796e;
+  border-left: 1px solid #54796e;
+}
+
 #breadboard-status {
   min-height: 1.5em;
   margin: 0.75rem 0 0;

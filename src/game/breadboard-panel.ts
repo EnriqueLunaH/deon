@@ -1,5 +1,6 @@
 import { breadboardIds, breadboardLayouts, ledFits, partContacts, partFits, pushbuttonFits, resistorFits, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type SupplyTerminal } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
+import { mountContactTooltip } from './contact-tooltip';
 import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem, type WorkbenchTool } from './inventory';
 import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
@@ -66,8 +67,19 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   let sockets: Socket[][] = [];
   const contactsByButton = new Map<HTMLButtonElement, Contact>();
+  const occupied = new Map<Contact, string>();
+  const contactTooltip = mountContactTooltip(dialog, socketGrid, button => {
+    const contact = contactsByButton.get(button);
+    if (!contact) return;
+    const [name, railPosition] = contact.label.split(', ');
+    const [rows, column] = contact.strip.split('-');
+    const detail = railPosition ? railPosition.replace(/^contact/, 'Contact')
+      : `Strip ${rows[0]}${column}–${rows[rows.length - 1]}${column}`;
+    return { name, detail, occupant: occupied.get(contact) };
+  }, () => terminalMove !== undefined);
 
   function buildBoard(): void {
+    contactTooltip.dismiss();
     const { id, face: { width, height }, contactRows } = board.layout;
     title.textContent = `${id}-point breadboard`;
     socketGrid.dataset.board = id;
@@ -90,7 +102,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       button.className = 'breadboard-contact';
       button.style.left = `${100 * contact.x / width}%`;
       button.style.top = `${100 * contact.y / height}%`;
-      button.title = contact.label;
       button.tabIndex = -1;
       button.addEventListener('click', () => chooseContact(contact));
       button.addEventListener('focus', () => {
@@ -175,7 +186,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   function render(message?: string): void {
     const connected = tool === 'probe' && first ? board.connectedStrips(first) : undefined;
-    const occupied = new Map<Contact, string>();
+    occupied.clear();
     const resistorTerminals = new Set<Contact>();
     for (const part of board.parts) {
       const [start, end] = partContacts(part);
@@ -224,6 +235,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
     }
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
+    contactTooltip.refresh();
     drawBreadboardParts(partsContext, board, power, selectedPart);
     pushbuttons.render(board, selectedPart?.kind === 'pushbutton' ? selectedPart : undefined);
     socketGrid.classList.toggle('is-selecting', selecting);
@@ -350,6 +362,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function startTerminalMove(move: TerminalMove): void {
+    contactTooltip.dismiss();
     first = second = undefined;
     selectedTerminal = undefined;
     selectedTarget = { part: move.part };
@@ -648,6 +661,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   return {
     releasePushbuttons: pushbuttons.releaseAll,
+    dismissContactTooltip: contactTooltip.dismiss,
     isEquipped(item: InventoryItem) {
       if (item.kind === 'breadboard') return board.layout.id === item.model;
       return tool === item.kind && itemKey(item) === itemKey(equipped);
