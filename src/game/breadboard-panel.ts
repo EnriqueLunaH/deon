@@ -678,7 +678,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   dialog.addEventListener('keydown', event => {
     const source = event.target;
     if (event.defaultPrevented || event.repeat || (source instanceof HTMLElement &&
-        (source.isContentEditable || source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement))) return;
+        (source.closest('#inventory-panel') || source.isContentEditable ||
+          source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement))) return;
     const contact = source instanceof HTMLButtonElement ? contactsByButton.get(source) : undefined;
     const key = event.key.toLowerCase();
     if (selecting && contact && key === 'm' && !event.ctrlKey && !event.metaKey && !event.altKey) {

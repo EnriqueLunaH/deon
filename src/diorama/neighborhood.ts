@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { Model, canvasTexture } from './model';
+import { Model, canvasTexture, seededRandom } from './model';
+import { contactShade, lantern, tileRoof } from './streetscape';
+import { leafCard, painted } from './surfaces';
 
 const ink = 0x263c3f;
 const iron = 0x424e50;
@@ -12,7 +14,8 @@ const clay = 0xb7533f;
 const darkClay = 0x8b3d34;
 const teal = 0x3c7771;
 const sand = 0xc8ad88;
-const leaves = [0x446044, 0x6a824b, 0x8c9c59];
+const leaves = [0x405a36, 0x527447, 0x6e884a, 0x819c51, 0xa4ad63];
+const blossoms = [0xae6771, 0xd8949c, 0xe5a8ab, 0xf5c0ba, 0xf9d9c6];
 
 interface Shop {
   x: number;
@@ -31,6 +34,8 @@ const shops: Shop[] = [
   { x: -5.6, z: -0.85, width: 5, depth: 4.75, height: 5.6, masonry: 0xe1be92, accent: teal, tiles: 0x547b72, name: 'MOON MARKET', caption: 'FRESH PRODUCE' },
   { x: -0.33, z: -0.82, width: 4.85, depth: 5.15, height: 7.65, masonry: 0xefd4a0, accent: clay, tiles: clay, name: 'LANTERN TEA', caption: 'TEA & SMALL PLATES' },
   { x: 4.32, z: -1.15, width: 4.1, depth: 4.7, height: 5.03, masonry: 0xd0977c, accent: teal, tiles: darkClay, name: 'NAMI RECORDS', caption: 'VINYL · TAPES' },
+  { x: -10.08, z: -1.06, width: 3.65, depth: 4.55, height: 4.63, masonry: 0xc7b0a0, accent: 0x5d737f, tiles: 0x4b6369, name: 'RADIO OTO', caption: 'PARTS & REPAIRS' },
+  { x: 8.38, z: -1.62, width: 3.79, depth: 4.42, height: 5.86, masonry: 0x9cb09d, accent: 0xa37253, tiles: 0x57736d, name: 'KASA BOOKS', caption: 'BOOKS & PRINTS' },
 ];
 
 function sign(parent: THREE.Group, title: string, subtitle: string, position: [number, number, number],
@@ -40,6 +45,12 @@ function sign(parent: THREE.Group, title: string, subtitle: string, position: [n
   canvas.height = Math.round(canvas.width * height / width);
   const context = canvas.getContext('2d')!;
   context.fillStyle = background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const paper = context.createLinearGradient(0, 0, 0, canvas.height);
+  paper.addColorStop(0, '#ffebcd32');
+  paper.addColorStop(0.58, '#fff2d408');
+  paper.addColorStop(1, '#35201b50');
+  context.fillStyle = paper;
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.strokeStyle = foreground;
   context.lineWidth = 2;
@@ -53,6 +64,15 @@ function sign(parent: THREE.Group, title: string, subtitle: string, position: [n
     context.font = `bold ${Math.round(canvas.height * 0.16)}px monospace`;
     context.fillText(subtitle, 256, canvas.height * 0.76, 450);
   }
+  const random = seededRandom(213);
+  for (let index = 0; index < 550; index++) {
+    context.fillStyle = index % 2 ? '#291b182b' : '#fce7c130';
+    context.fillRect(random() * 512, random() * canvas.height, 1 + random() * 5, 1 + random() * 1.8);
+  }
+  for (const x of [14, 498]) {
+    context.fillStyle = foreground;
+    context.fillRect(x - 2, canvas.height * 0.51 - 2, 4, 4);
+  }
   const board = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
     new THREE.MeshBasicMaterial({ map: canvasTexture(canvas), side: THREE.DoubleSide }));
   board.position.set(...position);
@@ -60,24 +80,72 @@ function sign(parent: THREE.Group, title: string, subtitle: string, position: [n
   parent.add(board);
 }
 
-export function tree(model: Model, x: number, y: number, z: number, scale: number, pink = false): void {
-  model.beam(wood, 0.1 * scale, [x, y, z], [x + 0.1 * scale, y + 1.5 * scale, z]);
-  const colors = pink ? [0x9d594c, 0xd38479, 0xe6a99a] : leaves;
-  const crowns = [[0, 1.75, 0], [-0.48, 1.4, 0.18], [0.46, 1.56, -0.09], [0.1, 2.12, -0.11], [0.17, 1.52, 0.39]];
-  crowns.forEach(([offsetX, offsetY, offsetZ], index) => {
-    const size = (index === 0 ? 1.6 : 1.06) * scale;
-    model.part('leaf', colors[index % colors.length],
-      [x + offsetX * scale, y + offsetY * scale, z + offsetZ * scale], [size, size * 0.92, size]);
-  });
+export function tree(model: Model, x: number, y: number, z: number, scale: number,
+  pink = false, detailed = false): void {
+  const random = seededRandom(Math.floor(x * 10837 + z * 1913));
+  const at = (dx: number, dy: number, dz: number): [number, number, number] =>
+    [x + dx * scale, y + dy * scale, z + dz * scale];
+  const colors = pink ? blossoms : leaves;
+  const leafPaint = painted('foliage');
+  const twist = random() * Math.PI * 2;
+  const fork = at(-0.14, 0.82, 0.08);
+  const crown = at(0.1, 1.61, -0.04);
+  model.beam(0x63503a, 0.135 * scale, at(0, 0, 0), fork);
+  model.beam(0x795d44, 0.084 * scale, fork, crown);
+  contactShade(model, x, y + 0.006, z, scale * 1.6, scale * 1.4);
+  for (let index = 0; index < 5; index++) {
+    const angle = twist + index * 2.39996;
+    const reach = index === 4 ? 0.3 : 0.51 + random() * 0.24;
+    const dx = Math.cos(angle) * reach;
+    const dz = Math.sin(angle) * reach;
+    const dy = index === 4 ? 2.2 : 1.39 + random() * 0.48;
+    const branch = at(dx * 0.62, dy - 0.29, dz * 0.62);
+    model.beam(0x70523d, 0.047 * scale, index % 2 ? crown : fork, branch);
+    model.beam(0x89694e, 0.024 * scale, branch, at(dx, dy, dz));
+    model.part('leaf', colors[index === 4 ? 2 : index % 2], at(dx, dy, dz),
+      [0.98 * scale, 0.65 * scale, 0.96 * scale], [0.15, angle, -0.16], true, leafPaint);
+    for (let tuft = 0; tuft < (detailed ? 14 : 5); tuft++) {
+      const a = random() * Math.PI * 2;
+      const r = 0.19 + random() * 0.36;
+      const h = -0.13 + random() * 0.54;
+      const spread = (0.25 + random() * 0.39) * scale;
+      const color = colors[h > 0.1 ? 2 + Math.floor(random() * 3) : 1 + Math.floor(random() * 2)];
+      model.part('leaf', color, at(dx + Math.cos(a) * r, dy + h, dz + Math.sin(a) * r),
+        [spread * 1.27, spread * 0.81, spread], [a, angle, h], detailed, leafPaint);
+    }
+    if (detailed) {
+      for (let tuft = 0; tuft < 18; tuft++) {
+        const angle = random() * Math.PI * 2;
+        const radius = 0.36 + random() * 0.18;
+        const blossomSize = (0.04 + random() * 0.079) * scale;
+        model.part('leaf', colors[3 + tuft % 2],
+          at(dx + Math.cos(angle) * radius, dy - 0.13 + random() * 0.56, dz + Math.sin(angle) * radius),
+          [blossomSize, blossomSize * 0.77, blossomSize], undefined, false);
+      }
+      for (let spray = 0; spray < 12; spray++) {
+        const a = angle + spray * 2.39996;
+        const r = 0.39 + random() * 0.2;
+        const h = -0.17 + random() * 0.54;
+        const size = (0.32 + random() * 0.22) * scale;
+        model.part('panel', colors[2 + spray % 3], at(dx + Math.cos(a) * r, dy + h, dz + Math.sin(a) * r),
+          [size, size, 1], [random() * Math.PI, a, random() - 0.5], false, leafCard());
+      }
+    }
+  }
 }
 
 export function planter(model: Model, x: number, y: number, z: number, length: number): void {
-  model.box(wood, x, y + 0.12, z, length, 0.24, 0.48);
-  model.box(0x473b2d, x, y + 0.25, z, length - 0.08, 0.07, 0.4);
+  model.box(wood, x, y + 0.12, z, length, 0.24, 0.48, undefined, painted('timber'));
+  model.box(sand, x, y + 0.23, z, length + 0.045, 0.071, 0.51);
+  model.box(0x473b2d, x, y + 0.265, z, length - 0.08, 0.04, 0.4);
   const count = Math.ceil(length / 0.31);
   for (let index = 0; index < count; index++) {
     const offset = ((index + 0.5) / count - 0.5) * length;
-    model.part('leaf', leaves[index % leaves.length], [x + offset, y + 0.39, z], [0.45, 0.43, 0.43]);
+    model.part('leaf', leaves[index % leaves.length], [x + offset, y + 0.4, z], [0.45, 0.37, 0.42]);
+    model.part('leaf', leaves[2 + index % 3], [x + offset + 0.03, y + 0.46, z + 0.14], [0.27, 0.21, 0.24]);
+    if (index % 3 === 0) {
+      model.part('leaf', index % 2 ? 0xedbc81 : 0xd9826d, [x + offset, y + 0.53, z + 0.17], [0.09, 0.085, 0.08]);
+    }
   }
 }
 
@@ -87,9 +155,14 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
   const side = x + width / 2;
   const ground = 0.19;
   model.box(ink, x, ground + 0.13, z, width + 0.08, 0.26, depth + 0.1);
-  model.box(masonry, x, ground + height / 2, z, width, height, depth);
+  model.box(masonry, x, ground + height / 2, z, width, height, depth, undefined, painted('plaster'));
   model.box(wood, x, 2.12, z, width + 0.12, 0.15, depth + 0.13);
   model.box(0xe9cd9e, x, height - 0.12, z, width + 0.23, 0.18, depth + 0.22);
+  model.box(masonry, x, 1.09, z, width + 0.04, 1.66, depth + 0.04, undefined, painted('timber'));
+  for (const edge of [-1, 1]) {
+    model.box(wood, x + edge * (width / 2 - 0.095), (height + 2.1) / 2, front + 0.052, 0.13, height - 1.79, 0.16);
+    model.box(iron, x + edge * (width / 2 - 0.268), 0.16, front + 0.27, 0.16, 0.21, 0.45);
+  }
 
   // Deep storefront frames, divided panes and little interior display blocks.
   const count = 3;
@@ -97,48 +170,78 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
   for (let index = 0; index < count; index++) {
     const center = x + (index - 1) * bay;
     model.box(wood, center, 1.04, front + 0.045, bay - 0.07, 1.66, 0.13);
-    model.box(index === 1 ? glass : warmGlass, center, 1.05, front + 0.12, bay - 0.28, 1.43, 0.035);
+    model.box(index === 1 ? glass : warmGlass, center, 1.05, front + 0.12, bay - 0.28, 1.43, 0.035,
+      undefined, painted('glass'));
     model.box(ink, center, 1.07, front + 0.16, 0.07, 1.43, 0.06);
     model.box(ink, center, 0.88, front + 0.17, bay - 0.25, 0.07, 0.08);
     model.box(accent, center, 0.42, front + 0.17, bay - 0.24, 0.19, 0.08);
+    model.box(0xbc9968, center + 0.22, 0.99, front + 0.192, 0.039, 0.19, 0.038);
   }
   model.box(iron, side + 0.04, 1.15, z + 0.25, 0.14, 1.46, depth - 0.75);
-  model.box(glass, side + 0.12, 1.21, z + 0.25, 0.05, 1.12, depth - 1.03);
+  model.box(glass, side + 0.12, 1.21, z + 0.25, 0.05, 1.12, depth - 1.03, undefined, painted('glass'));
   for (let index = -1; index <= 1; index++) {
     model.box(wood, side + 0.16, 1.22, z + index * 0.85, 0.08, 1.19, 0.065);
   }
 
   model.box(ink, x, 2.63, front + 0.11, width - 0.35, 0.57, 0.18);
   sign(parent, name, caption, [x, 2.63, front + 0.211], width - 0.52, 0.47,
-    accent === clay ? '#913a2c' : '#2c5753', '#ffedc4');
+    `#${accent.toString(16).padStart(6, '0')}`, '#fff2d9');
 
-  // Canvas awning, with lighter alternating strips along the dropped valance.
-  const stripes = 12;
-  for (let index = 0; index < stripes; index++) {
-    const stripeWidth = (width - 0.14) / stripes;
-    const center = x + (index + 0.5 - stripes / 2) * stripeWidth;
-    const color = index % 2 === 0 ? accent : trim;
-    model.box(color, center, 2.07, front + 0.45, stripeWidth + 0.005, 0.095, 0.88, [0.23, 0, 0]);
-    model.box(color, center, 1.91, front + 0.88, stripeWidth + 0.005, 0.17, 0.06);
+  const canopyDepth = name === 'RADIO OTO' ? 0.62 : 0.9;
+  const cloth = name === 'MOON MARKET' || name === 'KASA BOOKS';
+  if (cloth) {
+    const stripes = 12;
+    for (let index = 0; index < stripes; index++) {
+      const stripeWidth = (width - 0.14) / stripes;
+      const center = x + (index + 0.5 - stripes / 2) * stripeWidth;
+      const color = index % 2 === 0 ? accent : trim;
+      model.box(color, center, 2.07, front + canopyDepth * 0.51, stripeWidth + 0.005, 0.095, canopyDepth,
+        [0.23, 0, 0], painted('paper'));
+      model.box(color, center, 1.91, front + canopyDepth, stripeWidth + 0.005, 0.17, 0.06, undefined, painted('paper'));
+    }
+  } else {
+    model.box(tiles, x, 2.12, front + canopyDepth * 0.51, width + 0.08, 0.12, canopyDepth,
+      [0.31, 0, 0], painted('tiles'));
+    model.box(ink, x, 1.962, front + canopyDepth, width + 0.14, 0.13, 0.095);
+    for (const side of [-1, 1]) {
+      model.beam(iron, 0.035, [x + side * (width * 0.42), 1.72, front + 0.1],
+        [x + side * (width * 0.42), 1.95, front + canopyDepth * 0.88]);
+    }
+    if (name === 'LANTERN TEA') {
+      for (let panel = 0; panel < 5; panel++) {
+        const curtainWidth = (width - 0.92) / 5;
+        const center = x + (panel - 2) * curtainWidth;
+        model.box(panel % 2 ? 0xcdac82 : 0xc16956, center, 1.79, front + 0.71,
+          curtainWidth - 0.027, 0.35 + (panel % 2) * 0.047, 0.036, undefined, painted('paper'));
+        model.part('cylinder', 0xf8daa3, [center, 1.79, front + 0.732], [0.115, 0.013, 0.115], [Math.PI / 2, 0, 0]);
+      }
+    }
   }
+  model.box(iron, x, 2.01, front + canopyDepth, width - 0.13, 0.035, 0.061);
 
   for (let floor = 3.5; floor + 0.56 < height; floor += 1.52) {
     model.box(wood, x, floor - 0.54, front + 0.045, width + 0.05, 0.11, 0.18);
     for (let index = 0; index < count; index++) {
       const center = x + (index - 1) * bay;
       model.box(wood, center, floor, front + 0.044, bay * 0.69, 0.97, 0.15);
-      model.box(index % 2 === 0 ? glass : warmGlass, center, floor, front + 0.125, bay * 0.55, 0.76, 0.05);
+      model.box(index % 2 === 0 ? glass : warmGlass, center, floor, front + 0.125, bay * 0.55, 0.76, 0.05,
+        undefined, painted('glass'));
       model.box(wood, center, floor, front + 0.16, 0.049, 0.8, 0.07);
+      model.box(wood, center, floor - 0.11, front + 0.17, bay * 0.59, 0.04, 0.069);
+      model.box(0xcbb7a0, center, floor - 0.477, front + 0.177, bay * 0.72, 0.08, 0.245);
     }
     for (let index = -1; index <= 1; index++) {
       const span = depth / 4;
       model.box(wood, side + 0.035, floor, z + index * span, 0.14, 0.97, span * 0.68);
-      model.box(glass, side + 0.12, floor, z + index * span, 0.05, 0.76, span * 0.51);
+      model.box(glass, side + 0.12, floor, z + index * span, 0.05, 0.76, span * 0.51, undefined, painted('glass'));
       model.box(wood, side + 0.154, floor, z + index * span, 0.06, 0.78, 0.047);
     }
   }
   const downspoutX = side - 0.16;
   model.beam(iron, 0.046, [downspoutX, 0.31, front + 0.076], [downspoutX, height + 0.12, front + 0.076]);
+  for (let y = 0.63; y < height; y += 0.91) {
+    model.box(0x9a8c70, downspoutX, y, front + 0.106, 0.128, 0.055, 0.114);
+  }
   model.box(iron, side + 0.17, height - 1.15, z - 1.34, 0.42, 0.48, 0.68);
   for (let index = 0; index < 5; index++) {
     model.box(sand, side + 0.39, height - 1.3 + index * 0.071, z - 1.34, 0.031, 0.022, 0.52);
@@ -149,7 +252,7 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
     model.box(sand, x, height + 0.35, z, width, 0.18, depth);
     planter(model, x, height + 0.46, front - 0.56, width - 0.72);
     model.box(wood, x, height + 1.02, z - 1.1, 2.3, 1.12, 1.76);
-    tiledRoof(model, x, height + 1.55, z - 1.1, 2.75, 2.17, tiles);
+    tileRoof(model, x, height + 1.55, z - 1.1, 2.75, 2.17, tiles, 0.34, true);
     for (let index = -5; index <= 5; index++) {
       model.box(iron, x + index * 0.42, height + 0.72, front + 0.02, 0.035, 0.55, 0.045);
     }
@@ -165,7 +268,8 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
       }
     }
   } else {
-    tiledRoof(model, x, height + 0.25, z, width + 0.43, depth + 0.49, tiles);
+    tileRoof(model, x, height + 0.22, z, width + 0.55, depth + 0.61, tiles,
+      name === 'LANTERN TEA' ? 0.4 : 0.29, true);
   }
   if (name === 'LANTERN TEA') {
     model.box(iron, side + 0.24, 5.95, z + 0.96, 0.44, 0.052, 0.056);
@@ -176,38 +280,19 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
       model.box(iron, x + offset, 4.41, front + 0.19, 0.07, 0.07, 0.44);
     }
     planter(model, x, 4.44, front + 0.27, width * 0.49);
+    model.box(accent, x, 5.2, front + 0.05, width - 0.3, 0.97, 0.08, undefined, painted('timber'));
+    for (let index = -8; index <= 8; index++) {
+      model.box(0x9e563c, x + index * width * 0.052, 5.21, front + 0.12, 0.066, 0.9, 0.12);
+    }
   }
   planter(model, x - width * 0.31, ground, front + 0.6, 1.13);
-}
-
-function tiledRoof(model: Model, x: number, y: number, z: number, width: number, depth: number, color: number): void {
-  const angle = 0.3;
-  const halfDepth = depth / 2;
-  const slopeLength = halfDepth / Math.cos(angle);
-  for (const direction of [-1, 1]) {
-    const slopeCenter = z + direction * halfDepth * 0.5;
-    const slopeY = y + halfDepth * 0.5 * Math.tan(angle);
-    const rotation: [number, number, number] = [direction * angle, 0, 0];
-    model.box(color, x, slopeY, slopeCenter, width, 0.13, slopeLength + 0.04, rotation);
-    const ribs = Math.ceil(width / 0.31);
-    for (let index = 0; index <= ribs; index++) {
-      model.box(color, x + (index / ribs - 0.5) * (width - 0.07), slopeY + 0.08, slopeCenter,
-        0.071, 0.071, slopeLength + 0.04, rotation);
-    }
-    for (let row = 1; row < 6; row++) {
-      const distance = (row / 6) * halfDepth;
-      model.box(color, x, y + (halfDepth - distance) * Math.tan(angle) + 0.07, z + direction * distance,
-        width, 0.051, 0.055, rotation);
-    }
-    model.box(iron, x, y - 0.045, z + direction * halfDepth, width + 0.04, 0.08, 0.095);
-  }
-  model.beam(color, 0.105, [x - width / 2, y + halfDepth * Math.tan(angle) + 0.06, z],
-    [x + width / 2, y + halfDepth * Math.tan(angle) + 0.06, z]);
+  lantern(model, x + width * 0.32, 1.68, front + canopyDepth - 0.14, 0.62, accent);
+  contactShade(model, x, ground - 0.12, front + 0.12, width, 2.3);
 }
 
 function fox(model: Model): void {
   const x = -0.35;
-  const y = 8.67;
+  const y = 9.27;
   const z = -0.42;
   const fur = 0xf6e2bd;
   const cheeks = 0xd87b59;
@@ -269,7 +354,7 @@ export function createTram(parent: THREE.Group): THREE.Group {
   return car;
 }
 
-export function createMarketRow(): THREE.Group {
+export function createMarketRow() {
   const group = new THREE.Group();
   const model = new Model(group);
   const rearBuildings = [
@@ -277,9 +362,13 @@ export function createMarketRow(): THREE.Group {
     { x: -0.72, z: -5.85, width: 4.8, depth: 3.1, height: 6.25, color: 0xa8ad87, tiles: teal },
     { x: 4.29, z: -5.42, width: 4, depth: 3.5, height: 4.36, color: 0xe6c294, tiles: darkClay },
   ];
+  const footprints = [...shops, ...rearBuildings].map(({ x, z, width, depth }) => ({
+    x, z, width: width + 0.14, depth: depth + 0.23,
+  }));
   for (const { x, z, width, depth, height, color, tiles } of rearBuildings) {
-    model.box(color, x, height / 2, z, width, height, depth);
-    tiledRoof(model, x, height, z, width + 0.25, depth + 0.3, tiles);
+    model.box(color, x, height / 2, z, width, height, depth, undefined, painted('plaster'));
+    tileRoof(model, x, height, z, width + 0.4, depth + 0.4, tiles);
+    model.box(wood, x, 0.72, z, width + 0.025, 1.44, depth + 0.025, undefined, painted('timber'));
     for (let level = 1.1; level < height - 0.34; level += 1.23) {
       for (let column = -1; column <= 1; column++) {
         model.box(wood, x + column * width * 0.265, level, z - depth / 2, 0.65, 0.72, 0.14);
@@ -289,14 +378,56 @@ export function createMarketRow(): THREE.Group {
       model.box(glass, x + width / 2 + 0.08, level, z, 0.06, 0.53, 0.88);
     }
   }
-  for (const shop of shops) storefront(group, model, shop);
+  for (const shop of shops) {
+    storefront(group, model, shop);
+    const front = shop.z + shop.depth / 2;
+    footprints.push({ x: shop.x - shop.width * 0.31, z: front + 0.6, width: 1.13, depth: 0.51 });
+    if (shop.name === 'MOON MARKET') {
+      footprints.push({ x: shop.x - 0.28, z: front + 1.1, width: 1.67, depth: 0.45 });
+    }
+  }
   for (const [x, height, z] of [[-2.5, 7.65, -2.45], [0.9, 9.16, -3.12], [5.47, 6.35, -4.82]]) {
     model.box(iron, x, height, z, 0.59, 1.28, 0.62);
     model.box(ink, x, height + 0.62, z, 0.76, 0.17, 0.76);
+  }
+  const poleZ = 2.1;
+  const poles = [-11.66, -3.13, 6.29, 9.94];
+  for (const x of poles) {
+    footprints.push({ x, z: poleZ, width: 0.21, depth: 0.21 });
+    model.part('cylinder', wood, [x, 2.76, poleZ], [0.15, 5.52, 0.15]);
+    model.part('cylinder', iron, [x, 0.27, poleZ], [0.21, 0.54, 0.21]);
+    model.box(iron, x, 5.3, poleZ, 0.76, 0.08, 0.095);
+    for (const offset of [-0.29, 0.29]) {
+      model.part('cylinder', 0x66877d, [x + offset, 5.39, poleZ], [0.12, 0.13, 0.12]);
+    }
+  }
+  for (let index = 1; index < poles.length; index++) {
+    const start = poles[index - 1];
+    const end = poles[index];
+    for (const dz of [-0.115, 0.09]) {
+      for (let segment = 0; segment < 6; segment++) {
+        const at = (t: number): [number, number, number] =>
+          [start + t * (end - start), 5.39 - Math.sin(t * Math.PI) * (end - start) * 0.047, poleZ + dz];
+        model.beam(ink, 0.018, at(segment / 6), at((segment + 1) / 6), false);
+      }
+    }
+  }
+  for (const [x, z, color] of [[-8.1, 1.67, 0x587b70], [7.03, 1.55, 0xb35d4d]]) {
+    footprints.push({ x, z, width: 0.48, depth: 0.45 });
+    model.box(color, x, 0.92, z, 0.48, 1.75, 0.45);
+    model.box(iron, x, 1.17, z + 0.231, 0.37, 0.83, 0.04);
+    model.box(0xf2d8b1, x, 1.25, z + 0.257, 0.29, 0.54, 0.025);
+    for (let row = 0; row < 3; row++) {
+      for (let column = 0; column < 4; column++) {
+        const shade = [clay, teal, 0xc69451, 0x7b8689][(column + row) % 4];
+        model.box(shade, x + (column - 1.5) * 0.061, 1.08 + row * 0.163, z + 0.277, 0.037, 0.085, 0.028);
+      }
+    }
+    model.box(ink, x, 0.43, z + 0.235, 0.32, 0.09, 0.036);
   }
   sign(group, 'NAMI', '', [6.53, 2.8, -1.45], 1.73, 0.5, '#334f4a', '#f2dba2', Math.PI / 2);
   fox(model);
   model.finish();
 
-  return group;
+  return { group, footprints };
 }

@@ -15,25 +15,26 @@ export function startGame(canvas: HTMLCanvasElement): void {
   const city = createCity();
   const player = new Player(camera, canvas, city.obstacles);
   scene.add(city.group);
-  scene.fog = new THREE.Fog(0xbfded1, 36, 225);
+  scene.fog = new THREE.Fog(0xc8d3c5, 47, 213);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 0.98;
+  renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const sun = new THREE.DirectionalLight(0xffe8bb, 2.06);
-  const sunlight = new THREE.Vector3(-21, 35, 20);
+  const sun = new THREE.DirectionalLight(0xffe6ba, 2.23);
+  const sunlight = new THREE.Vector3(-27, 33, 24);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.normalBias = 0.026;
+  sun.shadow.normalBias = 0.022;
+  sun.shadow.intensity = 0.87;
   const shadow = sun.shadow.camera;
   shadow.left = shadow.bottom = -34;
   shadow.right = shadow.top = 34;
   shadow.far = 110;
   shadow.updateProjectionMatrix();
   sun.shadow.autoUpdate = false;
-  const fill = new THREE.HemisphereLight(0xe5f5ff, 0xaaa184, 2.09);
+  const fill = new THREE.HemisphereLight(0xd7eeff, 0xc1b3a0, 1.7);
   scene.add(sun, sun.target, fill);
 
   let needsRender = true;
@@ -46,6 +47,8 @@ export function startGame(canvas: HTMLCanvasElement): void {
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
+  const inventoryHome = inventoryDialog.parentElement!;
+  const dockInventory = window.matchMedia('(min-width: 64rem)');
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
   const inventory = new PartInventory();
   const workbench = mountBreadboardPanel(dialog, face, inventory, (board, power, setVoltage) => {
@@ -78,6 +81,17 @@ export function startGame(canvas: HTMLCanvasElement): void {
     if (fromSupply) workbench.focusPowerSupply();
   };
   useBoard.addEventListener('click', () => openBoard());
+  function showInventory(): void {
+    if (dockInventory.matches && dialog.open) {
+      // A non-modal drawer inside the workbench keeps both panels interactive.
+      dialog.append(inventoryDialog);
+      inventoryDialog.show();
+    } else {
+      inventoryHome.append(inventoryDialog);
+      inventoryDialog.showModal();
+    }
+  }
+
   const toggleInventory = () => {
     if (inventoryDialog.open) {
       inventoryDialog.close();
@@ -87,9 +101,16 @@ export function startGame(canvas: HTMLCanvasElement): void {
     workbench.dismissContactTooltip();
     workbench.releasePushbuttons();
     inventoryView.render();
-    inventoryDialog.showModal();
+    showInventory();
   };
   dialog.querySelector('#open-inventory')!.addEventListener('click', toggleInventory);
+  dockInventory.addEventListener('change', () => {
+    if (!dialog.open || !inventoryDialog.open) return;
+    const focused = document.activeElement;
+    inventoryDialog.close();
+    showInventory();
+    if (focused instanceof HTMLElement && inventoryDialog.contains(focused)) focused.focus({ preventScroll: true });
+  });
 
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -119,9 +140,12 @@ export function startGame(canvas: HTMLCanvasElement): void {
     if (supplyPress?.pointerId === event.pointerId) supplyPress = undefined;
   });
   window.addEventListener('keydown', event => {
-    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
-    if (key === 'i') {
+    if (key === 'escape' && inventoryDialog.open) {
+      event.preventDefault();
+      inventoryDialog.close();
+    } else if (key === 'i') {
       event.preventDefault();
       toggleInventory();
     } else if (key === 'e' && !(event.target instanceof HTMLInputElement)) {
@@ -129,10 +153,14 @@ export function startGame(canvas: HTMLCanvasElement): void {
     }
   });
   inventoryDialog.addEventListener('close', () => {
-    if (!inventoryDialog.open && !dialog.open) player.setControlsEnabled(true);
+    if (inventoryDialog.open) return;
+    if (inventoryDialog.parentElement === dialog) inventoryHome.append(inventoryDialog);
+    if (!dialog.open) player.setControlsEnabled(true);
   });
   dialog.addEventListener('close', () => {
-    if (dialog.open || inventoryDialog.open) return;
+    if (dialog.open) return;
+    if (inventoryDialog.parentElement === dialog) inventoryDialog.close();
+    if (inventoryDialog.open) return;
     player.setControlsEnabled(true);
     useBoard.focus({ preventScroll: true });
   });

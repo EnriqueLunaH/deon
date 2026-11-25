@@ -31,6 +31,8 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 The inventory opens on the right. It contains jumpers and LEDs in seven
 colors, 330 Ω, 1 kΩ and 10 kΩ resistors, pushbuttons, diodes, capacitors,
 transistors, sensors, breadboards, and the power supply.
+On desktop, open the breadboard and press **I** to use the inventory and
+the board side by side.
 Open **Breadboards** and select a model to put it on the worktable.
 
 - **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)

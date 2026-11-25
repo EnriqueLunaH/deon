@@ -42,8 +42,8 @@ export class Player {
 
   private reset(): void {
     this.camera.position.copy(spawn);
-    this.yaw = 0;
-    this.pitch = -0.16;
+    this.yaw = 0.22;
+    this.pitch = -0.135;
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     this.clearInput();
   }

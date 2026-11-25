@@ -7,7 +7,7 @@ body {
   margin: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background: linear-gradient(#a8d6cc, #dcead5 60%, #c6ddca);
+  background: linear-gradient(#9bc6c7, #d3decd 49%, #e8d4b4 77%, #c7cebb);
 }
 
 main, #game {
@@ -288,6 +288,19 @@ main:has(#breadboard-panel[open]) #use-breadboard {
 
 #breadboard-panel::backdrop {
   background: #142b28aa;
+}
+
+@media (min-width: 64rem) {
+  #breadboard-panel:has(> #inventory-panel[open]) {
+    --drawer-width: clamp(20rem, 28vw, 25rem);
+    inset: 1rem calc(var(--drawer-width) + 1rem) 1rem 1rem;
+    width: auto;
+    margin-inline: 0;
+  }
+
+  #breadboard-panel > #inventory-panel {
+    width: var(--drawer-width);
+  }
 }
 
 .breadboard-header, .breadboard-tools {
