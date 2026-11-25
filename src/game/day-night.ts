@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { celestialFragment, createCelestialSky } from './celestial-sky';
 
 const halfCycleSeconds = 27 * 60;
 const fullCycleSeconds = 2 * halfCycleSeconds;
@@ -30,16 +31,19 @@ const keyframes = [
 export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
   const fog = new THREE.Fog(sunrise.horizon, 47, 213);
   scene.fog = fog;
+  const celestial = createCelestialSky(fullCycleSeconds);
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), new THREE.ShaderMaterial({
-    uniforms: { zenith: { value: sunrise.zenith.clone() }, horizon: { value: fog.color } },
+    uniforms: { zenith: { value: sunrise.zenith.clone() }, horizon: { value: fog.color }, ...celestial.uniforms },
     side: THREE.BackSide,
     depthWrite: false,
     toneMapped: false,
     vertexShader: `
       varying vec3 skyDirection;
+      varying vec2 chartUV;
       void main() {
         skyDirection = position;
+        chartUV = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
@@ -47,9 +51,13 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
       uniform vec3 zenith;
       uniform vec3 horizon;
       varying vec3 skyDirection;
+      varying vec2 chartUV;
+      ${celestialFragment}
       void main() {
-        float height = smoothstep(-0.04, 0.72, normalize(skyDirection).y);
-        gl_FragColor = vec4(mix(horizon, zenith, height), 1.0);
+        vec3 ray = normalize(skyDirection);
+        float height = smoothstep(-0.04, 0.72, ray.y);
+        vec3 sky = paintCelestialSky(mix(horizon, zenith, height), ray, chartUV);
+        gl_FragColor = vec4(sky, 1.0);
         #include <colorspace_fragment>
       }
     `,
@@ -84,13 +92,15 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
   return {
     get lampPower() { return lampPower; },
     refreshShadows() { sun.shadow.needsUpdate = true; },
-    update(seconds: number): boolean {
+    update(seconds: number, reduceMotion: boolean): boolean {
       sky.position.copy(camera.position);
+      const cometChanged = celestial.updateComet(seconds, reduceMotion);
       const nextTick = Math.floor(seconds * 4);
       const atmosphereChanged = nextTick !== atmosphereTick;
       if (atmosphereChanged) {
         atmosphereTick = nextTick;
         const phase = (seconds % fullCycleSeconds) / fullCycleSeconds;
+        celestial.updateBodies(phase);
         const index = keyframes.findIndex(([time]) => phase < time);
         const [start, from] = keyframes[index - 1];
         const [end, to] = keyframes[index];
@@ -121,7 +131,7 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
         sun.position.copy(sun.target.position).add(offset);
         sun.shadow.needsUpdate = true;
       }
-      return atmosphereChanged;
+      return atmosphereChanged || cometChanged;
     },
   };
 }

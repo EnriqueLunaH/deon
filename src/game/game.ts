@@ -181,7 +181,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
     useBoard.toggleAttribute('hidden', !nearTable());
     firstFrame ??= time;
     const worldTime = (time - firstFrame) / 1000;
-    const skyChanged = dayNight.update(worldTime);
+    const skyChanged = dayNight.update(worldTime, motion.matches);
     const lampsChanged = city.updateLighting(worldTime, dayNight.lampPower, camera.position, motion.matches);
     if (motion.matches && !needsRender && !skyChanged && !lampsChanged &&
       lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
