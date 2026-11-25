@@ -1,7 +1,7 @@
 import type { Breadboard, Pushbutton } from './breadboard';
 
 export function mountPushbuttonControls(grid: HTMLElement, isSelecting: () => boolean,
-  onChange: () => void, onSelect: (part: Pushbutton) => void) {
+  onChange: (pressed?: boolean) => void, onSelect: (part: Pushbutton) => void) {
   const controls = new Map<Pushbutton, { button: HTMLButtonElement; endpoints: string; release: () => boolean }>();
   const byButton = new Map<HTMLButtonElement, Pushbutton>();
 
@@ -20,7 +20,8 @@ export function mountPushbuttonControls(grid: HTMLElement, isSelecting: () => bo
     let pointer: number | undefined;
     let heldKey: string | undefined;
     function update(): void {
-      if (board.setPressed(part, pointer !== undefined || heldKey !== undefined)) onChange();
+      const pressed = pointer !== undefined || heldKey !== undefined;
+      if (board.setPressed(part, pressed)) onChange(pressed);
     }
     button.addEventListener('pointerdown', event => {
       if (isSelecting() || pointer !== undefined || event.button !== 0) return;

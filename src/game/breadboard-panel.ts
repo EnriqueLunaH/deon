@@ -1,4 +1,4 @@
-import { breadboardIds, breadboardLayouts, createPart, partContacts, partFits, terminalRoles, transistorFits, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type SupplyTerminal, type TerminalIndex } from './breadboard';
+import { breadboardIds, breadboardLayouts, createPart, partContacts, partFits, terminalRoles, transistorFits, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
 import { formatResistance, sensorResistance } from './component-models';
@@ -9,6 +9,7 @@ import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
 import { mountTerminalDrag, type TerminalMove } from './terminal-drag';
+import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
 import { loadActiveBreadboard, loadWorkbench, saveActiveBreadboard, saveWorkbench } from './workbench-save';
 
 type Tool = WorkbenchTool['kind'] | 'probe' | 'voltage' | 'dc' | 'problems';
@@ -24,6 +25,12 @@ const settingLabels: Record<keyof SupplySettings, string> = {
   currentLimit: 'current limit adjustment',
 };
 const selectionPrompt = 'Drag a terminal to move it, or select a component and choose Delete.';
+const pickupCues: Partial<Record<WorkbenchTool['kind'], WorkbenchCue>> = {
+  led: 'pickLed', jumper: 'pickJumper', supply: 'pickSupply',
+};
+const placementCues: Partial<Record<StockItem['kind'], WorkbenchCue>> = {
+  led: 'seatLed', jumper: 'seatJumper',
+};
 
 function describePart(part: BoardPart, placed = false): string {
   const name = `${itemLabel(part)}${placed ? ' placed' : ''}`;
@@ -47,6 +54,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }));
   let { board, settings, history } = workbenches.get(loadActiveBreadboard())!;
   let power = readSupply(board, settings);
+  let litBoard: Breadboard | undefined;
+  let litLeds = new Set<Led>();
   let lastCircuitTime = performance.now();
   let meterTime = 0;
   let revision = 0;
@@ -61,6 +70,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
+  const audio = mountWorkbenchAudio(dialog.querySelector<HTMLButtonElement>('#breadboard-sound')!);
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
   const partsCanvas = createFaceCanvas();
   const partsContext = partsCanvas.getContext('2d')!;
@@ -141,7 +151,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
   });
   const pushbuttons = mountPushbuttonControls(socketGrid, () => selecting,
-    () => refreshCircuit(), part => selectTarget({ part }));
+    pressed => refreshCircuit(undefined, pressed === undefined ? undefined : pressed ? 'switchDown' : 'switchUp'),
+    part => selectTarget({ part }));
   const terminalDrag = mountTerminalDrag(socketGrid, viewport, () => board.layout, {
     terminalAt(target) {
       const contact = target instanceof HTMLButtonElement ? contactsByButton.get(target) : undefined;
@@ -284,9 +295,28 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
   }
 
-  function refreshCircuit(message?: string): void {
+  function updateLedFeedback(delay = 0): void {
+    const sameBoard = litBoard === board;
+    const lit = new Set<Led>();
+    let newLight = false;
+    for (const [part, current] of power.branchCurrents) {
+      if (part.kind !== 'led') continue;
+      const wasLit = sameBoard && litLeds.has(part);
+      // Keep tiny currents around the threshold from repeatedly triggering a chime.
+      if (current < (wasLit ? 0.05 : 0.15)) continue;
+      lit.add(part);
+      if (!wasLit) newLight = true;
+    }
+    litLeds = lit;
+    litBoard = board;
+    if (sameBoard && newLight && dialog.open && !power.shorted) audio.play('light', delay);
+  }
+
+  function refreshCircuit(message?: string, cue?: WorkbenchCue): void {
     if (!power.capacitorsMoving) lastCircuitTime = performance.now();
     power = readSupply(board, settings);
+    if (cue) audio.play(cue);
+    updateLedFeedback(cue ? 0.12 : 0);
     onCircuitChange(board, power, settings.voltage);
     render(message);
   }
@@ -304,6 +334,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     for (let step = 0; step < steps && power.capacitorsMoving; step++) {
       power = readSupply(board, settings, seconds);
     }
+    updateLedFeedback();
     meterTime += simulationTime;
     onCircuitChange(board, power, settings.voltage);
     if (!dialog.open) return;
@@ -315,14 +346,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
   }
 
-  function commitCircuit(message?: string): void {
+  function commitCircuit(message?: string, cue?: WorkbenchCue): void {
     revision++;
     markedContacts.clear();
     if (!saveWorkbench(board, settings)) {
       const warning = 'This browser could not save the circuit.';
       message = message ? `${message} ${warning}` : warning;
     }
-    refreshCircuit(message);
+    refreshCircuit(message, cue);
   }
 
   const supply = mountSupplyControls(dialog, () => settings, (previous, key, edit) => {
@@ -332,7 +363,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     } else {
       history.push({ label: settingLabels[key], previous, edit });
     }
-    commitCircuit();
+    const cue = key === 'enabled' ? (settings.enabled ? 'powerOn' : 'powerOff') : undefined;
+    commitCircuit(undefined, cue);
   }, terminal => {
     const nextTerminal = selectedTerminal === terminal ? undefined : terminal;
     selecting = false;
@@ -341,6 +373,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (!selectedTerminal) {
       render('Select an output lead to connect it.');
     } else {
+      audio.play('pin');
       const existing = board.leads[terminal];
       render(existing
         ? `Choose a free contact for the ${terminal} lead, or ${existing.label} to disconnect it.`
@@ -385,7 +418,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     selectedTerminal = undefined;
     selectedTarget = undefined;
-    commitCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`);
+    const cue = disconnect ? 'remove' : (board.leads.positive && board.leads.negative ? 'leadsReady' : 'lead');
+    commitCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`, cue);
   }
 
   function changeLead(terminal: SupplyTerminal, contact?: Contact): boolean {
@@ -456,7 +490,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       label: `moving the terminal from ${source.label} to ${destination.label}`,
       revert: () => board.replacePart(replacement, part),
     });
-    commitCircuit(`Moved the ${itemLabel(part)} terminal from ${source.label} to ${destination.label}.`);
+    commitCircuit(`Moved the ${itemLabel(part)} terminal from ${source.label} to ${destination.label}.`,
+      placementCues[part.kind] ?? 'seatPart');
     for (const [button, contact] of contactsByButton) {
       if (contact !== destination) continue;
       button.focus({ preventScroll: true });
@@ -504,7 +539,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       message = `Disconnected the ${target.terminal} lead.`;
     }
     clearSelection();
-    commitCircuit(`${message} Use Undo to restore it.`);
+    commitCircuit(`${message} Use Undo to restore it.`, 'remove');
     if (restoreFocus) {
       for (const [button, contact] of contactsByButton) {
         if (contact !== focusContact) continue;
@@ -527,7 +562,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     history.pop();
     clearSelection();
-    commitCircuit(`Undid ${last.label}.`);
+    commitCircuit(`Undid ${last.label}.`, 'undo');
     if (undo.disabled && focusWasUndo) select.focus({ preventScroll: true });
   }
 
@@ -624,6 +659,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       if (equipped.kind === 'transistor' && !second) {
         second = contact;
+        audio.play('pin');
         render(`Base (B) at ${contact.label}. Choose a highlighted contact for the collector (C).`);
         return;
       }
@@ -634,11 +670,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       history.push({ label: `placing the ${itemLabel(part)}`, revert: () => uninstallPart(part) });
       first = second = undefined;
-      commitCircuit(describePart(part, true));
+      commitCircuit(describePart(part, true), placementCues[part.kind] ?? 'seatPart');
     } else {
       first = contact;
       selectedTarget = undefined;
       const roles = terminalRoles(equipped);
+      audio.play('pin');
       render(`${contact.label} selected for the ${roles[0]}. Choose a ${tool === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[1]}.`);
     }
   }
@@ -718,6 +755,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
   buildBoard();
+  updateLedFeedback();
   onCircuitChange(board, power, settings.voltage);
   setTool('jumper');
 
@@ -734,7 +772,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       buildBoard();
       supply.syncInputs();
       const saved = saveActiveBreadboard(id);
-      refreshCircuit(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`);
+      refreshCircuit(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`, 'board');
     }
     if (dialog.open) focusSocket?.focus({ preventScroll: true });
   }
@@ -754,6 +792,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       equipped = item;
       setTool(item.kind);
+      if (item.kind === 'supply' || inventory.count(item)) audio.play(pickupCues[item.kind] ?? 'pickPart');
       if (!dialog.open) return;
       if (item.kind === 'supply') supply.focusVoltage();
       else focusSocket?.focus({ preventScroll: true });
@@ -761,6 +800,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     focusPowerSupply() {
       equipped = { kind: 'supply' };
       setTool('supply');
+      audio.play('pickSupply');
       supply.focusVoltage();
     },
   };
