@@ -124,7 +124,6 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
   }
   grid.addEventListener('scroll', syncCurrent, { passive: true });
   new ResizeObserver(syncCurrent).observe(grid);
-  dialog.querySelector('#close-inventory')!.addEventListener('click', () => dialog.close());
   inventory.onChange(render);
   return { render };
 }

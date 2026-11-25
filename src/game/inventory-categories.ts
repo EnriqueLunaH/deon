@@ -1,19 +1,19 @@
 import type { InventoryItem } from './inventory';
 
 export const inventoryCategories = [
-  { id: 'breadboard', label: 'Boards', title: 'Breadboards', tone: 'sage' },
-  { id: 'jumper', label: 'Wires', title: 'Wires', tone: 'sage' },
-  { id: 'led', label: 'LEDs', title: 'LEDs', tone: 'copper' },
+  { id: 'breadboard', label: 'Boards', title: 'Breadboards', tone: 'mist' },
+  { id: 'jumper', label: 'Wires', title: 'Wires', tone: 'celadon' },
+  { id: 'led', label: 'LEDs', title: 'LEDs', tone: 'coral' },
   { id: 'resistor', label: 'Resistors', title: 'Resistors', tone: 'amber' },
   { id: 'diode', label: 'Diodes', title: 'Diodes', tone: 'amber' },
-  { id: 'capacitor', label: 'Capacitors', title: 'Capacitors', tone: 'blue' },
-  { id: 'transistor', label: 'Transistors', title: 'Transistors', tone: 'blue' },
-  { id: 'sensor', label: 'Sensors', title: 'Sensors', tone: 'mint' },
-  { id: 'pushbutton', label: 'Switches', title: 'Switches', tone: 'copper' },
+  { id: 'capacitor', label: 'Capacitors', title: 'Capacitors', tone: 'mist' },
+  { id: 'transistor', label: 'Transistors', title: 'Transistors', tone: 'wisteria' },
+  { id: 'sensor', label: 'Sensors', title: 'Sensors', tone: 'celadon' },
+  { id: 'pushbutton', label: 'Switches', title: 'Switches', tone: 'coral' },
   { id: 'potentiometer', label: 'Pots', title: 'Potentiometers', tone: 'amber' },
-  { id: 'ic', label: 'ICs', title: 'Integrated circuits', tone: 'blue' },
-  { id: 'load', label: 'Loads', title: 'Buzzers & loads', tone: 'copper' },
-  { id: 'supply', label: 'Power', title: 'Power', tone: 'mint' },
+  { id: 'ic', label: 'ICs', title: 'Integrated circuits', tone: 'wisteria' },
+  { id: 'load', label: 'Loads', title: 'Buzzers & loads', tone: 'coral' },
+  { id: 'supply', label: 'Power', title: 'Power', tone: 'celadon' },
 ] as const;
 
 type CategoryId = typeof inventoryCategories[number]['id'];
@@ -55,7 +55,7 @@ export function createCategoryMark(category: CategoryId): HTMLCanvasElement {
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('2d')!;
   context.scale(2, 2);
-  context.strokeStyle = '#2c4138';
+  context.strokeStyle = '#332b3f';
   context.lineWidth = 1.35;
   context.lineCap = 'round';
   context.lineJoin = 'round';

@@ -5,6 +5,7 @@ import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
 import { createDayNight } from './day-night';
 import { PartInventory } from './inventory';
+import { mountInventoryMotion } from './inventory-motion';
 import { mountInventoryPanel } from './inventory-panel';
 import { Player } from './player';
 import { addBreadboardToWorktable, addPowerSupplyToWorktable } from './worktable';
@@ -34,6 +35,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
+  const inventoryMotion = mountInventoryMotion(inventoryDialog);
   const inventoryHome = inventoryDialog.parentElement!;
   const dockInventory = window.matchMedia('(min-width: 64rem)');
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
@@ -54,8 +56,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   }, () => refreshInventory());
   const inventoryView = mountInventoryPanel(inventoryDialog, inventory, workbench.isEquipped, item => {
     const docked = dialog.open && inventoryDialog.parentElement === dialog;
-    if (!docked) inventoryDialog.close();
     workbench.equip(item);
+    if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
   });
   refreshInventory = inventoryView.render;
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
@@ -85,7 +87,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
 
   const toggleInventory = () => {
     if (inventoryDialog.open) {
-      inventoryDialog.close();
+      if (inventoryMotion.closing) inventoryMotion.appear();
+      else inventoryMotion.close();
       return;
     }
     pausePlayer();
@@ -93,12 +96,20 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     workbench.releasePushbuttons();
     inventoryView.render();
     showInventory();
+    inventoryMotion.appear();
   };
   dialog.querySelector('#open-inventory')!.addEventListener('click', toggleInventory);
+  inventoryDialog.querySelector('#close-inventory')!.addEventListener('click', () => inventoryMotion.close());
+  inventoryDialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    inventoryMotion.close();
+  });
   dockInventory.addEventListener('change', () => {
     if (!dialog.open || !inventoryDialog.open) return;
     const focused = document.activeElement;
-    inventoryDialog.close();
+    const closing = inventoryMotion.closing;
+    inventoryMotion.finishClose();
+    if (closing) return;
     showInventory();
     if (focused instanceof HTMLElement && inventoryDialog.contains(focused)) focused.focus({ preventScroll: true });
   });
@@ -135,7 +146,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const key = event.key.toLowerCase();
     if (key === 'escape' && inventoryDialog.open) {
       event.preventDefault();
-      inventoryDialog.close();
+      inventoryMotion.close();
     } else if (key === 'i') {
       event.preventDefault();
       toggleInventory();
@@ -150,7 +161,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
-    if (inventoryDialog.parentElement === dialog) inventoryDialog.close();
+    if (inventoryDialog.parentElement === dialog) inventoryMotion.finishClose();
     if (inventoryDialog.open) return;
     player.setControlsEnabled(true);
     useBoard.focus({ preventScroll: true });

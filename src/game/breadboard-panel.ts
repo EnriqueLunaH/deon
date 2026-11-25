@@ -878,8 +878,15 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (dialog.open) focusSocket?.focus({ preventScroll: true });
   }
 
+  function focusEquipment(item: InventoryItem): void {
+    if (!dialog.open) return;
+    if (item.kind === 'supply') supply.focusVoltage();
+    else focusSocket?.focus({ preventScroll: true });
+  }
+
   return {
     advanceCircuit,
+    focusEquipment,
     updateBuzzerAudio,
     releasePushbuttons: pushbuttons.releaseAll,
     dismissContactTooltip: contactTooltip.dismiss,
@@ -895,9 +902,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       equipped = item;
       setTool(item.kind);
       if (item.kind === 'supply' || inventory.count(item)) audio.play(pickupCues[item.kind] ?? 'pickPart');
-      if (!dialog.open) return;
-      if (item.kind === 'supply') supply.focusVoltage();
-      else focusSocket?.focus({ preventScroll: true });
+      focusEquipment(item);
     },
     focusPowerSupply() {
       equipped = { kind: 'supply' };
