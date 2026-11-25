@@ -13,7 +13,7 @@
     <main>
       <canvas id="game" tabindex="0" aria-label="Deon. Move with WASD or the arrow keys. Click to look around. Press R to return to the table or I to open the inventory."></canvas>
       <button id="use-breadboard" type="button" hidden>Use breadboard <kbd>E</kbd></button>
-      <p id="game-error" role="alert" hidden>Deon needs a browser with WebGL 2.</p>
+      <p id="game-error" role="alert" hidden>Deon couldn’t start. Try reloading the page.</p>
       <dialog id="breadboard-panel" aria-labelledby="breadboard-title">
         <header class="breadboard-header">
           <h1 id="breadboard-title">Breadboard</h1>
@@ -104,23 +104,10 @@
             <h2 id="inventory-title">Parts case</h2>
             <button id="close-inventory" type="button" aria-keyshortcuts="I Escape" autofocus>Close <kbd>I</kbd></button>
           </header>
-          <div class="inventory-filters" role="group" aria-label="Item categories">
-            <button type="button" data-filter="all" aria-pressed="true">All</button>
-            <button type="button" data-filter="breadboard" aria-pressed="false">Boards</button>
-            <button type="button" data-filter="jumper" aria-pressed="false">Wires</button>
-            <button type="button" data-filter="led" aria-pressed="false">LEDs</button>
-            <button type="button" data-filter="resistor" aria-pressed="false">Resistors</button>
-            <button type="button" data-filter="diode" aria-pressed="false">Diodes</button>
-            <button type="button" data-filter="capacitor" aria-pressed="false">Capacitors</button>
-            <button type="button" data-filter="transistor" aria-pressed="false">Transistors</button>
-            <button type="button" data-filter="sensor" aria-pressed="false">Sensors</button>
-            <button type="button" data-filter="pushbutton" aria-pressed="false">Switches</button>
-            <button type="button" data-filter="potentiometer" aria-pressed="false">Pots</button>
-            <button type="button" data-filter="ic" aria-pressed="false">ICs</button>
-            <button type="button" data-filter="load" aria-pressed="false">Loads</button>
-            <button type="button" data-filter="supply" aria-pressed="false">Power</button>
+          <div class="inventory-body">
+            <nav class="inventory-index" aria-label="Inventory categories"></nav>
+            <div id="inventory-items" class="inventory-trays" role="group" aria-label="Inventory items"></div>
           </div>
-          <div id="inventory-items" class="inventory-trays" role="group" aria-label="Inventory items"></div>
           <div class="inventory-equipped">
             <span>In hand</span>
             <output id="inventory-equipped-name" aria-live="off">Choose a part</output>

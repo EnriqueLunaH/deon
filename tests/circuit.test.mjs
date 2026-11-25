@@ -8,6 +8,7 @@ after(() => server.close());
 const { Breadboard, createPart, dip8Pins } = await server.ssrLoadModule('/src/game/breadboard.ts');
 const { readSupply, measureVoltage, advanceSupply } = await server.ssrLoadModule('/src/game/power-supply.ts');
 const { PartInventory, inventoryItems, inventoryPacks } = await server.ssrLoadModule('/src/game/inventory.ts');
+const { inventoryCategories, inventoryCategory } = await server.ssrLoadModule('/src/game/inventory-categories.ts');
 const { motorRpm } = await server.ssrLoadModule('/src/game/component-models.ts');
 const { loadWorkbench, saveWorkbench } = await server.ssrLoadModule('/src/game/workbench-save.ts');
 const { checkCircuit } = await server.ssrLoadModule('/src/game/circuit-diagnostics.ts');
@@ -73,6 +74,15 @@ test('catalog includes the existing board and the requested pack counts', () => 
   assert.equal(new Breadboard().layout.contacts.length, 830);
   assert.ok(inventory.count({ kind: 'diode' }));
   assert.ok(inventory.count({ kind: 'sensor', sensor: 'light' }));
+});
+
+test('every inventory item belongs to a compartment with an index tab', () => {
+  const categories = inventoryCategories.map(({ id }) => id);
+  assert.equal(new Set(categories).size, categories.length);
+  assert.deepEqual(new Set(inventoryItems.map(inventoryCategory)), new Set(categories));
+  for (const pack of inventoryPacks) {
+    assert.equal(new Set(inventoryItems.filter(pack.includes).map(inventoryCategory)).size, 1, pack.name);
+  }
 });
 
 test('100 nF RC follows the time constant and ceramic capacitors have no polarity warning', () => {

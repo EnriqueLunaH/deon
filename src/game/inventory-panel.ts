@@ -1,27 +1,43 @@
 import { createInventoryArt } from './inventory-art';
+import { createCategoryMark, inventoryCategories, inventoryCategory } from './inventory-categories';
 import { inventoryItems, inventoryPacks, itemLabel, type InventoryItem, type PartInventory } from './inventory';
 
-const categories: Partial<Record<InventoryItem['kind'], string>> = {
-  'rgb-led': 'led', switch: 'pushbutton', regulator: 'ic', timer: 'ic', 'op-amp': 'ic',
-  battery: 'supply', lamp: 'load', motor: 'load', buzzer: 'load',
-};
+interface Tray {
+  section: HTMLElement;
+  title: HTMLHeadingElement;
+  items: HTMLDivElement;
+  button: HTMLButtonElement;
+}
 
 export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartInventory,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void) {
   const grid = dialog.querySelector<HTMLElement>('#inventory-items')!;
+  const index = dialog.querySelector<HTMLElement>('.inventory-index')!;
   const equipped = dialog.querySelector<HTMLOutputElement>('#inventory-equipped-name')!;
-  const filters = [...dialog.querySelectorAll<HTMLButtonElement>('.inventory-filters button')];
-  let filter = 'all';
-  const trays = new Map(filters.filter(button => button.dataset.filter !== 'all').map(button => {
+  const trays = new Map(inventoryCategories.map(category => {
     const section = document.createElement('section');
     section.className = 'inventory-tray';
+    section.id = `inventory-${category.id}`;
+    section.dataset.tone = category.tone;
     const title = document.createElement('h3');
-    title.textContent = button.textContent;
+    title.id = `${section.id}-title`;
+    title.tabIndex = -1;
+    title.textContent = category.title;
+    section.setAttribute('aria-labelledby', title.id);
     const items = document.createElement('div');
     items.className = 'inventory-grid';
     section.append(title, items);
     grid.append(section);
-    return [button.dataset.filter!, { section, title, items }];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'inventory-tab';
+    button.dataset.tone = category.tone;
+    button.setAttribute('aria-controls', section.id);
+    const label = document.createElement('span');
+    label.textContent = category.label;
+    button.append(createCategoryMark(category.id), label);
+    index.append(button);
+    return [category.id, { section, title, items, button }];
   }));
   const packs = new Map(inventoryPacks.map(pack => {
     const section = document.createElement('section');
@@ -49,7 +65,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     caption.className = 'inventory-name';
     caption.textContent = name;
     button.append(createInventoryArt(item), count, caption);
-    const tray = trays.get(categories[item.kind] ?? item.kind)!;
+    const tray = trays.get(inventoryCategory(item))!;
     const definition = inventoryPacks.find(pack => pack.includes(item));
     const pack = definition && packs.get(definition);
     if (pack && !pack.section.parentElement) tray.items.append(pack.section);
@@ -59,10 +75,6 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
 
   function render(): void {
     let equippedName = 'Choose a part';
-    for (const [category, { section, title }] of trays) {
-      section.hidden = filter !== 'all' && filter !== category;
-      title.hidden = filter !== 'all';
-    }
     for (const { item, name, button, count } of entries) {
       const selected = isSelected(item);
       button.setAttribute('aria-pressed', String(selected));
@@ -76,14 +88,42 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     if (equipped.value !== equippedName) equipped.value = equippedName;
   }
 
-  for (const button of filters) {
-    button.addEventListener('click', () => {
-      filter = button.dataset.filter!;
-      for (const option of filters) option.setAttribute('aria-pressed', String(option === button));
-      grid.scrollTop = 0;
-      render();
+  let current: Tray | undefined;
+  function setCurrent(tray: Tray): void {
+    if (tray === current) return;
+    current?.button.removeAttribute('aria-current');
+    current = tray;
+    tray.button.setAttribute('aria-current', 'location');
+    if (!dialog.open) return;
+    const marker = tray.button.getBoundingClientRect();
+    const rail = index.getBoundingClientRect();
+    if (marker.top < rail.top) index.scrollTop -= rail.top - marker.top;
+    else if (marker.bottom > rail.bottom) index.scrollTop += marker.bottom - rail.bottom;
+  }
+
+  const first = trays.get('breadboard')!;
+  const gridInset = () => grid.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(grid).paddingTop);
+  function syncCurrent(): void {
+    if (!dialog.open) return;
+    const guide = gridInset() + 2;
+    let visible = first;
+    for (const tray of trays.values()) {
+      if (tray.section.getBoundingClientRect().top > guide) break;
+      visible = tray;
+    }
+    setCurrent(visible);
+  }
+
+  setCurrent(first);
+  for (const tray of trays.values()) {
+    tray.button.addEventListener('click', event => {
+      grid.scrollTop += tray.section.getBoundingClientRect().top - gridInset();
+      setCurrent(tray);
+      if (event.detail === 0) tray.title.focus({ preventScroll: true });
     });
   }
+  grid.addEventListener('scroll', syncCurrent, { passive: true });
+  new ResizeObserver(syncCurrent).observe(grid);
   dialog.querySelector('#close-inventory')!.addEventListener('click', () => dialog.close());
   inventory.onChange(render);
   return { render };

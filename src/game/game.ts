@@ -9,8 +9,8 @@ import { mountInventoryPanel } from './inventory-panel';
 import { Player } from './player';
 import { addBreadboardToWorktable, addPowerSupplyToWorktable } from './worktable';
 
-export function startGame(canvas: HTMLCanvasElement): void {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingContext): void {
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.055, 245);
   const city = createCity();
