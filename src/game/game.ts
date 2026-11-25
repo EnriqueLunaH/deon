@@ -65,8 +65,10 @@ export function startGame(canvas: HTMLCanvasElement): void {
     needsRender = true;
   });
   const inventoryView = mountInventoryPanel(inventoryDialog, inventory, workbench.isEquipped, item => {
-    inventoryDialog.close();
+    const docked = dialog.open && inventoryDialog.parentElement === dialog;
+    if (!docked) inventoryDialog.close();
     workbench.equip(item);
+    if (docked) inventoryView.render();
   });
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
     camera.position.z - parkTablePosition.z) <= 3.5;
