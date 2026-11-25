@@ -6,7 +6,7 @@ import { contactShade, streetlamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
 import { createWorktable, tableSize } from './worktable';
 
-const blockCount = 7;
+const blockCount = 5;
 const blockSize = 800 / 9;
 export const citySize = blockCount * blockSize;
 const lawnHeight = 0.035;
