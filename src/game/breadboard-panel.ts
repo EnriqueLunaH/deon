@@ -42,7 +42,8 @@ function describePart(part: BoardPart, placed = false): string {
 }
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
-  inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void) {
+  inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void,
+  onEquipmentChange: () => void) {
   const workbenches = new Map(breadboardIds.map(id => {
     const workbench = loadWorkbench(inventory, breadboardLayouts[id]);
     return [id, { ...workbench, history: [] as UndoAction[] }];
@@ -789,6 +790,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     else if (tool === 'dc') render('Select a contact to read voltage or the connected component’s current.');
     else if (tool === 'problems') render('Select a diagnostic to highlight its contacts.');
     else if (equipped.kind !== 'supply') render(placementPrompt(equipped));
+    onEquipmentChange();
   }
 
   probe.addEventListener('click', () => setTool('probe'));
@@ -871,6 +873,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       supply.syncInputs();
       const saved = saveActiveBreadboard(id);
       refreshCircuit(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`, 'board');
+      onEquipmentChange();
     }
     if (dialog.open) focusSocket?.focus({ preventScroll: true });
   }

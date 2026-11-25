@@ -7,6 +7,7 @@
     <meta name="description" content="A first-person game set in a miniature city." />
     <title>Deon</title>
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/inventory.css" />
   </head>
   <body>
     <main>
@@ -98,27 +99,33 @@
         </div>
       </dialog>
       <dialog id="inventory-panel" aria-labelledby="inventory-title">
-        <header class="inventory-header">
-          <h2 id="inventory-title">Inventory</h2>
-          <button id="close-inventory" type="button" aria-keyshortcuts="I Escape" autofocus>Close <kbd>I</kbd></button>
-        </header>
-        <div class="inventory-filters" role="group" aria-label="Item categories">
-          <button type="button" data-filter="all" aria-pressed="true">All</button>
-          <button type="button" data-filter="breadboard" aria-pressed="false">Breadboards</button>
-          <button type="button" data-filter="jumper" aria-pressed="false">Jumpers</button>
-          <button type="button" data-filter="led" aria-pressed="false">LEDs</button>
-          <button type="button" data-filter="resistor" aria-pressed="false">Resistors</button>
-          <button type="button" data-filter="diode" aria-pressed="false">Diodes</button>
-          <button type="button" data-filter="capacitor" aria-pressed="false">Capacitors</button>
-          <button type="button" data-filter="transistor" aria-pressed="false">Transistors</button>
-          <button type="button" data-filter="sensor" aria-pressed="false">Sensors</button>
-          <button type="button" data-filter="pushbutton" aria-pressed="false">Switches</button>
-          <button type="button" data-filter="potentiometer" aria-pressed="false">Potentiometers</button>
-          <button type="button" data-filter="ic" aria-pressed="false">ICs</button>
-          <button type="button" data-filter="load" aria-pressed="false">Buzzers &amp; loads</button>
-          <button type="button" data-filter="supply" aria-pressed="false">Power</button>
+        <div class="inventory-case">
+          <header class="inventory-header">
+            <h2 id="inventory-title">Parts case</h2>
+            <button id="close-inventory" type="button" aria-keyshortcuts="I Escape" autofocus>Close <kbd>I</kbd></button>
+          </header>
+          <div class="inventory-filters" role="group" aria-label="Item categories">
+            <button type="button" data-filter="all" aria-pressed="true">All</button>
+            <button type="button" data-filter="breadboard" aria-pressed="false">Boards</button>
+            <button type="button" data-filter="jumper" aria-pressed="false">Wires</button>
+            <button type="button" data-filter="led" aria-pressed="false">LEDs</button>
+            <button type="button" data-filter="resistor" aria-pressed="false">Resistors</button>
+            <button type="button" data-filter="diode" aria-pressed="false">Diodes</button>
+            <button type="button" data-filter="capacitor" aria-pressed="false">Capacitors</button>
+            <button type="button" data-filter="transistor" aria-pressed="false">Transistors</button>
+            <button type="button" data-filter="sensor" aria-pressed="false">Sensors</button>
+            <button type="button" data-filter="pushbutton" aria-pressed="false">Switches</button>
+            <button type="button" data-filter="potentiometer" aria-pressed="false">Pots</button>
+            <button type="button" data-filter="ic" aria-pressed="false">ICs</button>
+            <button type="button" data-filter="load" aria-pressed="false">Loads</button>
+            <button type="button" data-filter="supply" aria-pressed="false">Power</button>
+          </div>
+          <div id="inventory-items" class="inventory-trays" role="group" aria-label="Inventory items"></div>
+          <div class="inventory-equipped">
+            <span>In hand</span>
+            <output id="inventory-equipped-name" aria-live="off">Choose a part</output>
+          </div>
         </div>
-        <div id="inventory-items" class="inventory-grid" role="group" aria-label="Inventory items"></div>
       </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>

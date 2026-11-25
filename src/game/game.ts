@@ -38,6 +38,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
   const dockInventory = window.matchMedia('(min-width: 64rem)');
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
   const inventory = new PartInventory();
+  let refreshInventory = () => {};
   const workbench = mountBreadboardPanel(dialog, face, inventory, (board, power, setVoltage) => {
     if (updateBoardLayout(board.layout)) {
       boardTexture.dispose();
@@ -50,13 +51,13 @@ export function startGame(canvas: HTMLCanvasElement): void {
     powerSupply.update(power, board.leads, setVoltage, board.layout);
     boardTexture.needsUpdate = true;
     needsRender = true;
-  });
+  }, () => refreshInventory());
   const inventoryView = mountInventoryPanel(inventoryDialog, inventory, workbench.isEquipped, item => {
     const docked = dialog.open && inventoryDialog.parentElement === dialog;
     if (!docked) inventoryDialog.close();
     workbench.equip(item);
-    if (docked) inventoryView.render();
   });
+  refreshInventory = inventoryView.render;
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
     camera.position.z - parkTablePosition.z) <= 3.5;
   const pausePlayer = () => {
