@@ -6,11 +6,15 @@ import { contactShade, streetlamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
 import { createWorktable, tableSize } from './worktable';
 
-const blockCount = 5;
+const blockCount = 4;
 const blockSize = 800 / 9;
 export const citySize = blockCount * blockSize;
+const parkBlock = Math.floor(blockCount / 2);
+const firstBlockCenter = (blockSize - citySize) / 2;
+const parkCenter = firstBlockCenter + parkBlock * blockSize;
 const lawnHeight = 0.035;
-export const parkTablePosition = { x: 7.9, y: lawnHeight, z: -1.6 };
+const tableInPark = { x: 7.9, y: lawnHeight, z: -1.6 };
+export const parkTablePosition = { x: parkCenter + tableInPark.x, y: tableInPark.y, z: parkCenter + tableInPark.z };
 
 const roadWidth = 13;
 const lotSize = blockSize - roadWidth;
@@ -150,7 +154,7 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
     parent.add(light);
   }
   const table = createWorktable();
-  const { x, y, z } = parkTablePosition;
+  const { x, y, z } = tableInPark;
   table.position.set(x, y, z);
   parent.add(table);
   obstacles.push({ x, z, width: tableSize.width, depth: tableSize.depth });
@@ -159,7 +163,6 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
 
 function createBlocks(parent: THREE.Group, obstacles: Footprint[]): void {
   const random = seededRandom(817236);
-  const half = (blockCount - 1) / 2;
   const chunkSize = 2;
   const chunkColumns = Math.ceil(blockCount / chunkSize);
   const chunks = Array.from({ length: chunkColumns ** 2 }, () => {
@@ -168,14 +171,14 @@ function createBlocks(parent: THREE.Group, obstacles: Footprint[]): void {
     return { details: new Model(group), ground: new Model(group, false) };
   });
 
-  for (let blockZ = -half; blockZ <= half; blockZ++) {
-    for (let blockX = -half; blockX <= half; blockX++) {
-      if (blockX === 0 && blockZ === 0) continue;
-      const chunkX = Math.floor((blockX + half) / chunkSize);
-      const chunkZ = Math.floor((blockZ + half) / chunkSize);
+  for (let blockZ = 0; blockZ < blockCount; blockZ++) {
+    for (let blockX = 0; blockX < blockCount; blockX++) {
+      if (blockX === parkBlock && blockZ === parkBlock) continue;
+      const chunkX = Math.floor(blockX / chunkSize);
+      const chunkZ = Math.floor(blockZ / chunkSize);
       const { details, ground } = chunks[chunkZ * chunkColumns + chunkX];
-      const x = blockX * blockSize;
-      const z = blockZ * blockSize;
+      const x = firstBlockCenter + blockX * blockSize;
+      const z = firstBlockCenter + blockZ * blockSize;
       const edge = lotSize / 2;
       ground.box(0x9a8978, x, 0.012, z, lotSize, 0.14, lotSize);
       ground.ground(0x9b9780, x, 0.084, z, lotSize - 3.1, lotSize - 3.1, painted('pavers'));
@@ -209,7 +212,8 @@ function createBlocks(parent: THREE.Group, obstacles: Footprint[]): void {
         streetlamp(details, lampX, 0.09, lampZ, 3.65, -side);
         obstacles.push({ x: lampX, z: lampZ, width: 0.42, depth: 0.42 });
       }
-      const streetSides = Math.abs(blockX) + Math.abs(blockZ) <= 3 ? [-1, 1] : [(blockX + blockZ) % 2 ? -1 : 1];
+      const distanceToPark = Math.abs(blockX - parkBlock) + Math.abs(blockZ - parkBlock);
+      const streetSides = distanceToPark <= 3 ? [-1, 1] : [(blockX + blockZ) % 2 ? -1 : 1];
       for (const side of streetSides) {
         const width = 8 + random() * 1.8;
         const depth = 7.8 + random() * 3.3;
@@ -260,7 +264,7 @@ function createRoads(parent: THREE.Group): number {
     }
   }
 
-  const railZ = -blockSize / 2 - 2.85;
+  const railZ = parkCenter - blockSize / 2 - 2.85;
   model.ground(0x777d73, 0, 0.004, railZ, citySize, 2.79, painted('granite'));
   for (const offset of [-0.64, 0.64]) {
     model.box(0xb9b7a2, 0, 0.026, railZ + offset, citySize - 0.09, 0.022, 0.072);
@@ -277,9 +281,16 @@ export function createCity() {
   const obstacles: Footprint[] = [];
   const rail = createRoads(group);
   createBlocks(group, obstacles);
-  const worktable = park(group, obstacles);
+  const parkGroup = new THREE.Group();
+  parkGroup.position.set(parkCenter, 0, parkCenter);
+  group.add(parkGroup);
+  const parkObstacles: Footprint[] = [];
+  const worktable = park(parkGroup, parkObstacles);
+  for (const footprint of parkObstacles) {
+    obstacles.push({ ...footprint, x: footprint.x + parkCenter, z: footprint.z + parkCenter });
+  }
   const car = createTram(group);
-  const tramStartX = -28;
+  const tramStartX = parkCenter - 28;
   const tramLimit = citySize / 2 - 3;
   car.position.set(tramStartX, 0.04, rail);
   // A baked contact patch follows the tram without invalidating the park's shadow map.

@@ -5,8 +5,8 @@ inclusion: always
 # Deon
 
 Deon is a first-person Three.js game. The player starts facing a worktable in
-the central park of a miniature city with a 5 × 5 grid of blocks. The city is
-approximately 444 × 444 meters, with one meter per world unit. The game opens
+the central park of a miniature city with a 4 × 4 grid of blocks. The city is
+approximately 356 × 356 meters, with one meter per world unit. The game opens
 directly to its WebGL canvas.
 
 ## Project structure
