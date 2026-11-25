@@ -6,12 +6,12 @@ import { contactShade, streetlamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
 import { createWorktable, tableSize } from './worktable';
 
-export const citySize = 800;
+const blockCount = 7;
+const blockSize = 800 / 9;
+export const citySize = blockCount * blockSize;
 const lawnHeight = 0.035;
 export const parkTablePosition = { x: 7.9, y: lawnHeight, z: -1.6 };
 
-const blockCount = 9;
-const blockSize = citySize / blockCount;
 const roadWidth = 13;
 const lotSize = blockSize - roadWidth;
 
@@ -279,7 +279,9 @@ export function createCity() {
   createBlocks(group, obstacles);
   const worktable = park(group, obstacles);
   const car = createTram(group);
-  car.position.set(-28, 0.04, rail);
+  const tramStartX = -28;
+  const tramLimit = citySize / 2 - 3;
+  car.position.set(tramStartX, 0.04, rail);
   // A baked contact patch follows the tram without invalidating the park's shadow map.
   const contact = new THREE.Mesh(new THREE.PlaneGeometry(4.55, 1.54),
     new THREE.MeshBasicMaterial({ color: 0x303d36, transparent: true, opacity: 0.32, depthWrite: false }));
@@ -291,7 +293,7 @@ export function createCity() {
     obstacles,
     worktable,
     update(time: number) {
-      car.position.x = ((time * 8 + 369) % 794) - 397;
+      car.position.x = ((time * 8 + tramStartX + tramLimit) % (2 * tramLimit)) - tramLimit;
     },
   };
 }
