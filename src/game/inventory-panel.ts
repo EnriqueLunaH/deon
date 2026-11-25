@@ -11,12 +11,17 @@ interface Tray {
 
 export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartInventory,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void) {
-  const grid = dialog.querySelector<HTMLElement>('#inventory-items')!;
+  const ledger = dialog.querySelector<HTMLElement>('#inventory-items')!;
+  const directory = dialog.querySelector<HTMLDetailsElement>('.inventory-directory')!;
+  const directoryToggle = directory.querySelector<HTMLElement>('summary')!;
+  const categoryLabel = dialog.querySelector<HTMLElement>('#inventory-current-category')!;
   const index = dialog.querySelector<HTMLElement>('.inventory-index')!;
   const equipped = dialog.querySelector<HTMLOutputElement>('#inventory-equipped-name')!;
+  const handArt = dialog.querySelector<HTMLCanvasElement>('.inventory-hand-art')!;
+  const handContext = handArt.getContext('2d')!;
   const trays = new Map(inventoryCategories.map(category => {
     const section = document.createElement('section');
-    section.className = 'inventory-tray';
+    section.className = 'inventory-section';
     section.id = `inventory-${category.id}`;
     section.dataset.tone = category.tone;
     const title = document.createElement('h3');
@@ -25,12 +30,12 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     title.textContent = category.title;
     section.setAttribute('aria-labelledby', title.id);
     const items = document.createElement('div');
-    items.className = 'inventory-grid';
+    items.className = 'inventory-rows';
     section.append(title, items);
-    grid.append(section);
+    ledger.append(section);
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'inventory-tab';
+    button.className = 'inventory-jump';
     button.dataset.tone = category.tone;
     button.setAttribute('aria-controls', section.id);
     const label = document.createElement('span');
@@ -45,7 +50,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     const title = document.createElement('h4');
     title.textContent = pack.name;
     const items = document.createElement('div');
-    items.className = 'inventory-grid';
+    items.className = 'inventory-rows';
     section.append(title, items);
     return [pack, { section, items }];
   }));
@@ -64,28 +69,41 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     const caption = document.createElement('span');
     caption.className = 'inventory-name';
     caption.textContent = name;
-    button.append(createInventoryArt(item), count, caption);
+    const illustration = createInventoryArt(item);
+    const picture = document.createElement('span');
+    picture.className = 'inventory-picture';
+    picture.append(illustration);
+    button.append(picture, caption, count);
     const tray = trays.get(inventoryCategory(item))!;
     const definition = inventoryPacks.find(pack => pack.includes(item));
     const pack = definition && packs.get(definition);
     if (pack && !pack.section.parentElement) tray.items.append(pack.section);
     (pack?.items ?? tray.items).append(button);
-    return { item, name, button, count };
+    return { item, name, button, count, illustration };
   });
 
   function render(): void {
     let equippedName = 'Choose a part';
-    for (const { item, name, button, count } of entries) {
+    let equippedArt: HTMLCanvasElement | undefined;
+    for (const { item, name, button, count, illustration } of entries) {
       const selected = isSelected(item);
       button.setAttribute('aria-pressed', String(selected));
-      if (selected && item.kind !== 'breadboard') equippedName = name;
+      if (selected && item.kind !== 'breadboard') {
+        equippedName = name;
+        equippedArt = illustration;
+      }
       if (item.kind === 'supply' || item.kind === 'breadboard') continue;
       const quantity = inventory.count(item);
       count.textContent = `×${quantity}`;
       button.setAttribute('aria-label', `${name}, ${quantity} in inventory`);
       button.classList.toggle('is-empty', quantity === 0);
     }
-    if (equipped.value !== equippedName) equipped.value = equippedName;
+    if (equipped.value !== equippedName) {
+      equipped.value = equippedName;
+      handArt.hidden = !equippedArt;
+      handContext.clearRect(0, 0, handArt.width, handArt.height);
+      if (equippedArt) handContext.drawImage(equippedArt, 0, 0, handArt.width, handArt.height);
+    }
   }
 
   let current: Tray | undefined;
@@ -94,18 +112,15 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     current?.button.removeAttribute('aria-current');
     current = tray;
     tray.button.setAttribute('aria-current', 'location');
-    if (!dialog.open) return;
-    const marker = tray.button.getBoundingClientRect();
-    const rail = index.getBoundingClientRect();
-    if (marker.top < rail.top) index.scrollTop -= rail.top - marker.top;
-    else if (marker.bottom > rail.bottom) index.scrollTop += marker.bottom - rail.bottom;
+    categoryLabel.textContent = tray.title.textContent;
+    directory.dataset.tone = tray.section.dataset.tone;
   }
 
   const first = trays.get('breadboard')!;
-  const gridInset = () => grid.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(grid).paddingTop);
+  const guidePosition = () => ledger.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(ledger).paddingTop);
   function syncCurrent(): void {
     if (!dialog.open) return;
-    const guide = gridInset() + 2;
+    const guide = guidePosition() + 2;
     let visible = first;
     for (const tray of trays.values()) {
       if (tray.section.getBoundingClientRect().top > guide) break;
@@ -114,16 +129,28 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     setCurrent(visible);
   }
 
+  function closeDirectory(restoreFocus = false): boolean {
+    if (!directory.open) return false;
+    directory.open = false;
+    if (restoreFocus) directoryToggle.focus({ preventScroll: true });
+    return true;
+  }
+
   setCurrent(first);
   for (const tray of trays.values()) {
     tray.button.addEventListener('click', event => {
-      grid.scrollTop += tray.section.getBoundingClientRect().top - gridInset();
+      ledger.scrollTop += tray.section.getBoundingClientRect().top - guidePosition();
       setCurrent(tray);
+      closeDirectory(event.detail !== 0);
       if (event.detail === 0) tray.title.focus({ preventScroll: true });
     });
   }
-  grid.addEventListener('scroll', syncCurrent, { passive: true });
-  new ResizeObserver(syncCurrent).observe(grid);
+  dialog.addEventListener('pointerdown', event => {
+    if (event.target instanceof Node && !directory.contains(event.target)) closeDirectory();
+  });
+  dialog.addEventListener('close', () => { if (!dialog.open) closeDirectory(); });
+  ledger.addEventListener('scroll', syncCurrent, { passive: true });
+  new ResizeObserver(syncCurrent).observe(ledger);
   inventory.onChange(render);
-  return { render };
+  return { render, closeDirectory };
 }

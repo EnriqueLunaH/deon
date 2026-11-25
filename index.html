@@ -99,18 +99,27 @@
         </div>
       </dialog>
       <dialog id="inventory-panel" aria-labelledby="inventory-title">
-        <div class="inventory-case">
-          <header class="inventory-header">
-            <h2 id="inventory-title">Parts case</h2>
+        <div class="inventory-notebook">
+          <header class="inventory-cover">
+            <div class="inventory-title-label">
+              <h2 id="inventory-title">Parts case</h2>
+            </div>
             <button id="close-inventory" type="button" aria-keyshortcuts="I Escape" autofocus>Close <kbd>I</kbd></button>
           </header>
-          <div class="inventory-body">
+          <details class="inventory-directory">
+            <summary>
+              <span>Categories</span>
+              <strong id="inventory-current-category">Breadboards</strong>
+            </summary>
             <nav class="inventory-index" aria-label="Inventory categories"></nav>
-            <div id="inventory-items" class="inventory-trays" role="group" aria-label="Inventory items"></div>
-          </div>
+          </details>
+          <div id="inventory-items" class="inventory-ledger" role="group" aria-label="Inventory items"></div>
           <div class="inventory-equipped">
-            <span>In hand</span>
-            <output id="inventory-equipped-name" aria-live="off">Choose a part</output>
+            <canvas class="inventory-hand-art" width="116" height="72" aria-hidden="true" hidden></canvas>
+            <div>
+              <span>In hand</span>
+              <output id="inventory-equipped-name" aria-live="off">Choose a part</output>
+            </div>
           </div>
         </div>
       </dialog>

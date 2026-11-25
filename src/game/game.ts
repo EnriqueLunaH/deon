@@ -102,7 +102,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   inventoryDialog.querySelector('#close-inventory')!.addEventListener('click', () => inventoryMotion.close());
   inventoryDialog.addEventListener('cancel', event => {
     event.preventDefault();
-    inventoryMotion.close();
+    if (!inventoryView.closeDirectory(true)) inventoryMotion.close();
   });
   dockInventory.addEventListener('change', () => {
     if (!dialog.open || !inventoryDialog.open) return;
@@ -146,7 +146,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const key = event.key.toLowerCase();
     if (key === 'escape' && inventoryDialog.open) {
       event.preventDefault();
-      inventoryMotion.close();
+      if (!inventoryView.closeDirectory(true)) inventoryMotion.close();
     } else if (key === 'i') {
       event.preventDefault();
       toggleInventory();

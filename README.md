@@ -35,9 +35,9 @@ and from the bottom on phones. The case contains jumpers, 5 mm LEDs, 220 Ω,
 sensors, ICs, loads, batteries, breadboards, and the power supply.
 On desktop, open the breadboard and press **I** to use the inventory and
 the board side by side.
-Use the side index to jump between compartments. The active tab follows the
-visible compartment as you scroll. Select **Boards** and choose a model to
-put it on the worktable.
+Open **Categories** to jump to an illustrated section in the parts case.
+The category label follows the list as you scroll. Choose **Boards** and
+select a model to put it on the worktable.
 
 - **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)
 - **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)

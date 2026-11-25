@@ -55,7 +55,7 @@ export function createCategoryMark(category: CategoryId): HTMLCanvasElement {
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('2d')!;
   context.scale(2, 2);
-  context.strokeStyle = '#332b3f';
+  context.strokeStyle = '#68463a';
   context.lineWidth = 1.35;
   context.lineCap = 'round';
   context.lineJoin = 'round';
