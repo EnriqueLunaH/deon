@@ -111,6 +111,59 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   gap: 0.4rem;
 }
 
+.inventory-pack { grid-column: 1 / -1; }
+.inventory-pack h3 { margin: 0.45rem 0 0.32rem; font-size: 0.84rem; }
+
+.inventory-item[data-kind="rgb-led"] .inventory-icon,
+.inventory-item[data-kind="lamp"] .inventory-icon,
+.inventory-item[data-kind="buzzer"] .inventory-icon,
+.inventory-item[data-kind="potentiometer"] .inventory-icon {
+  width: 1.45rem;
+  height: 1.45rem;
+  border: 1px solid #34453c;
+  border-radius: 50%;
+}
+.inventory-item[data-kind="rgb-led"] .inventory-icon {
+  background: radial-gradient(circle at 36% 28%, #fff9, transparent 55%), conic-gradient(#e9665d, #4db989, #5291e7, #e9665d);
+}
+.inventory-item[data-kind="lamp"] .inventory-icon { background: radial-gradient(circle at 38% 37%, #fffdf1, #dcbf78); }
+.inventory-item[data-kind="buzzer"] .inventory-icon { background: radial-gradient(circle, #111c18 14%, #52625c 17%, #38443e 67%); }
+.inventory-item[data-kind="potentiometer"] .inventory-icon { background: linear-gradient(130deg, #947646, #e4c884); }
+.inventory-item[data-kind="switch"] .inventory-icon,
+.inventory-item[data-kind="motor"] .inventory-icon {
+  width: 1.7rem;
+  height: 0.9rem;
+  border: 1px solid #455850;
+  border-radius: 0.2rem;
+  background: linear-gradient(90deg, #c5d1c7 50%, #43544d 50%);
+}
+.inventory-item[data-kind="motor"] .inventory-icon { background: linear-gradient(90deg, #e8ba51 72%, #43544d 72%); }
+.inventory-item[data-kind="timer"] .inventory-icon,
+.inventory-item[data-kind="op-amp"] .inventory-icon,
+.inventory-item[data-kind="battery"] .inventory-icon,
+.inventory-item[data-kind="regulator"] .inventory-icon {
+  padding: 0.22rem 0.32rem;
+  border-radius: 0.2rem;
+  background: #354741;
+  color: #f3f7ed;
+  font: 650 0.68rem system-ui, sans-serif;
+}
+.inventory-item[data-kind="battery"] .inventory-icon { background: #695340; }
+.inventory-item[data-kind="capacitor"][data-dielectric="ceramic"] .inventory-icon { background: #dca355; }
+
+#part-control:not([hidden]) { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
+#part-control label:not([hidden]) { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+#part-control input { accent-color: #2a514f; }
+#part-control output { min-width: 3ch; font-variant-numeric: tabular-nums; }
+#part-control button {
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #91a79a;
+  border-radius: 0.35rem;
+  background: #eef4e9;
+  color: inherit;
+  cursor: pointer;
+}
+
 .inventory-item:not([hidden]) { display: grid; }
 
 .inventory-item {

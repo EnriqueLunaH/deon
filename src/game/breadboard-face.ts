@@ -1,5 +1,6 @@
-import { partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
-import { partColors, resistanceLabel } from './inventory';
+import { isDip8, partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type CircuitDevice, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
+import { motorRpm } from './component-models';
+import { capacitanceLabel, partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
 export function createFaceCanvas(): HTMLCanvasElement {
@@ -113,6 +114,12 @@ export function pickBreadboardPart(ctx: CanvasRenderingContext2D, parts: readonl
     if (part.kind === 'transistor') {
       const center = transistorCenter(part);
       if (Math.hypot(x - center.x, y - center.y) <= 15) return part;
+      continue;
+    }
+    if ('pins' in part) {
+      const center = deviceCenter(part);
+      const halfWidth = isDip8(part) ? 29 : 19;
+      if (Math.abs(x - center.x) <= halfWidth && Math.abs(y - center.y) <= 18) return part;
       continue;
     }
     const [from, to] = partContacts(part);
@@ -295,13 +302,18 @@ function drawPassive(ctx: CanvasRenderingContext2D, part: Diode | Capacitor | Se
     ctx.fillStyle = '#ffe0a5';
     ctx.fillRect(-8, -2.5, 9, 1.4);
   } else if (part.kind === 'capacitor') {
-    ctx.roundRect(-12, -9, 24, 18, 4);
-    finishBody(ctx, '#284b66', selected);
-    ctx.fillStyle = '#b7cbd3';
-    ctx.fillRect(6, -7.5, 3.5, 15);
-    bodyText(ctx, '+', '#e4f4fa', -7);
+    if (part.kit === 'ceramic') {
+      ctx.ellipse(0, 0, 8, 9, 0, 0, 2 * Math.PI);
+      finishBody(ctx, '#dca355', selected);
+    } else {
+      ctx.roundRect(-12, -9, 24, 18, 4);
+      finishBody(ctx, '#284b66', selected);
+      ctx.fillStyle = '#b7cbd3';
+      ctx.fillRect(6, -7.5, 3.5, 15);
+      bodyText(ctx, '+', '#e4f4fa', -7);
+    }
     ctx.rotate(Math.abs(angle) > Math.PI / 2 ? Math.PI : 0);
-    bodyText(ctx, `${part.microfarads}µF`, '#243d4c', 0, -14);
+    bodyText(ctx, capacitanceLabel(part.microfarads), '#243d4c', 0, -14);
   } else {
     ctx.arc(0, 0, 9, 0, 2 * Math.PI);
     if (part.sensor === 'light') {
@@ -345,7 +357,7 @@ function drawTransistor(ctx: CanvasRenderingContext2D, part: Transistor, selecte
   ctx.beginPath();
   partContacts(part).forEach((contact, index) => {
     ctx.moveTo(contact.x - center.x, contact.y - center.y);
-    ctx.lineTo((index - 1) * 6, 4);
+    ctx.lineTo((index - 1) * (part.model ? -6 : 6), 4);
   });
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#4e5a55';
@@ -356,12 +368,103 @@ function drawTransistor(ctx: CanvasRenderingContext2D, part: Transistor, selecte
   ctx.beginPath();
   ctx.roundRect(-13, -10, 26, 17, [8, 8, 2, 2]);
   finishBody(ctx, '#34443f', selected);
-  bodyText(ctx, '3904', '#e7f4ec', 0, -1);
+  bodyText(ctx, part.model ? '2222A' : '3904', '#e7f4ec', 0, -1);
+  ctx.restore();
+}
+
+type Device = Exclude<CircuitDevice, Transistor>;
+
+const deviceBodies: Record<Device['kind'], readonly [label: string, color: string]> = {
+  'rgb-led': ['RGB', '#aabcb4'], switch: ['SPDT', '#30443d'], potentiometer: ['10 k', '#7d623c'],
+  buzzer: ['5 V', '#303c39'], lamp: ['V', '#d9b469'], motor: ['1:48', '#e6ae45'],
+  battery: ['NiMH', '#674d38'], regulator: ['7805', '#35433f'], timer: ['NE555', '#35433f'], 'op-amp': ['LM358', '#35433f'],
+};
+
+function deviceCenter(part: Device): { x: number; y: number } {
+  const { pins } = part;
+  return {
+    x: pins.reduce((sum, pin) => sum + pin.x, 0) / pins.length,
+    y: pins.reduce((sum, pin) => sum + pin.y, 0) / pins.length - (isDip8(part) ? 0 : 13),
+  };
+}
+
+function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboard, power: SupplyReadback,
+  selected: boolean, time: number): void {
+  const { x, y } = deviceCenter(part);
+  const [label, color] = deviceBodies[part.kind];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  part.pins.forEach((pin, index) => {
+    ctx.moveTo(pin.x - x, pin.y - y);
+    if (isDip8(part)) ctx.lineTo(pin.x - x, Math.sign(pin.y - y) * 12);
+    else ctx.lineTo((index - (part.pins.length - 1) / 2) * 6, 6);
+  });
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#52615a';
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#d3ddd1';
+  ctx.stroke();
+  ctx.beginPath();
+  if (part.kind === 'rgb-led' || part.kind === 'lamp' || part.kind === 'buzzer' || part.kind === 'potentiometer') {
+    ctx.arc(0, 0, 12, 0, 2 * Math.PI);
+  } else {
+    const width = isDip8(part) ? 58 : 36;
+    ctx.roundRect(-width / 2, -11, width, 22, 3);
+  }
+  let fill = color;
+  if (part.kind === 'rgb-led') {
+    const [red = 0, , green = 0, blue = 0] = power.pinCurrents.get(part) ?? [];
+    const rgb = [red, green, blue].map(current => 30 + Math.round(Math.min(1, Math.max(0, current) / 12) * 225));
+    if (Math.max(red, green, blue) > 0.05) fill = `rgb(${rgb.join(',')})`;
+  }
+  if (part.kind === 'lamp') {
+    const heat = Math.min(1, Math.max(0, (board.state(part).value - 0.12) / 0.88));
+    fill = `hsl(42 92% ${45 + 45 * heat}%)`;
+    ctx.shadowColor = '#ffc967';
+    ctx.shadowBlur = 20 * heat;
+  }
+  finishBody(ctx, fill, selected);
+  ctx.shadowBlur = 0;
+  if (isDip8(part)) {
+    const side = part.pins[0].x < x ? -1 : 1;
+    ctx.beginPath();
+    ctx.arc(side * 27, 0, 4, 0, 2 * Math.PI);
+    ctx.fillStyle = '#15231d';
+    ctx.fill();
+  }
+  if (part.kind === 'switch') {
+    ctx.fillStyle = '#cdd8bf';
+    ctx.fillRect(board.position(part) === 0 ? -13 : 5, -8, 8, 4);
+  }
+  if (part.kind === 'potentiometer') {
+    ctx.beginPath();
+    const angle = Math.PI * (0.8 + board.position(part) * 1.4);
+    ctx.moveTo(6 * Math.cos(angle), 6 * Math.sin(angle));
+    ctx.lineTo(10 * Math.cos(angle), 10 * Math.sin(angle));
+    ctx.strokeStyle = '#f1ddaf';
+    ctx.stroke();
+  }
+  if (part.kind === 'motor') {
+    const angle = time * motorRpm(board.state(part)) * 2 * Math.PI / 60;
+    ctx.beginPath();
+    ctx.arc(15, 0, 9, 0, 2 * Math.PI);
+    finishBody(ctx, '#313f38', selected);
+    ctx.beginPath();
+    ctx.moveTo(15 - 6 * Math.cos(angle), -6 * Math.sin(angle));
+    ctx.lineTo(15 + 6 * Math.cos(angle), 6 * Math.sin(angle));
+    ctx.strokeStyle = '#a4aea3';
+    ctx.stroke();
+  }
+  const text = part.kind === 'lamp' ? `${part.volts} V` : label;
+  bodyText(ctx, text, part.kind === 'lamp' || part.kind === 'motor' ? '#253832' : '#fff8e8', part.kind === 'motor' ? -5 : 0);
   ctx.restore();
 }
 
 export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback, selected?: BoardPart): void {
   ctx.lineCap = 'round';
+  const time = performance.now() / 1000;
   for (const part of board.parts) {
     if (part.kind === 'jumper') drawJumper(ctx, part, part === selected);
   }
@@ -371,6 +474,7 @@ export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadb
     if (part.kind === 'pushbutton') drawPushbutton(ctx, part, part === selected, board.isPressed(part));
     if (part.kind === 'diode' || part.kind === 'capacitor' || part.kind === 'sensor') drawPassive(ctx, part, part === selected);
     if (part.kind === 'transistor') drawTransistor(ctx, part, part === selected);
+    if ('pins' in part) drawDevice(ctx, part, board, power, part === selected, time);
   }
   for (const [contact, color] of [[board.leads.positive, '#b43c36'], [board.leads.negative, '#283530']] as const) {
     if (!contact) continue;

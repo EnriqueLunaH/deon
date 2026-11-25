@@ -5,9 +5,14 @@ export interface CircuitElement {
   readonly control?: readonly [number, number];
   readonly knee?: number;
   readonly historyVoltage?: number;
+  readonly law?: (potentials: Float64Array, smoothing: number) => {
+    current: number;
+    derivatives: readonly (readonly [node: number, slope: number])[];
+  };
 }
 
 export function elementCurrent(element: CircuitElement, potentials: Float64Array): number {
+  if (element.law) return element.law(potentials, 0.000001).current;
   const drop = voltageAcross(element, potentials);
   return element.conductance * (element.knee === undefined ? drop : Math.max(0, drop));
 }
@@ -65,6 +70,20 @@ export function solveCircuit(elements: readonly CircuitElement[], nodeCount: num
       const from = unknown[element.from];
       const to = unknown[element.to];
       if (from === to) continue;
+      if (element.law) {
+        const { current, derivatives } = element.law(values, smoothing);
+        if (from >= 0) residual[from] += current;
+        if (to >= 0) residual[to] -= current;
+        if (jacobian) {
+          for (const [node, slope] of derivatives) {
+            const column = unknown[node];
+            if (column < 0) continue;
+            if (from >= 0) jacobian[from][column] += slope;
+            if (to >= 0) jacobian[to][column] -= slope;
+          }
+        }
+        continue;
+      }
       const drop = voltageAcross(element, values);
       const slope = element.knee === undefined ? element.conductance
         : element.conductance * (1 + drop / Math.hypot(drop, smoothing)) / 2;

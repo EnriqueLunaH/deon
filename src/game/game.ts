@@ -67,6 +67,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
     if (!nearTable() || dialog.open || inventoryDialog.open) return;
     pausePlayer();
     dialog.showModal();
+    workbench.updateBuzzerAudio();
     if (fromSupply) workbench.focusPowerSupply();
   };
   useBoard.addEventListener('click', () => openBoard());

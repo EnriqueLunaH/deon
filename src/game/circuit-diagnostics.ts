@@ -1,4 +1,4 @@
-import { Breadboard, partContacts, type Contact, type Led, type Pushbutton } from './breadboard';
+import { Breadboard, isAdjustable, partContacts, type Contact, type Led, type Pushbutton } from './breadboard';
 import { capacitorRatedVoltage } from './component-models';
 import { itemLabel } from './inventory';
 import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
@@ -38,9 +38,15 @@ function trace(graph: Graph, start: Contact, finish: Contact): Contact[] | undef
   }
 }
 
-function wires(board: Breadboard, includePressed: boolean): Graph {
+function wires(board: Breadboard, includePressed: boolean, includeSwitches = true): Graph {
   const graph: Graph = new Map();
   for (const part of board.parts) {
+    if (includeSwitches && part.kind === 'switch') {
+      const from = part.pins[1];
+      const to = part.pins[board.position(part) === 0 ? 0 : 2];
+      addEdge(graph, from, to);
+      addEdge(graph, to, from);
+    }
     if (part.kind === 'jumper' || (includePressed && part.kind === 'pushbutton' && board.isPressed(part))) {
       addEdge(graph, part.from, part.to);
       addEdge(graph, part.to, part.from);
@@ -78,20 +84,20 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
   const issues: CircuitDiagnostic[] = [];
   const { positive, negative } = board.leads;
   if (board.parts.length === 0 && !positive && !negative) return issues;
-  const fixedWires = wires(board, false);
+  const fixedWires = wires(board, false, false);
   const fixedShort = positive && negative ? trace(fixedWires, positive, negative) : undefined;
-  const activeShort = !fixedShort && positive && negative && board.parts.some(part => part.kind === 'pushbutton' && board.isPressed(part))
+  const activeShort = !fixedShort && positive && negative
     ? trace(wires(board, true), positive, negative) : undefined;
   const short = fixedShort ?? activeShort;
   if (short) {
     issues.push({
       code: 'PWR001', severity: 'error', title: 'Supply leads are shorted',
       detail: fixedShort ? 'The positive and negative leads share a wired path. Separate the highlighted connections.'
-        : 'A pressed pushbutton joins the positive and negative leads. Check the highlighted path.',
+        : 'A closed switch joins the positive and negative leads. Check the highlighted path.',
       contacts: short,
     });
   }
-  if (!positive || !negative) {
+  if ((!positive || !negative) && (positive || negative || !board.parts.some(part => part.kind === 'battery'))) {
     issues.push({
       code: 'PWR002', severity: 'warning', title: 'Supply connection incomplete',
       detail: !positive && !negative ? 'Connect both output leads to the circuit.'
@@ -117,17 +123,31 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
     const ends = partContacts(part);
     const name = itemLabel(part);
     const shared = ends.flatMap((first, index) => ends.slice(index + 1)
-      .filter(second => nets.of(first) === nets.of(second)).map(second => [first, second] as const));
+      .filter((second, offset) => {
+        const other = index + offset + 1;
+        if (part.kind === 'timer' && !(index === 0 && other === 7)) return false;
+        if (part.kind === 'op-amp' && !(index === 3 && other === 7)) return false;
+        if (part.kind === 'rgb-led' && index !== 1 && other !== 1) return false;
+        if (part.kind === 'potentiometer' && (index === 1 || other === 1)) return false;
+        return nets.of(first) === nets.of(second);
+      }).map(second => [first, second] as const));
     if (shared.length) {
       const [first, second] = shared[0];
       issues.push({
-        code: 'NET001', severity: 'warning', title: `${name} has ${part.kind === 'transistor' ? 'pins' : 'both terminals'} on the same node`,
+        code: 'NET001', severity: part.kind === 'battery' ? 'error' : 'warning',
+        title: `${name} has ${ends.length > 2 ? 'pins' : 'both terminals'} on the same node`,
         detail: 'Use separate strips or remove the jumper path joining the terminals.',
         contacts: trace(fixedWires, first, second) ?? ends,
       });
       continue;
     }
-    const loose = ends.filter(contact => terminalCounts.get(nets.of(contact)) === 1);
+    const loose = ends.filter((contact, index) => {
+      if (part.kind === 'timer' && index === 4) return false;
+      if (part.kind === 'switch' && index === (board.position(part) === 0 ? 2 : 0)) return false;
+      if (part.kind === 'rgb-led' && index !== 1) return false;
+      if (part.kind === 'op-amp' && index !== 3 && index !== 7) return false;
+      return terminalCounts.get(nets.of(contact)) === 1;
+    });
     if (loose.length) {
       const path = [...new Set(loose.flatMap(contact => [contact, ...(nets.contacts.get(nets.of(contact)) ?? [])]))];
       issues.push({
@@ -149,14 +169,14 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
     }
     if (part.kind === 'capacitor') {
       const drop = measureVoltage(board, power, part.from, part.to);
-      if (drop !== undefined && drop < -0.05) {
+      if (part.kit !== 'ceramic' && drop !== undefined && drop < -0.05) {
         issues.push({
           code: 'CAP001', severity: 'warning', title: `${name} has reversed polarity`,
           detail: 'Connect the positive terminal to the higher potential. Reverse voltage can damage an electrolytic capacitor.',
           contacts: ends,
         });
       }
-      if (drop !== undefined && drop > capacitorRatedVoltage) {
+      if (drop !== undefined && Math.abs(drop) > capacitorRatedVoltage(part)) {
         issues.push({
           code: 'CAP002', severity: 'warning', title: `${name} exceeds its voltage rating`,
           detail: `The measured voltage is ${drop.toFixed(2)} V. Use a capacitor rated above the applied voltage.`,
@@ -194,7 +214,8 @@ export function testPushbutton(board: Breadboard, settings: SupplySettings, butt
   Object.assign(copy.environment, board.environment);
   for (const part of board.parts) {
     copy.insertPart(part);
-    if (part.kind === 'capacitor') copy.setChargeVoltage(part, board.chargeVoltage(part));
+    copy.setState(part, board.state(part));
+    if (isAdjustable(part)) copy.setPosition(part, board.position(part));
   }
   copy.connectLead('positive', positive);
   copy.connectLead('negative', negative);
@@ -220,8 +241,8 @@ export function testPushbutton(board: Breadboard, settings: SupplySettings, butt
       if (current > 0) addEdge(path, first, second);
       if (current < 0) addEdge(path, second, first);
     }
-    for (const [part, [emitter, , collector]] of released.transistorCurrents) {
-      if (collector > 0 && emitter < 0) addEdge(path, part.collector, part.emitter);
+    for (const [part, [emitter, , collector]] of released.pinCurrents) {
+      if (part.kind === 'transistor' && collector > 0 && emitter < 0) addEdge(path, part.collector, part.emitter);
     }
     const supplyPath = trace(path, positive, led.anode);
     return {

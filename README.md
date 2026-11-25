@@ -29,9 +29,9 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-The inventory opens on the right. It contains jumpers and LEDs in seven
-colors, 330 Ω, 1 kΩ and 10 kΩ resistors, pushbuttons, diodes, capacitors,
-transistors, sensors, breadboards, and the power supply.
+The inventory opens on the right. It contains jumpers, 5 mm LEDs, 220 Ω,
+330 Ω, 1 kΩ and 10 kΩ resistors, switches, diodes, capacitors, transistors,
+sensors, ICs, loads, batteries, breadboards, and the power supply.
 On desktop, open the breadboard and press **I** to use the inventory and
 the board side by side.
 Open **Breadboards** and select a model to put it on the worktable.
@@ -49,8 +49,23 @@ Select a terminal of a placed part and choose **Delete** to return it to invento
 - **2N3904 NPN transistor.** Place emitter, base and collector in that order. Connect the emitter to the negative rail, drive the base through a resistor, and connect the load from the positive rail to the collector. **DC readings** shows the current into each pin. [onsemi 2N3904 datasheet](https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf)
 - **LDR and 10 kΩ NTC thermistor.** Each works in either orientation. Use the **Sensor environment** sliders to change light or temperature, and a 10 kΩ resistor to build a divider. **DC readings** also shows the sensor resistance. [Adafruit photocell divider](https://learn.adafruit.com/photocells/using-a-photocell/) · [Vishay NTC thermistor datasheet](https://www.vishay.com/docs/29049/ntcle100.pdf)
 
-The simulator uses piecewise-linear semiconductor models, ideal capacitor
-charge and discharge with a polarity check, and resistance curves for the sensors.
+The **40 Dupont M–M jumpers**, **120 electrolytic capacitors**,
+**250 ceramic capacitors**, and **10 P2N2222A transistors** have their own counts.
+The electrolytic assortment contains 12 values from 1 to 1000 µF. The ceramic
+assortment contains 25 values from 10 pF to 100 nF, including 1, 10 and 100 nF.
+The kits use nominal capacitance, estimated ESR and leakage, and an adaptive
+transient step. Ceramic parts accept either polarity. [Panasonic capacitor equivalent circuit](https://industrial.panasonic.com/ww/ds/ss/technical/lc3) · [KEMET radial ceramic capacitor datasheet](https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf) · [onsemi P2N2222A datasheet](https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf)
+
+- Select a placed **SPDT switch** to change its throw or a **10 kΩ linear potentiometer** to adjust the wiper. The **5 mm common-cathode RGB LED** exposes three independent anodes. [Bourns PTV09 datasheet](https://www.bourns.com/docs/product-datasheets/PTV09.pdf) · [SparkFun RGB LED pinout](https://www.sparkfun.com/led-rgb-clear-common-cathode.html)
+- Choose a highlighted pin 1 on row E or F to insert the **NE555** or **LM358** across the gap. The NE555 simulates trigger, threshold, control, reset and discharge. The LM358 models two DC amplifiers with finite gain, output swing and current limits. The **LM7805** models the available output voltage under load, including dropout. [TI NE555 datasheet](https://www.ti.com/lit/ds/symlink/ne555.pdf) · [TI LM358 datasheet](https://www.ti.com/lit/ds/symlink/lm358.pdf) · [TI LM7805 datasheet](https://www.ti.com/lit/ds/symlink/lm7800.pdf)
+- The **5 V active buzzer** sounds under DC. The **5 V passive buzzer** acts as a piezoelectric load and sounds when the input oscillates. Incandescent **5, 9 and 12 V lamps** draw more current when cold. The **5 V TT gearmotor** models winding inductance, back EMF and unloaded wheel speed. [Murata buzzer and sounder types](https://www.murata.com/en-sg/products/sound/library/basic/soundtype) · [Adafruit TT motor measurements](https://www.adafruit.com/product/3777)
+- The **9 V rechargeable battery with snap adapter** uses 8.4 V nominal. The **two rechargeable AA cells with holder** use 2.4 V nominal in series. Both assemblies include internal resistance and can power a circuit while the bench supply is off. [Energizer 9 V NiMH datasheet](https://energizer.com/wp-content/uploads/2023/12/nh22-175.pdf) · [Energizer AA NiMH datasheet](https://energizer.com/wp-content/uploads/2025/02/nh15-2300.pdf)
+
+The models cover nominal DC and selected transient behavior. Battery state of
+charge, component failure, breadboard parasitics and LM358 frequency response
+are outside the current model. The workbench limits solver time per update, so
+fast oscillations can advance more slowly than wall clock time.
+Run `npm test` for the circuit regression checks.
 Use **Select** to pick a component, jumper, or supply lead before choosing
 **Delete**. Click an empty area to clear the selection, or press Escape to
 exit Select. Delete and Backspace act on the selection in this mode and on
@@ -105,7 +120,7 @@ knob focused. Drag the knob up or down, use the arrow keys for 0.1 V
 steps, or use Page Up and Page Down for 1 V steps. You can also use the
 minus and plus buttons or enter the setpoint directly.
 
-Set the voltage (0–12 V) and current limit (1–100 mA), select each output
+Set the voltage (0–12 V) and current limit (1–1500 mA), select each output
 lead and place it in a free contact, then enable the output. To disconnect
 a lead, select it and choose its current contact again.
 

@@ -1,4 +1,4 @@
-import { Breadboard, breadboardIds, createPart, defaultBreadboardId, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
+import { Breadboard, breadboardIds, createPart, defaultBreadboardId, isAdjustable, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
 import { environmentRanges, type CircuitEnvironment } from './component-models';
 import { inventoryItems, itemKey, type PartInventory, type StockItem } from './inventory';
 import { currentLimitRange, defaultSupplySettings, type SupplySettings } from './power-supply';
@@ -35,9 +35,8 @@ export function saveActiveBreadboard(id: BreadboardId): boolean {
 
 interface SavedPart {
   item: string;
-  first: number;
-  second: number;
-  third?: number;
+  pins: number[];
+  position?: number;
 }
 
 interface WorkbenchSave {
@@ -60,10 +59,11 @@ function restorePart(contacts: readonly Contact[], value: unknown): BoardPart | 
   const saved = record(value);
   if (!saved || typeof saved.item !== 'string') return;
   const item: StockItem | undefined = itemsByKey.get(saved.item);
-  const first = contactAt(contacts, saved.first);
-  const second = contactAt(contacts, saved.second);
-  if (!item || !first || !second) return;
-  return createPart(item, first, second, contactAt(contacts, saved.third));
+  const ids = Array.isArray(saved.pins) ? saved.pins
+    : saved.third === undefined ? [saved.first, saved.second] : [saved.first, saved.second, saved.third];
+  const pins = Array.from(ids, id => contactAt(contacts, id));
+  if (!item || !pins.every((pin): pin is Contact => pin !== undefined)) return;
+  return createPart(item, pins);
 }
 
 function validSetting(value: unknown, min: number, max: number): number | undefined {
@@ -85,7 +85,11 @@ export function loadWorkbench(inventory: PartInventory, layout: BreadboardLayout
   if (Array.isArray(saved.parts)) {
     for (const value of saved.parts) {
       const part = restorePart(layout.contacts, value);
-      if (part && inventory.count(part) && board.insertPart(part)) inventory.take(part);
+      if (!part || !inventory.count(part) || !board.insertPart(part)) continue;
+      inventory.take(part);
+      const position = record(value)?.position;
+      if (part.kind === 'switch' && (position === 0 || position === 1)) board.setPosition(part, position);
+      if (part.kind === 'potentiometer') board.setPosition(part, validSetting(position, 0, 1) ?? board.position(part));
     }
   }
   const leads = record(saved.leads);
@@ -110,12 +114,9 @@ export function saveWorkbench(board: Breadboard, settings: SupplySettings): bool
   const contactIds = new Map(board.layout.contacts.map((contact, index) => [contact, index]));
   const parts: SavedPart[] = [];
   for (const part of board.parts) {
-    const [a, b, c] = partContacts(part);
-    const first = contactIds.get(a);
-    const second = contactIds.get(b);
-    const third = c && contactIds.get(c);
-    if (first === undefined || second === undefined || (c && third === undefined)) return false;
-    parts.push({ item: itemKey(part), first, second, third });
+    const pins = partContacts(part).map(pin => contactIds.get(pin));
+    if (!pins.every((pin): pin is number => pin !== undefined)) return false;
+    parts.push({ item: itemKey(part), pins, position: isAdjustable(part) ? board.position(part) : undefined });
   }
   const { positive, negative } = board.leads;
   const data: WorkbenchSave = {

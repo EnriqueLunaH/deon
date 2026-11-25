@@ -1,10 +1,10 @@
-import { breadboardIds, breadboardLayouts, createPart, partContacts, partFits, terminalRoles, transistorFits, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
+import { breadboardIds, breadboardLayouts, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
-import { formatResistance, sensorResistance } from './component-models';
+import { activeBuzzerHz, formatResistance, motorRpm, sensorResistance } from './component-models';
 import { mountEnvironmentControls } from './environment-panel';
 import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem, type WorkbenchTool } from './inventory';
-import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { advanceSupply, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
@@ -41,11 +41,6 @@ function describePart(part: BoardPart, placed = false): string {
     : `${name} · ${terminals.map((contact, index) => `${roles[index]} at ${contact.label}`).join(' · ')}.`;
 }
 
-function terminalFits(item: StockItem, first: Contact, candidate: Contact, second?: Contact): boolean {
-  if (item.kind === 'transistor') return second ? transistorFits(first, second, candidate) : transistorFits(first, candidate);
-  const part = createPart(item, first, candidate);
-  return part !== undefined && partFits(part);
-}
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
   inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void) {
   const workbenches = new Map(breadboardIds.map(id => {
@@ -58,6 +53,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let litLeds = new Set<Led>();
   let lastCircuitTime = performance.now();
   let meterTime = 0;
+  let transientStep = 1e-6;
+  let circuitSeconds = 0;
+  const piezo = new Map<BoardPart, { extreme: number; direction: number; edge?: number; rising?: number; falling?: number; hz: number }>();
   let revision = 0;
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
@@ -71,6 +69,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
   const audio = mountWorkbenchAudio(dialog.querySelector<HTMLButtonElement>('#breadboard-sound')!);
+  const partControl = dialog.querySelector<HTMLElement>('#part-control')!;
+  const swap = partControl.querySelector<HTMLButtonElement>('button')!;
+  const wiper = partControl.querySelector<HTMLInputElement>('input')!;
+  const wiperValue = partControl.querySelector<HTMLOutputElement>('output')!;
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
   const partsCanvas = createFaceCanvas();
   const partsContext = partsCanvas.getContext('2d')!;
@@ -82,6 +84,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let markedContacts = new Set<Contact>();
   let first: Contact | undefined;
   let second: Contact | undefined;
+  const picked: Contact[] = [];
   let selectedTarget: RemovalTarget | undefined;
   let terminalMove: TerminalMove | undefined;
   let focusSocket: HTMLButtonElement | undefined;
@@ -228,13 +231,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const movingContact = terminalMove ? partContacts(terminalMove.part)[terminalMove.terminal] : undefined;
     for (const row of sockets) {
       for (const { button, contact } of row) {
-        const selected = contact === first || contact === second || selectedContacts.includes(contact);
+        const selected = contact === first || contact === second || picked.includes(contact) || selectedContacts.includes(contact);
         const installed = occupied.get(contact);
         button.classList.toggle('is-connected', connected?.has(contact.strip) ?? false);
-        const available = first && !installed && !selecting && tool === equipped.kind &&
-          equipped.kind !== 'supply' && equipped.kind !== 'jumper' && terminalFits(equipped, first, contact, second);
+        const available = !installed && !selecting && tool === equipped.kind && equipped.kind !== 'supply' && (isDip8(equipped)
+          ? Boolean(dipFootprint(contact))
+          : picked.length > 0 && equipped.kind !== 'jumper' && placementFits(equipped, [...picked, contact], board.layout));
         const moveAvailable = terminalMove && !installed && terminalMove.part.kind !== 'jumper' &&
-          partFits(withTerminal(terminalMove.part, terminalMove.terminal, contact));
+          partFits(withTerminal(terminalMove.part, terminalMove.terminal, contact), board.layout);
         button.classList.toggle('is-terminal-option', Boolean(available || moveAvailable));
         button.classList.toggle('is-moving-terminal', contact === movingContact);
         button.classList.toggle('is-selected', selected);
@@ -243,7 +247,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         button.classList.toggle('is-red-probe', tool === 'voltage' && contact === first);
         button.classList.toggle('is-black-probe', tool === 'voltage' && contact === second);
         button.classList.toggle('is-selectable', selecting && !!installed);
-        const movable = selecting && !!installed && !board.terminalAt(contact);
+        const movable = selecting && !!installed && !isDip8(board.partAt(contact)) && !board.terminalAt(contact);
         button.classList.toggle('is-movable-terminal', movable);
         if (movable) button.setAttribute('aria-keyshortcuts', 'M');
         else button.removeAttribute('aria-keyshortcuts');
@@ -263,6 +267,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     problems.show(showProblems);
     if (showProblems) problems.render(board, settings, power, revision);
     select.setAttribute('aria-pressed', String(selecting));
+    partControl.hidden = !selectedPart || !isAdjustable(selectedPart) || terminalMove !== undefined;
+    swap.hidden = selectedPart?.kind !== 'switch';
+    wiper.parentElement!.hidden = selectedPart?.kind !== 'potentiometer';
+    if (selectedPart?.kind === 'switch') swap.textContent = `Switch position ${board.position(selectedPart) + 1}`;
+    if (selectedPart?.kind === 'potentiometer') {
+      wiper.value = wiperValue.value = String(Math.round(board.position(selectedPart) * 100));
+      wiperValue.textContent = `${wiper.value}%`;
+    }
     deleteButton.disabled = !selectedTarget || terminalMove !== undefined;
     const deleteLabel = selectedPart ? `Delete ${itemLabel(selectedPart)}`
       : selectedTarget && 'terminal' in selectedTarget ? `Disconnect ${selectedTarget.terminal} lead` : 'Delete';
@@ -312,36 +324,89 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (sameBoard && newLight && dialog.open && !power.shorted) audio.play('light', delay);
   }
 
+  function trackBuzzerSignal(sample: SupplyReadback, seconds: number): void {
+    circuitSeconds += seconds;
+    for (const part of sample.pinCurrents.keys()) {
+      if (part.kind !== 'buzzer' || part.drive !== 'passive') continue;
+      const voltage = measureVoltage(board, sample, part.pins[0], part.pins[1]) ?? 0;
+      const signal = piezo.get(part);
+      if (!signal) {
+        piezo.set(part, { extreme: voltage, direction: 0, hz: 0 });
+        continue;
+      }
+      const delta = voltage - signal.extreme;
+      const direction = Math.sign(delta);
+      if (direction === signal.direction) {
+        signal.extreme = voltage;
+      } else if (Math.abs(delta) >= 0.25) {
+        if (signal.direction) {
+          const last = direction > 0 ? 'rising' : 'falling';
+          const previous = signal[last];
+          if (previous !== undefined) {
+            const measured = 1 / (circuitSeconds - previous);
+            if (measured >= 75 && measured <= 9000) signal.hz = measured;
+          }
+          signal.edge = signal[last] = circuitSeconds;
+        }
+        signal.direction = direction;
+        signal.extreme = voltage;
+      }
+    }
+  }
+
+  function updateBuzzerAudio(): void {
+    const tones = new Map<BoardPart, { hz: number; level: number }>();
+    if (dialog.open) {
+      for (const [part, [current]] of power.pinCurrents) {
+        if (part.kind !== 'buzzer') continue;
+        if (part.drive === 'active' && current > 0.1) {
+          tones.set(part, { hz: activeBuzzerHz, level: Math.min(1, current / 15) });
+        }
+        const signal = piezo.get(part);
+        if (part.drive === 'passive' && power.transientActive && signal?.hz && signal.edge !== undefined &&
+            circuitSeconds - signal.edge < 2 / signal.hz) {
+          tones.set(part, { hz: signal.hz, level: 0.6 });
+        }
+      }
+    }
+    audio.setTones(tones);
+  }
+
   function refreshCircuit(message?: string, cue?: WorkbenchCue): void {
-    if (!power.capacitorsMoving) lastCircuitTime = performance.now();
+    lastCircuitTime = performance.now();
+    transientStep = 1e-6;
     power = readSupply(board, settings);
+    piezo.clear();
     if (cue) audio.play(cue);
+    updateBuzzerAudio();
     updateLedFeedback(cue ? 0.12 : 0);
     onCircuitChange(board, power, settings.voltage);
     render(message);
   }
 
   function advanceCircuit(time: number): void {
-    if (!power.capacitorsMoving) return;
     const simulationTime = (time - lastCircuitTime) / 1000;
     if (simulationTime < 1 / 30) return;
     lastCircuitTime = time;
-    const previousMode = power.mode;
-    // Backward Euler remains stable across slow frames. Bound the number
-    // of catch-up steps so returning to the tab cannot stall the editor.
-    const steps = Math.min(8, Math.ceil(simulationTime * 30));
-    const seconds = simulationTime / steps;
-    for (let step = 0; step < steps && power.capacitorsMoving; step++) {
-      power = readSupply(board, settings, seconds);
+    if (!power.transientActive) {
+      if (dialog.open && board.parts.some(part => part.kind === 'motor' && Math.abs(motorRpm(board.state(part))) >= 1)) {
+        renderReadback(undefined, false);
+      }
+      return;
     }
+    const previousMode = power.mode;
+    const result = advanceSupply(board, settings, power, Math.min(0.1, simulationTime), transientStep, trackBuzzerSignal, 12);
+    transientStep = result.suggestedStep;
+    power = result.power;
+    updateBuzzerAudio();
     updateLedFeedback();
     meterTime += simulationTime;
     onCircuitChange(board, power, settings.voltage);
     if (!dialog.open) return;
-    const updateMeter = meterTime >= 0.1 || !power.capacitorsMoving;
+    const updateMeter = meterTime >= 0.1 || !power.transientActive;
     if (updateMeter) meterTime = 0;
     renderReadback(undefined, updateMeter);
-    if (tool === 'problems' && !selecting && (power.mode !== previousMode || !power.capacitorsMoving)) {
+    if (tool === 'problems' && !selecting && (power.mode !== previousMode || !power.transientActive)) {
       problems.render(board, settings, power, revision);
     }
   }
@@ -454,12 +519,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   function moveAt(contact: Contact): TerminalMove | undefined {
     const part = board.partAt(contact);
-    if (part) return { part, terminal: partContacts(part).indexOf(contact) as TerminalIndex };
+    if (part && !isDip8(part)) return { part, terminal: partContacts(part).indexOf(contact) as TerminalIndex };
   }
 
   function startTerminalMove(move: TerminalMove): void {
     contactTooltip.dismiss();
     first = second = undefined;
+    picked.length = 0;
     selectedTerminal = undefined;
     selectedTarget = { part: move.part };
     terminalMove = move;
@@ -508,7 +574,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     const description = 'part' in target ? describePart(target.part)
       : `The ${target.terminal} supply lead is connected to ${target.contact.label}.`;
-    const actions = 'part' in target ? 'Drag a terminal or press M on a focused terminal. Select Delete to remove it.'
+    const actions = 'part' in target && isDip8(target.part) ? 'Select Delete to remove the package.'
+      : 'part' in target ? 'Drag a terminal or press M on a focused terminal. Select Delete to remove it.'
       : 'Select Delete to disconnect it.';
     render(`${description} ${actions}`);
   }
@@ -517,6 +584,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     terminalDrag.cancel();
     terminalMove = undefined;
     first = second = undefined;
+    picked.length = 0;
     selectedTarget = undefined;
     selectedTerminal = undefined;
   }
@@ -567,6 +635,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function placementPrompt(item: StockItem): string {
+    if (isDip8(item)) return 'Choose a highlighted pin 1 on row E or F to place the DIP-8 across the center gap.';
     const role = terminalRoles(item)[0];
     return `Choose a free contact for the ${role} of the ${itemLabel(item)}.`;
   }
@@ -577,10 +646,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       ? `${contact.label} has no supply reference. Use V⎓ to measure across a floating circuit.`
       : `${contact.label} is ${voltage.toFixed(3)} V relative to the negative output.`;
     const part = board.partAt(contact);
-    if (part?.kind === 'transistor') {
-      const currents = power.transistorCurrents.get(part) ?? [0, 0, 0];
+    if (part && ('pins' in part || part.kind === 'transistor')) {
       const terminal = partContacts(part).indexOf(contact);
-      message += ` ${currents[terminal].toFixed(3)} mA into the ${terminalRoles(part)[terminal]} of the 2N3904.`;
+      const current = power.pinCurrents.get(part)?.[terminal] ?? 0;
+      message += ` ${current.toFixed(3)} mA into the ${terminalRoles(part)[terminal]} of the ${itemLabel(part)}.`;
+      if (part.kind === 'motor') message += ` Wheel speed ${motorRpm(board.state(part)).toFixed(0)} rpm.`;
     } else if (part && part.kind !== 'jumper' && part.kind !== 'pushbutton') {
       const current = power.branchCurrents.get(part) ?? 0;
       const [a, b] = partContacts(part);
@@ -642,43 +712,70 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const target = targetAt(contact);
     if (target) {
       selectTarget(target);
-    } else if (first === contact) {
-      first = second = undefined;
-      render(placementPrompt(equipped));
-    } else if (second === contact) {
-      second = undefined;
-      render(`Choose a highlighted contact for the ${terminalRoles(equipped)[1]}.`);
-    } else if (!inventory.count(equipped)) {
+      return;
+    }
+    if (!inventory.count(equipped)) {
       selectedTarget = undefined;
       render('This part is out of stock. Choose another item or remove a part.');
-    } else if (first) {
-      const nextRole = terminalRoles(equipped)[second ? 2 : 1];
-      if (!terminalFits(equipped, first, contact, second)) {
-        render(`Choose a highlighted free contact for the ${nextRole}.`);
-        return;
-      }
-      if (equipped.kind === 'transistor' && !second) {
-        second = contact;
-        audio.play('pin');
-        render(`Base (B) at ${contact.label}. Choose a highlighted contact for the collector (C).`);
-        return;
-      }
-      const part = createPart(equipped, first, second ?? contact, second ? contact : undefined);
-      if (!part || !installPart(part)) {
-        render(`Choose a free contact for the ${nextRole}.`);
-        return;
-      }
-      history.push({ label: `placing the ${itemLabel(part)}`, revert: () => uninstallPart(part) });
-      first = second = undefined;
-      commitCircuit(describePart(part, true), placementCues[part.kind] ?? 'seatPart');
-    } else {
-      first = contact;
-      selectedTarget = undefined;
-      const roles = terminalRoles(equipped);
-      audio.play('pin');
-      render(`${contact.label} selected for the ${roles[0]}. Choose a ${tool === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[1]}.`);
+      return;
     }
+    const roles = terminalRoles(equipped);
+    const previous = picked.indexOf(contact);
+    if (previous >= 0) {
+      picked.length = previous;
+      render(previous ? `Choose a highlighted contact for the ${roles[previous]}.` : placementPrompt(equipped));
+      return;
+    }
+    const pins = isDip8(equipped) ? dipFootprint(contact) : [...picked, contact];
+    const role = roles[picked.length];
+    if (!pins || !placementFits(equipped, pins, board.layout)) {
+      render(isDip8(equipped) ? placementPrompt(equipped) : `Choose a highlighted free contact for the ${role}.`);
+      return;
+    }
+    if (pins.length < roles.length) {
+      picked.push(contact);
+      selectedTarget = undefined;
+      audio.play('pin');
+      render(`${contact.label} selected for the ${role}. Choose a ${tool === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[picked.length]}.`);
+      return;
+    }
+    const part = createPart(equipped, pins);
+    if (!part || !installPart(part)) {
+      render(`Choose a free contact for the ${role}.`);
+      return;
+    }
+    history.push({ label: `placing the ${itemLabel(part)}`, revert: () => uninstallPart(part) });
+    picked.length = 0;
+    commitCircuit(describePart(part, true), placementCues[part.kind] ?? 'seatPart');
   }
+
+  function dipFootprint(anchor: Contact): Contact[] | undefined {
+    const pins = dip8Pins(board.layout, anchor);
+    if (pins?.every(pin => !board.partAt(pin) && !board.terminalAt(pin))) return pins;
+  }
+
+  function adjustPart(position: number, edit?: object): void {
+    const part = selectedTarget && 'part' in selectedTarget ? selectedTarget.part : undefined;
+    if (!part || !isAdjustable(part)) return;
+    const previous = board.position(part);
+    if (previous === position) return;
+    if (!edit || history[history.length - 1]?.edit !== edit) {
+      history.push({ label: `adjusting the ${itemLabel(part)}`, edit, revert: () => {
+        board.setPosition(part, previous);
+        return true;
+      } });
+    }
+    board.setPosition(part, position);
+    commitCircuit();
+  }
+
+  swap.addEventListener('click', () => {
+    const part = selectedTarget && 'part' in selectedTarget ? selectedTarget.part : undefined;
+    if (part?.kind === 'switch') adjustPart(board.position(part) === 0 ? 1 : 0);
+  });
+  let wiperEdit: object | undefined;
+  wiper.addEventListener('input', () => adjustPart(Number(wiper.value) / 100, wiperEdit ??= {}));
+  wiper.addEventListener('change', () => { wiperEdit = undefined; });
 
   function setTool(next: Tool): void {
     tool = next;
@@ -751,6 +848,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   });
   dialog.addEventListener('close', () => {
     pushbuttons.releaseAll();
+    updateBuzzerAudio();
     if (!dialog.open && selecting) setTool(tool);
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
@@ -779,6 +877,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   return {
     advanceCircuit,
+    updateBuzzerAudio,
     releasePushbuttons: pushbuttons.releaseAll,
     dismissContactTooltip: contactTooltip.dismiss,
     isEquipped(item: InventoryItem) {

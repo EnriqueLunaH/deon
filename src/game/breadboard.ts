@@ -1,5 +1,5 @@
 import { environmentRanges } from './component-models';
-import type { PartColor, Resistance, StockItem } from './inventory';
+import type { DeviceItem, PartColor, Resistance, StockItem } from './inventory';
 
 export interface Contact {
   readonly label: string;
@@ -91,6 +91,7 @@ export const breadboardLayouts: Record<BreadboardId, BreadboardLayout> = {
 
 export interface Jumper {
   readonly kind: 'jumper';
+  readonly dupont?: true;
   readonly from: Contact;
   readonly to: Contact;
   readonly color: PartColor;
@@ -123,52 +124,122 @@ type TwoLeadPart<K extends StockItem['kind']> = Extract<StockItem, { kind: K }> 
 export type Diode = Extract<StockItem, { kind: 'diode' }> & { readonly anode: Contact; readonly cathode: Contact };
 export type Capacitor = TwoLeadPart<'capacitor'>;
 export type Sensor = TwoLeadPart<'sensor'>;
-export interface Transistor {
-  readonly kind: 'transistor';
+export type Transistor = Extract<StockItem, { kind: 'transistor' }> & {
   readonly emitter: Contact;
   readonly base: Contact;
   readonly collector: Contact;
-}
+};
 
+type MountedDevice<T extends DeviceItem = DeviceItem> = T extends DeviceItem
+  ? T & { readonly pins: readonly Contact[] }
+  : never;
 export type CircuitBranch = Led | Resistor | Diode | Capacitor | Sensor;
-export type BoardPart = Jumper | Pushbutton | CircuitBranch | Transistor;
-export type TerminalIndex = 0 | 1 | 2;
+export type CircuitDevice = Transistor | MountedDevice;
+export type BoardPart = Jumper | Pushbutton | CircuitBranch | CircuitDevice;
+export type TerminalIndex = number;
 export type SupplyTerminal = 'positive' | 'negative';
 export interface SupplyLeads {
   readonly positive?: Contact;
   readonly negative?: Contact;
 }
 
-export function partContacts(part: BoardPart): readonly [Contact, Contact] | readonly [Contact, Contact, Contact] {
+export function partContacts(part: BoardPart): readonly Contact[] {
+  if ('pins' in part) return part.pins;
   if (part.kind === 'transistor') return [part.emitter, part.base, part.collector];
   if (part.kind === 'led' || part.kind === 'diode') return [part.anode, part.cathode];
   return [part.from, part.to];
 }
 
 export function terminalRoles(item: StockItem): readonly string[] {
-  if (item.kind === 'led' || item.kind === 'diode') return ['anode (+)', 'cathode (−)'];
-  if (item.kind === 'capacitor') return ['positive (+) terminal', 'negative (−) terminal'];
-  if (item.kind === 'transistor') return ['emitter (E)', 'base (B)', 'collector (C)'];
+  switch (item.kind) {
+    case 'led':
+    case 'diode': return ['anode (+)', 'cathode (−)'];
+    case 'capacitor': if (item.kit !== 'ceramic') return ['positive (+) terminal', 'negative (−) terminal']; break;
+    case 'transistor': return ['emitter (E)', 'base (B)', 'collector (C)'];
+    case 'switch': return ['throw 1', 'common', 'throw 2'];
+    case 'potentiometer': return ['end 1', 'wiper', 'end 2'];
+    case 'rgb-led': return ['red anode', 'common cathode', 'green anode', 'blue anode'];
+    case 'battery': return ['positive (+) lead', 'negative (−) lead'];
+    case 'buzzer': if (item.drive === 'active') return ['positive (+) terminal', 'negative (−) terminal']; break;
+    case 'regulator': return ['input', 'ground', 'output'];
+    case 'timer': return ['1 GND', '2 TRIG', '3 OUT', '4 RESET', '5 CONT', '6 THRES', '7 DISCH', '8 VCC'];
+    case 'op-amp': return ['1 OUT A', '2 IN− A', '3 IN+ A', '4 V−', '5 IN+ B', '6 IN− B', '7 OUT B', '8 V+'];
+  }
   return ['first terminal', 'second terminal'];
 }
 
-export function createPart(item: StockItem, first: Contact, second: Contact, third?: Contact): BoardPart | undefined {
-  if (item.kind === 'transistor') return third && { ...item, emitter: first, base: second, collector: third };
-  if (item.kind === 'led' || item.kind === 'diode') return { ...item, anode: first, cathode: second };
-  return { ...item, from: first, to: second };
+export function createPart(item: StockItem, pins: readonly Contact[]): BoardPart | undefined {
+  if (pins.length !== terminalRoles(item).length) return;
+  const [first, second, third] = pins;
+  switch (item.kind) {
+    case 'transistor': return { ...item, emitter: first, base: second, collector: third };
+    case 'led':
+    case 'diode': return { ...item, anode: first, cathode: second };
+    case 'jumper':
+    case 'pushbutton':
+    case 'resistor':
+    case 'capacitor':
+    case 'sensor': return { ...item, from: first, to: second };
+    default: return { ...item, pins: [...pins] };
+  }
 }
 
 export function withTerminal(part: BoardPart, terminal: TerminalIndex, contact: Contact): BoardPart {
-  if (part.kind === 'transistor') {
-    const key = (['emitter', 'base', 'collector'] as const)[terminal];
-    return { ...part, [key]: contact };
-  }
-  if (part.kind === 'led' || part.kind === 'diode') {
-    return terminal === 0 ? { ...part, anode: contact } : { ...part, cathode: contact };
-  }
-  return terminal === 0 ? { ...part, from: contact } : { ...part, to: contact };
+  return createPart(part, partContacts(part).map((pin, index) => index === terminal ? contact : pin))!;
 }
 
+export function dip8Pins(layout: BreadboardLayout, anchor: Contact): Contact[] | undefined {
+  const top = layout.upperTerminals[4];
+  const bottom = layout.lowerTerminals[0];
+  const column = top.indexOf(anchor);
+  if (column >= 0 && column + 3 < top.length) {
+    return [...top.slice(column, column + 4), ...bottom.slice(column, column + 4).reverse()];
+  }
+  const opposite = bottom.indexOf(anchor);
+  if (opposite >= 3) {
+    return [...bottom.slice(opposite - 3, opposite + 1).reverse(), ...top.slice(opposite - 3, opposite + 1)];
+  }
+}
+
+export function placementFits(item: StockItem, pins: readonly Contact[], layout: BreadboardLayout): boolean {
+  if (new Set(pins).size !== pins.length) return false;
+  const [first, second] = pins;
+  if (!second) return true;
+  switch (item.kind) {
+    case 'jumper':
+    case 'battery':
+    case 'motor':
+    case 'lamp': return true;
+    case 'timer':
+    case 'op-amp': {
+      const expected = dip8Pins(layout, first);
+      return expected !== undefined && pins.every((pin, index) => pin === expected[index]);
+    }
+    case 'pushbutton': return pushbuttonFits(first, second);
+    case 'resistor':
+    case 'diode': return resistorFits(first, second);
+    default: return pins.every((pin, index) => pins.slice(index + 1).every(other => ledFits(pin, other)));
+  }
+}
+
+export function partFits(part: BoardPart, layout: BreadboardLayout): boolean {
+  return placementFits(part, partContacts(part), layout);
+}
+
+export function isDip8(item?: StockItem): boolean {
+  return item?.kind === 'timer' || item?.kind === 'op-amp';
+}
+
+export type AdjustablePart = Extract<BoardPart, { kind: 'switch' | 'potentiometer' }>;
+export function isAdjustable(part: BoardPart): part is AdjustablePart {
+  return part.kind === 'switch' || part.kind === 'potentiometer';
+}
+
+export interface DynamicState {
+  voltage: number;
+  current: number;
+  value: number;
+}
 export function ledFits(anode: Contact, cathode: Contact): boolean {
   return anode !== cathode && Math.hypot(anode.x - cathode.x, anode.y - cathode.y) <= 3 * pitch;
 }
@@ -182,29 +253,12 @@ export function pushbuttonFits(first: Contact, second: Contact): boolean {
   return span >= 2 * pitch && span <= 6 * pitch;
 }
 
-export function partFits(part: BoardPart): boolean {
-  const [first, second] = partContacts(part);
-  switch (part.kind) {
-    case 'led': return ledFits(first, second);
-    case 'diode':
-    case 'resistor': return resistorFits(first, second);
-    case 'capacitor':
-    case 'sensor': return ledFits(first, second);
-    case 'transistor': return transistorFits(first, second, part.collector);
-    case 'pushbutton': return pushbuttonFits(first, second);
-    case 'jumper': return first !== second;
-  }
-}
-
-export function transistorFits(first: Contact, second: Contact, third?: Contact): boolean {
-  return ledFits(first, second) && (!third || (ledFits(first, third) && ledFits(second, third)));
-}
-
 export class Breadboard {
   private placedParts: BoardPart[] = [];
   private connections: SupplyLeads = {};
   private pressedButtons = new Set<Pushbutton>();
-  private capacitorVoltages = new WeakMap<Capacitor, number>();
+  private dynamic = new WeakMap<BoardPart, DynamicState>();
+  private positions = new WeakMap<AdjustablePart, number>();
   readonly environment = { lux: environmentRanges.lux.initial, celsius: environmentRanges.celsius.initial };
 
   constructor(readonly layout = breadboardLayouts[defaultBreadboardId]) {}
@@ -217,12 +271,24 @@ export class Breadboard {
     return this.connections;
   }
 
-  chargeVoltage(part: Capacitor): number {
-    return this.capacitorVoltages.get(part) ?? 0;
+  state(part: BoardPart): DynamicState {
+    return this.dynamic.get(part) ?? { voltage: 0, current: 0, value: 0 };
   }
 
-  setChargeVoltage(part: Capacitor, voltage: number): void {
-    this.capacitorVoltages.set(part, voltage);
+  setState(part: BoardPart, state: DynamicState): void {
+    this.dynamic.set(part, state);
+  }
+
+  chargeVoltage(part: Capacitor): number {
+    return this.state(part).voltage;
+  }
+
+  position(part: AdjustablePart): number {
+    return this.positions.get(part) ?? (part.kind === 'potentiometer' ? 0.5 : 0);
+  }
+
+  setPosition(part: AdjustablePart, position: number): void {
+    this.positions.set(part, position);
   }
 
   terminalAt(contact: Contact): SupplyTerminal | undefined {
@@ -247,7 +313,7 @@ export class Breadboard {
       const existing = this.partAt(contact);
       if ((existing && existing !== replacing) || this.terminalAt(contact)) return 'occupied';
     }
-    if (!partFits(part)) return 'span';
+    if (!partFits(part, this.layout)) return 'span';
   }
 
   insertPart(part: BoardPart, index = this.placedParts.length): boolean {
@@ -260,9 +326,8 @@ export class Breadboard {
     const index = this.placedParts.indexOf(part);
     if (index === -1 || this.placementIssue(replacement, part)) return false;
     this.placedParts[index] = replacement;
-    if (part.kind === 'capacitor' && replacement.kind === 'capacitor') {
-      this.setChargeVoltage(replacement, this.chargeVoltage(part));
-    }
+    this.setState(replacement, this.state(part));
+    if (isAdjustable(part) && isAdjustable(replacement)) this.setPosition(replacement, this.position(part));
     if (part.kind === 'pushbutton') this.pressedButtons.delete(part);
     return true;
   }
@@ -286,7 +351,7 @@ export class Breadboard {
     return true;
   }
 
-  connectedStrips(contact: Contact): ReadonlySet<string> {
+  connectedStrips(contact: Contact, includeSwitches = true): ReadonlySet<string> {
     const links = new Map<string, Set<string>>();
     const link = (from: string, to: string) => {
       const neighbors = links.get(from) ?? new Set<string>();
@@ -294,6 +359,12 @@ export class Breadboard {
       links.set(from, neighbors);
     };
     for (const part of this.placedParts) {
+      if (includeSwitches && part.kind === 'switch') {
+        const common = part.pins[1].strip;
+        const active = part.pins[this.position(part) === 0 ? 0 : 2].strip;
+        link(common, active);
+        link(active, common);
+      }
       if (part.kind !== 'jumper' && (part.kind !== 'pushbutton' || !this.isPressed(part))) continue;
       link(part.from.strip, part.to.strip);
       link(part.to.strip, part.from.strip);

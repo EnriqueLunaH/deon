@@ -85,6 +85,10 @@
             <output for="sensor-celsius"></output>
           </div>
         </section>
+        <section id="part-control" aria-label="Component adjustment" hidden>
+          <button type="button"></button>
+          <label>Wiper position <input type="range" min="0" max="100" step="1" /> <output></output></label>
+        </section>
         <p id="breadboard-status" role="status"></p>
         <div id="contact-tooltip" role="tooltip" hidden>
           <strong class="contact-tooltip-name" aria-hidden="true"></strong>
@@ -109,6 +113,9 @@
           <button type="button" data-filter="transistor" aria-pressed="false">Transistors</button>
           <button type="button" data-filter="sensor" aria-pressed="false">Sensors</button>
           <button type="button" data-filter="pushbutton" aria-pressed="false">Switches</button>
+          <button type="button" data-filter="potentiometer" aria-pressed="false">Potentiometers</button>
+          <button type="button" data-filter="ic" aria-pressed="false">ICs</button>
+          <button type="button" data-filter="load" aria-pressed="false">Buzzers &amp; loads</button>
           <button type="button" data-filter="supply" aria-pressed="false">Power</button>
         </div>
         <div id="inventory-items" class="inventory-grid" role="group" aria-label="Inventory items"></div>

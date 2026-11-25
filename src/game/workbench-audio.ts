@@ -112,6 +112,9 @@ export function mountWorkbenchAudio(toggle: HTMLButtonElement) {
   let muted = isMuted();
   let audio: ReturnType<typeof createAudio> | undefined;
   let lastLight = -Infinity;
+  type Tone = { hz: number; level: number };
+  const oscillators = new Map<object, { oscillator: OscillatorNode; gain: GainNode }>();
+  let tones: ReadonlyMap<object, Tone> = new Map();
   toggle.hidden = typeof AudioContext === 'undefined';
   toggle.setAttribute('aria-pressed', String(!muted));
 
@@ -137,6 +140,43 @@ export function mountWorkbenchAudio(toggle: HTMLButtonElement) {
     else void context.resume().then(schedule).catch(() => {});
   }
 
+  function setTones(next: ReadonlyMap<object, Tone>): void {
+    tones = next;
+    if (!audio && next.size && !muted && !toggle.hidden) {
+      try { audio = createAudio(); } catch { return; }
+    }
+    if (!audio) return;
+    const { context, output } = audio;
+    const time = context.currentTime;
+    for (const [part, { oscillator, gain }] of oscillators) {
+      if (!muted && next.has(part)) continue;
+      gain.gain.setTargetAtTime(0, time, 0.008);
+      oscillator.stop(time + 0.04);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        gain.disconnect();
+      };
+      oscillators.delete(part);
+    }
+    if (muted || !next.size) return;
+    if (context.state === 'suspended') void context.resume().catch(() => {});
+    for (const [part, { hz, level }] of next) {
+      let voice = oscillators.get(part);
+      if (!voice) {
+        const oscillator = context.createOscillator();
+        const gain = context.createGain();
+        gain.gain.value = 0;
+        oscillator.frequency.value = hz;
+        oscillator.connect(gain).connect(output);
+        oscillator.start();
+        voice = { oscillator, gain };
+        oscillators.set(part, voice);
+      }
+      voice.oscillator.frequency.setTargetAtTime(hz, time, 0.012);
+      voice.gain.gain.setTargetAtTime(0.035 * level, time, 0.015);
+    }
+  }
+
   toggle.addEventListener('click', () => {
     muted = !muted;
     toggle.setAttribute('aria-pressed', String(!muted));
@@ -147,6 +187,7 @@ export function mountWorkbenchAudio(toggle: HTMLButtonElement) {
     }
     if (audio) audio.output.gain.setTargetAtTime(muted ? 0 : volume, audio.context.currentTime, 0.012);
     if (!muted) play('pin');
+    setTones(tones);
   });
-  return { play };
+  return { play, setTones };
 }
