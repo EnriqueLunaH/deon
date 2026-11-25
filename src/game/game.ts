@@ -4,7 +4,6 @@ import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
 import { createDayNight } from './day-night';
-import { PartInventory } from './inventory';
 import { mountInventoryMotion } from './inventory-motion';
 import { mountInventoryPanel } from './inventory-panel';
 import { Player } from './player';
@@ -39,9 +38,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const inventoryHome = inventoryDialog.parentElement!;
   const dockInventory = window.matchMedia('(min-width: 64rem)');
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
-  const inventory = new PartInventory();
   let refreshInventory = () => {};
-  const workbench = mountBreadboardPanel(dialog, face, inventory, (board, power, setVoltage) => {
+  const workbench = mountBreadboardPanel(dialog, face, (board, power, setVoltage) => {
     if (updateBoardLayout(board.layout)) {
       boardTexture.dispose();
       worldFace.width = face.width;
@@ -54,7 +52,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     boardTexture.needsUpdate = true;
     needsRender = true;
   }, () => refreshInventory());
-  const inventoryView = mountInventoryPanel(inventoryDialog, inventory, workbench.isEquipped, item => {
+  const inventoryView = mountInventoryPanel(inventoryDialog, workbench.isEquipped, item => {
     const docked = dialog.open && inventoryDialog.parentElement === dialog;
     workbench.equip(item);
     if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));

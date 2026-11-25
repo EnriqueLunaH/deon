@@ -297,13 +297,13 @@
 
 .inventory-rows { display: grid; gap: 0.38rem; }
 
-.inventory-pack {
+.inventory-group {
   margin-top: 0.25rem;
   padding: 0.51rem 0 0.18rem;
   border-top: 1px dashed #c19a6b;
 }
 
-.inventory-pack h4 {
+.inventory-group h4 {
   margin: 0 0 0.44rem;
   color: #74503e;
   font-size: 0.77rem;
@@ -313,7 +313,7 @@
 .inventory-item {
   position: relative;
   display: grid;
-  grid-template-columns: clamp(4.25rem, 25%, 5.35rem) minmax(0, 1fr) auto;
+  grid-template-columns: clamp(4.25rem, 25%, 5.35rem) minmax(0, 1fr);
   gap: 0.52rem;
   align-items: center;
   min-width: 0;
@@ -335,8 +335,6 @@
   background: #eef1d1;
   box-shadow: 0 2px #95a36d, inset 0 0 0 1px #fff9e4;
 }
-
-.inventory-item.is-empty .inventory-count { opacity: 0.56; }
 
 .inventory-picture {
   position: relative;
@@ -365,20 +363,6 @@
   text-align: start;
   overflow-wrap: anywhere;
 }
-
-.inventory-count {
-  min-width: 1.55rem;
-  padding: 0.17rem 0.24rem;
-  border: 1px solid #c7a26a;
-  border-radius: 0.62rem 0.52rem 0.61rem 0.58rem;
-  background: #f5dfae;
-  color: #69493a;
-  font: 800 0.68rem/1 ui-monospace, Consolas, monospace;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.inventory-count:empty { display: none; }
 
 #inventory-panel :is(button, summary, h3):focus-visible {
   z-index: 1;

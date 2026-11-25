@@ -44,19 +44,18 @@ select a model to put it on the worktable.
 - **840-point** has 64 columns and four 50-contact power rails, each split into two independent 25-contact halves. Bridge the halves with a jumper when you want power on both. [K&H RH-21](https://www.kandh.com.tw/uploadfiles/592/Products/Electronic-Training-Equipment-and-Breadboard-Accessories/Breadboard-Accessories-EN/_en_rh-series-kh-102_11501.pdf)
 
 Choose a component in the inventory to equip it, then select free contacts
-for the indicated terminals. Highlights show the contacts within reach.
-Select a terminal of a placed part and choose **Delete** to return it to inventory.
+for the indicated terminals. Highlights show the contacts within reach. You can
+use the same component again wherever it fits on the board. Select a terminal
+of a placed part and choose **Delete** to remove it.
 
 - **1N4148 diode.** Place the anode first and the banded cathode second. The junction conducts forward and blocks in reverse. [Nexperia 1N4148 datasheet](https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf)
 - **100 µF and 1000 µF capacitors.** Place the positive terminal before the striped negative terminal. Put 1000 µF in series with 1 kΩ for a one-second RC time constant. Use **V⎓** across the capacitor to watch it charge or discharge. [Texas Instruments on RC circuits](https://www.ti.com/content/dam/videos/external-videos/en-us/4/3816841626001/6119035031001.mp4/subassets/passive_components_and_circuits_2.pdf)
 - **2N3904 NPN transistor.** Place emitter, base and collector in that order. Connect the emitter to the negative rail, drive the base through a resistor, and connect the load from the positive rail to the collector. **DC readings** shows the current into each pin. [onsemi 2N3904 datasheet](https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf)
 - **LDR and 10 kΩ NTC thermistor.** Each works in either orientation. Use the **Sensor environment** sliders to change light or temperature, and a 10 kΩ resistor to build a divider. **DC readings** also shows the sensor resistance. [Adafruit photocell divider](https://learn.adafruit.com/photocells/using-a-photocell/) · [Vishay NTC thermistor datasheet](https://www.vishay.com/docs/29049/ntcle100.pdf)
 
-The **40 Dupont M–M jumpers**, **120 electrolytic capacitors**,
-**250 ceramic capacitors**, and **10 P2N2222A transistors** have their own counts.
 The electrolytic assortment contains 12 values from 1 to 1000 µF. The ceramic
 assortment contains 25 values from 10 pF to 100 nF, including 1, 10 and 100 nF.
-The kits use nominal capacitance, estimated ESR and leakage, and an adaptive
+These models use nominal capacitance, estimated ESR and leakage, and an adaptive
 transient step. Ceramic parts accept either polarity. [Panasonic capacitor equivalent circuit](https://industrial.panasonic.com/ww/ds/ss/technical/lc3) · [KEMET radial ceramic capacitor datasheet](https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf) · [onsemi P2N2222A datasheet](https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf)
 
 - Select a placed **SPDT switch** to change its throw or a **10 kΩ linear potentiometer** to adjust the wiper. The **5 mm common-cathode RGB LED** exposes three independent anodes. [Bourns PTV09 datasheet](https://www.bourns.com/docs/product-datasheets/PTV09.pdf) · [SparkFun RGB LED pinout](https://www.sparkfun.com/led-rgb-clear-common-cathode.html)
@@ -77,18 +76,18 @@ the focused contact during ordinary editing.
 In **Select**, drag a terminal of any placed component to a free contact.
 Its other terminals stay in place. You can also focus a
 terminal, press **M**, and select a destination with the arrow keys and Enter.
-A move preserves pin roles and inventory counts. Undo restores the old
-contact and the browser saves the result.
+A move preserves pin roles. Undo restores the old contact and the browser
+saves the result.
 
 Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
 placements, removals, lead changes, and supply or sensor adjustments. A drag
 or a numeric edit is undone in one step.
 
 The browser automatically saves the active breadboard and each model's circuit,
-supply lead connections, supply settings, and sensor environment. Installed parts on every board
-count against the shared inventory. Reload the game at the same address in the
-same browser to resume. Capacitors start discharged, momentary pushbuttons
-start released, and Undo starts a new history after a reload.
+supply lead connections, supply settings, and sensor environment. Reload the
+game at the same address in the same browser to resume. Capacitors start
+discharged, momentary pushbuttons start released, and Undo starts a new
+history after a reload.
 
 Place a normally open **Pushbutton** from **Switches** by selecting two
 highlighted contacts two to six hole spacings apart. Hold the cap with the

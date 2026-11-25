@@ -3,7 +3,7 @@ import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboa
 import { mountContactTooltip } from './contact-tooltip';
 import { activeBuzzerHz, formatResistance, motorRpm, sensorResistance } from './component-models';
 import { mountEnvironmentControls } from './environment-panel';
-import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem, type WorkbenchTool } from './inventory';
+import { itemKey, itemLabel, type InventoryItem, type PlaceableItem, type WorkbenchTool } from './inventory';
 import { advanceSupply, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
@@ -28,7 +28,7 @@ const selectionPrompt = 'Drag a terminal to move it, or select a component and c
 const pickupCues: Partial<Record<WorkbenchTool['kind'], WorkbenchCue>> = {
   led: 'pickLed', jumper: 'pickJumper', supply: 'pickSupply',
 };
-const placementCues: Partial<Record<StockItem['kind'], WorkbenchCue>> = {
+const placementCues: Partial<Record<PlaceableItem['kind'], WorkbenchCue>> = {
   led: 'seatLed', jumper: 'seatJumper',
 };
 
@@ -42,10 +42,10 @@ function describePart(part: BoardPart, placed = false): string {
 }
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
-  inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void,
+  onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void,
   onEquipmentChange: () => void) {
   const workbenches = new Map(breadboardIds.map(id => {
-    const workbench = loadWorkbench(inventory, breadboardLayouts[id]);
+    const workbench = loadWorkbench(breadboardLayouts[id]);
     return [id, { ...workbench, history: [] as UndoAction[] }];
   }));
   let { board, settings, history } = workbenches.get(loadActiveBreadboard())!;
@@ -499,18 +499,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     return true;
   }
 
-  function installPart(part: BoardPart, index?: number): boolean {
-    if (!inventory.count(part) || !board.insertPart(part, index)) return false;
-    inventory.take(part);
-    return true;
-  }
-
-  function uninstallPart(part: BoardPart): boolean {
-    if (!board.removePart(part)) return false;
-    inventory.restore(part);
-    return true;
-  }
-
   function targetAt(contact: Contact): RemovalTarget | undefined {
     const part = board.partAt(contact);
     if (part) return { part };
@@ -599,9 +587,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if ('part' in target) {
       const { part } = target;
       const index = board.parts.indexOf(part);
-      if (!uninstallPart(part)) return;
+      if (!board.removePart(part)) return;
       const name = itemLabel(part);
-      history.push({ label: `removing the ${name}`, revert: () => installPart(part, index) });
+      history.push({ label: `removing the ${name}`, revert: () => board.insertPart(part, index) });
       message = `Removed the ${name}.`;
     } else {
       if (board.leads[target.terminal] !== target.contact || !changeLead(target.terminal)) return;
@@ -626,7 +614,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       Object.assign(settings, last.previous);
       supply.syncInputs();
     } else if (!last.revert()) {
-      render('Undo could not restore this change. Check the available stock in Inventory.');
+      render('Undo could not restore this change. Check the affected contacts.');
       return;
     }
     history.pop();
@@ -635,7 +623,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (undo.disabled && focusWasUndo) select.focus({ preventScroll: true });
   }
 
-  function placementPrompt(item: StockItem): string {
+  function placementPrompt(item: PlaceableItem): string {
     if (isDip8(item)) return 'Choose a highlighted pin 1 on row E or F to place the DIP-8 across the center gap.';
     const role = terminalRoles(item)[0];
     return `Choose a free contact for the ${role} of the ${itemLabel(item)}.`;
@@ -715,11 +703,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       selectTarget(target);
       return;
     }
-    if (!inventory.count(equipped)) {
-      selectedTarget = undefined;
-      render('This part is out of stock. Choose another item or remove a part.');
-      return;
-    }
     const roles = terminalRoles(equipped);
     const previous = picked.indexOf(contact);
     if (previous >= 0) {
@@ -741,11 +724,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       return;
     }
     const part = createPart(equipped, pins);
-    if (!part || !installPart(part)) {
+    if (!part || !board.insertPart(part)) {
       render(`Choose a free contact for the ${role}.`);
       return;
     }
-    history.push({ label: `placing the ${itemLabel(part)}`, revert: () => uninstallPart(part) });
+    history.push({ label: `placing the ${itemLabel(part)}`, revert: () => board.removePart(part) });
     picked.length = 0;
     commitCircuit(describePart(part, true), placementCues[part.kind] ?? 'seatPart');
   }
@@ -901,7 +884,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       }
       equipped = item;
       setTool(item.kind);
-      if (item.kind === 'supply' || inventory.count(item)) audio.play(pickupCues[item.kind] ?? 'pickPart');
+      audio.play(pickupCues[item.kind] ?? 'pickPart');
       focusEquipment(item);
     },
     focusPowerSupply() {

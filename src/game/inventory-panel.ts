@@ -1,6 +1,6 @@
 import { createInventoryArt } from './inventory-art';
 import { createCategoryMark, inventoryCategories, inventoryCategory } from './inventory-categories';
-import { inventoryItems, inventoryPacks, itemLabel, type InventoryItem, type PartInventory } from './inventory';
+import { inventoryGroups, inventoryItems, itemLabel, type InventoryItem } from './inventory';
 
 interface Tray {
   section: HTMLElement;
@@ -9,7 +9,7 @@ interface Tray {
   button: HTMLButtonElement;
 }
 
-export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartInventory,
+export function mountInventoryPanel(dialog: HTMLDialogElement,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void) {
   const ledger = dialog.querySelector<HTMLElement>('#inventory-items')!;
   const directory = dialog.querySelector<HTMLDetailsElement>('.inventory-directory')!;
@@ -44,15 +44,15 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     index.append(button);
     return [category.id, { section, title, items, button }];
   }));
-  const packs = new Map(inventoryPacks.map(pack => {
+  const groups = new Map(inventoryGroups.map(group => {
     const section = document.createElement('section');
-    section.className = 'inventory-pack';
+    section.className = 'inventory-group';
     const title = document.createElement('h4');
-    title.textContent = pack.name;
+    title.textContent = group.name;
     const items = document.createElement('div');
     items.className = 'inventory-rows';
     section.append(title, items);
-    return [pack, { section, items }];
+    return [group, { section, items }];
   }));
 
   const entries = inventoryItems.map(item => {
@@ -63,9 +63,6 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     button.title = name;
     button.addEventListener('click', () => equip(item));
 
-    const count = document.createElement('span');
-    count.className = 'inventory-count';
-    count.setAttribute('aria-hidden', 'true');
     const caption = document.createElement('span');
     caption.className = 'inventory-name';
     caption.textContent = name;
@@ -73,30 +70,25 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     const picture = document.createElement('span');
     picture.className = 'inventory-picture';
     picture.append(illustration);
-    button.append(picture, caption, count);
+    button.append(picture, caption);
     const tray = trays.get(inventoryCategory(item))!;
-    const definition = inventoryPacks.find(pack => pack.includes(item));
-    const pack = definition && packs.get(definition);
-    if (pack && !pack.section.parentElement) tray.items.append(pack.section);
-    (pack?.items ?? tray.items).append(button);
-    return { item, name, button, count, illustration };
+    const definition = inventoryGroups.find(group => group.includes(item));
+    const group = definition && groups.get(definition);
+    if (group && !group.section.parentElement) tray.items.append(group.section);
+    (group?.items ?? tray.items).append(button);
+    return { item, name, button, illustration };
   });
 
   function render(): void {
     let equippedName = 'Choose a part';
     let equippedArt: HTMLCanvasElement | undefined;
-    for (const { item, name, button, count, illustration } of entries) {
+    for (const { item, name, button, illustration } of entries) {
       const selected = isSelected(item);
       button.setAttribute('aria-pressed', String(selected));
       if (selected && item.kind !== 'breadboard') {
         equippedName = name;
         equippedArt = illustration;
       }
-      if (item.kind === 'supply' || item.kind === 'breadboard') continue;
-      const quantity = inventory.count(item);
-      count.textContent = `×${quantity}`;
-      button.setAttribute('aria-label', `${name}, ${quantity} in inventory`);
-      button.classList.toggle('is-empty', quantity === 0);
     }
     if (equipped.value !== equippedName) {
       equipped.value = equippedName;
@@ -151,6 +143,6 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
   dialog.addEventListener('close', () => { if (!dialog.open) closeDirectory(); });
   ledger.addEventListener('scroll', syncCurrent, { passive: true });
   new ResizeObserver(syncCurrent).observe(ledger);
-  inventory.onChange(render);
+  render();
   return { render, closeDirectory };
 }

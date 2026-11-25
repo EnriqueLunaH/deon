@@ -1,5 +1,5 @@
 import { environmentRanges } from './component-models';
-import type { DeviceItem, PartColor, Resistance, StockItem } from './inventory';
+import type { DeviceItem, PartColor, Resistance, PlaceableItem } from './inventory';
 
 export interface Contact {
   readonly label: string;
@@ -117,14 +117,14 @@ export interface Pushbutton {
   readonly to: Contact;
 }
 
-type TwoLeadPart<K extends StockItem['kind']> = Extract<StockItem, { kind: K }> & {
+type TwoLeadPart<K extends PlaceableItem['kind']> = Extract<PlaceableItem, { kind: K }> & {
   readonly from: Contact;
   readonly to: Contact;
 };
-export type Diode = Extract<StockItem, { kind: 'diode' }> & { readonly anode: Contact; readonly cathode: Contact };
+export type Diode = Extract<PlaceableItem, { kind: 'diode' }> & { readonly anode: Contact; readonly cathode: Contact };
 export type Capacitor = TwoLeadPart<'capacitor'>;
 export type Sensor = TwoLeadPart<'sensor'>;
-export type Transistor = Extract<StockItem, { kind: 'transistor' }> & {
+export type Transistor = Extract<PlaceableItem, { kind: 'transistor' }> & {
   readonly emitter: Contact;
   readonly base: Contact;
   readonly collector: Contact;
@@ -150,7 +150,7 @@ export function partContacts(part: BoardPart): readonly Contact[] {
   return [part.from, part.to];
 }
 
-export function terminalRoles(item: StockItem): readonly string[] {
+export function terminalRoles(item: PlaceableItem): readonly string[] {
   switch (item.kind) {
     case 'led':
     case 'diode': return ['anode (+)', 'cathode (−)'];
@@ -168,7 +168,7 @@ export function terminalRoles(item: StockItem): readonly string[] {
   return ['first terminal', 'second terminal'];
 }
 
-export function createPart(item: StockItem, pins: readonly Contact[]): BoardPart | undefined {
+export function createPart(item: PlaceableItem, pins: readonly Contact[]): BoardPart | undefined {
   if (pins.length !== terminalRoles(item).length) return;
   const [first, second, third] = pins;
   switch (item.kind) {
@@ -201,7 +201,7 @@ export function dip8Pins(layout: BreadboardLayout, anchor: Contact): Contact[] |
   }
 }
 
-export function placementFits(item: StockItem, pins: readonly Contact[], layout: BreadboardLayout): boolean {
+export function placementFits(item: PlaceableItem, pins: readonly Contact[], layout: BreadboardLayout): boolean {
   if (new Set(pins).size !== pins.length) return false;
   const [first, second] = pins;
   if (!second) return true;
@@ -226,7 +226,7 @@ export function partFits(part: BoardPart, layout: BreadboardLayout): boolean {
   return placementFits(part, partContacts(part), layout);
 }
 
-export function isDip8(item?: StockItem): boolean {
+export function isDip8(item?: PlaceableItem): boolean {
   return item?.kind === 'timer' || item?.kind === 'op-amp';
 }
 

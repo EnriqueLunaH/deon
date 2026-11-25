@@ -7,7 +7,7 @@ after(() => server.close());
 
 const { Breadboard, createPart, dip8Pins } = await server.ssrLoadModule('/src/game/breadboard.ts');
 const { readSupply, measureVoltage, advanceSupply } = await server.ssrLoadModule('/src/game/power-supply.ts');
-const { PartInventory, inventoryItems, inventoryPacks } = await server.ssrLoadModule('/src/game/inventory.ts');
+const { inventoryGroups, inventoryItems, itemKey } = await server.ssrLoadModule('/src/game/inventory.ts');
 const { inventoryCategories, inventoryCategory } = await server.ssrLoadModule('/src/game/inventory-categories.ts');
 const { motorRpm } = await server.ssrLoadModule('/src/game/component-models.ts');
 const { loadWorkbench, saveWorkbench } = await server.ssrLoadModule('/src/game/workbench-save.ts');
@@ -65,23 +65,22 @@ function simulate(board, settings, duration, sample = () => {}) {
   return power;
 }
 
-test('catalog includes the existing board and the requested pack counts', () => {
-  const inventory = new PartInventory();
-  for (const [index, total] of [40, 120, 250, 10].entries()) {
-    const count = inventoryItems.filter(inventoryPacks[index].includes).reduce((sum, item) => sum + inventory.count(item), 0);
-    assert.equal(count, total);
-  }
+test('catalog includes the existing board, common parts, and capacitor variants', () => {
+  const keys = new Set(inventoryItems.map(itemKey));
   assert.equal(new Breadboard().layout.contacts.length, 830);
-  assert.ok(inventory.count({ kind: 'diode' }));
-  assert.ok(inventory.count({ kind: 'sensor', sensor: 'light' }));
+  for (const key of ['diode', 'sensor-light', 'jumper-dupont', 'P2N2222A', 'capacitor-100', 'capacitor-electrolytic-100']) {
+    assert.ok(keys.has(key), key);
+  }
+  assert.equal(inventoryItems.filter(inventoryGroups[0].includes).length, 12);
+  assert.equal(inventoryItems.filter(inventoryGroups[1].includes).length, 25);
 });
 
 test('every inventory item belongs to a compartment with an index tab', () => {
   const categories = inventoryCategories.map(({ id }) => id);
   assert.equal(new Set(categories).size, categories.length);
   assert.deepEqual(new Set(inventoryItems.map(inventoryCategory)), new Set(categories));
-  for (const pack of inventoryPacks) {
-    assert.equal(new Set(inventoryItems.filter(pack.includes).map(inventoryCategory)).size, 1, pack.name);
+  for (const group of inventoryGroups) {
+    assert.equal(new Set(inventoryItems.filter(group.includes).map(inventoryCategory)).size, 1, group.name);
   }
 });
 
@@ -222,17 +221,41 @@ test('loads a legacy save and round-trips a DIP-8 and adjustable part settings',
     records.set('deon.workbench', JSON.stringify({
       version: 1, parts: [{ item: 'capacitor-100', first: id('A1'), second: id('A2') }],
     }));
-    const restored = loadWorkbench(new PartInventory(), board.layout).board;
+    const restored = loadWorkbench(board.layout).board;
     assert.equal(restored.parts[0].microfarads, 100);
     const pot = place(restored, { kind: 'potentiometer' }, 'B5', 'B6', 'B7');
     restored.setPosition(pot, 0.73);
     dip(restored, 'op-amp', 'F20');
     assert.ok(saveWorkbench(restored, on));
-    const loaded = loadWorkbench(new PartInventory(), board.layout).board;
+    const loaded = loadWorkbench(board.layout).board;
     assert.deepEqual(loaded.parts.map(part => part.kind), ['capacitor', 'potentiometer', 'op-amp']);
     assert.equal(loaded.position(loaded.parts[1]), 0.73);
     assert.equal(loaded.parts[2].pins[0].label, 'F20');
     assert.equal(loaded.parts[2].pins[7].label, 'E20');
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test('saves and loads repeated components beyond the former stock limits', () => {
+  const board = new Breadboard();
+  const contacts = board.layout.upperTerminals.flat();
+  for (let index = 0; index < 65; index++) {
+    wire(board, contacts[index * 2].label, contacts[index * 2 + 1].label);
+  }
+  place(board, { kind: 'battery', pack: '9v' }, 'F1', 'F3');
+  place(board, { kind: 'battery', pack: '9v' }, 'F5', 'F7');
+
+  let saved;
+  globalThis.window = { localStorage: {
+    getItem: () => saved ?? null,
+    setItem: (_key, value) => { saved = value; },
+  } };
+  try {
+    assert.ok(saveWorkbench(board, off));
+    const loaded = loadWorkbench(board.layout).board;
+    assert.equal(loaded.parts.filter(part => part.kind === 'jumper').length, 65);
+    assert.equal(loaded.parts.filter(part => part.kind === 'battery').length, 2);
   } finally {
     delete globalThis.window;
   }

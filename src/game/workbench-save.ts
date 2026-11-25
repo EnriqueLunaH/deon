@@ -1,6 +1,6 @@
 import { Breadboard, breadboardIds, createPart, defaultBreadboardId, isAdjustable, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
 import { environmentRanges, type CircuitEnvironment } from './component-models';
-import { inventoryItems, itemKey, type PartInventory, type StockItem } from './inventory';
+import { inventoryItems, itemKey } from './inventory';
 import { currentLimitRange, defaultSupplySettings, type SupplySettings } from './power-supply';
 import { voltageRange } from './voltage-knob';
 
@@ -58,7 +58,7 @@ function contactAt(contacts: readonly Contact[], id: unknown): Contact | undefin
 function restorePart(contacts: readonly Contact[], value: unknown): BoardPart | undefined {
   const saved = record(value);
   if (!saved || typeof saved.item !== 'string') return;
-  const item: StockItem | undefined = itemsByKey.get(saved.item);
+  const item = itemsByKey.get(saved.item);
   const ids = Array.isArray(saved.pins) ? saved.pins
     : saved.third === undefined ? [saved.first, saved.second] : [saved.first, saved.second, saved.third];
   const pins = Array.from(ids, id => contactAt(contacts, id));
@@ -70,7 +70,7 @@ function validSetting(value: unknown, min: number, max: number): number | undefi
   if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return value;
 }
 
-export function loadWorkbench(inventory: PartInventory, layout: BreadboardLayout): { board: Breadboard; settings: SupplySettings } {
+export function loadWorkbench(layout: BreadboardLayout): { board: Breadboard; settings: SupplySettings } {
   const board = new Breadboard(layout);
   const settings = { ...defaultSupplySettings };
   let saved: Record<string, unknown> | undefined;
@@ -85,8 +85,7 @@ export function loadWorkbench(inventory: PartInventory, layout: BreadboardLayout
   if (Array.isArray(saved.parts)) {
     for (const value of saved.parts) {
       const part = restorePart(layout.contacts, value);
-      if (!part || !inventory.count(part) || !board.insertPart(part)) continue;
-      inventory.take(part);
+      if (!part || !board.insertPart(part)) continue;
       const position = record(value)?.position;
       if (part.kind === 'switch' && (position === 0 || position === 1)) board.setPosition(part, position);
       if (part.kind === 'potentiometer') board.setPosition(part, validSetting(position, 0, 1) ?? board.position(part));

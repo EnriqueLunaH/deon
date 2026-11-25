@@ -33,7 +33,7 @@ export type DeviceItem =
   | { readonly kind: 'op-amp' }
   | { readonly kind: 'timer' };
 
-export type StockItem =
+export type PlaceableItem =
   | { readonly kind: 'jumper'; readonly color: PartColor; readonly dupont?: true }
   | { readonly kind: 'led'; readonly color: PartColor }
   | { readonly kind: 'resistor'; readonly ohms: Resistance }
@@ -43,10 +43,13 @@ export type StockItem =
   | { readonly kind: 'transistor'; readonly model?: 'P2N2222A' }
   | { readonly kind: 'sensor'; readonly sensor: SensorType }
   | DeviceItem;
-export type WorkbenchTool = StockItem | { readonly kind: 'supply' };
+export type WorkbenchTool = PlaceableItem | { readonly kind: 'supply' };
 export type InventoryItem = WorkbenchTool | { readonly kind: 'breadboard'; readonly model: BreadboardId };
 
-const stockItems: readonly StockItem[] = [
+export const inventoryItems: readonly InventoryItem[] = [
+  { kind: 'breadboard', model: '400' },
+  { kind: 'breadboard', model: '830' },
+  { kind: 'breadboard', model: '840' },
   ...colors.filter(color => color !== 'white').map(color => ({ kind: 'jumper' as const, color })),
   { kind: 'jumper', color: 'orange', dupont: true },
   ...colors.map(color => ({ kind: 'led' as const, color })),
@@ -72,13 +75,6 @@ const stockItems: readonly StockItem[] = [
   { kind: 'regulator' },
   { kind: 'timer' },
   { kind: 'op-amp' },
-];
-
-export const inventoryItems: readonly InventoryItem[] = [
-  { kind: 'breadboard', model: '400' },
-  { kind: 'breadboard', model: '830' },
-  { kind: 'breadboard', model: '840' },
-  ...stockItems,
   { kind: 'supply' },
 ];
 
@@ -101,7 +97,7 @@ export function itemLabel(item: InventoryItem): string {
     case 'potentiometer': return '10 kΩ linear potentiometer';
     case 'resistor': return `${resistanceLabel(item.ohms)} resistor`;
     case 'diode': return '1N4148 diode';
-    case 'capacitor': return `${capacitanceLabel(item.microfarads)} ${item.kit ?? 'electrolytic'} capacitor`;
+    case 'capacitor': return `${capacitanceLabel(item.microfarads)} ${item.kit ?? 'electrolytic'} capacitor${item.kit ? '' : ' · ideal'}`;
     case 'transistor': return `${item.model ?? '2N3904'} NPN transistor`;
     case 'sensor': return item.sensor === 'light' ? 'LDR light sensor' : '10 kΩ NTC thermistor';
     case 'jumper': return item.dupont ? 'Dupont M–M jumper' : `${partColors[item.color].name} jumper`;
@@ -110,7 +106,7 @@ export function itemLabel(item: InventoryItem): string {
     case 'buzzer': return `5 V ${item.drive} buzzer`;
     case 'lamp': return `${item.volts} V incandescent lamp`;
     case 'motor': return '5 V TT gearmotor with wheel';
-    case 'battery': return item.pack === '9v' ? '9 V NiMH battery with snap adapter' : '2 × rechargeable AA with holder';
+    case 'battery': return item.pack === '9v' ? '9 V NiMH battery with snap adapter' : 'Rechargeable AA pair with holder';
     case 'regulator': return 'LM7805 linear regulator';
     case 'timer': return 'NE555 timer · DIP-8';
     case 'op-amp': return 'LM358 dual op-amp · DIP-8';
@@ -133,41 +129,7 @@ export function itemKey(item: InventoryItem): string {
   }
 }
 
-export const inventoryPacks = [
-  { name: '40 Dupont M–M jumpers', quantity: 40, includes: (item: InventoryItem) => item.kind === 'jumper' && item.dupont === true },
-  { name: '120 electrolytic capacitors', quantity: 10, includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'electrolytic' },
-  { name: '250 ceramic capacitors', quantity: 10, includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'ceramic' },
-  { name: '10 P2N2222A transistors', quantity: 10, includes: (item: InventoryItem) => item.kind === 'transistor' && item.model === 'P2N2222A' },
+export const inventoryGroups = [
+  { name: 'Electrolytic capacitors', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'electrolytic' },
+  { name: 'Ceramic capacitors', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'ceramic' },
 ];
-
-export class PartInventory {
-  private stock = new Map(stockItems.map(item => [itemKey(item),
-    inventoryPacks.find(pack => pack.includes(item))?.quantity ?? (item.kind === 'battery' ? 1 : 64)]));
-  private listeners = new Set<() => void>();
-
-  count(item: StockItem): number {
-    return this.stock.get(itemKey(item)) ?? 0;
-  }
-
-  take(item: StockItem): boolean {
-    const quantity = this.count(item);
-    if (!quantity) return false;
-    this.stock.set(itemKey(item), quantity - 1);
-    this.notify();
-    return true;
-  }
-
-  restore(item: StockItem): void {
-    this.stock.set(itemKey(item), this.count(item) + 1);
-    this.notify();
-  }
-
-  onChange(listener: () => void): void {
-    this.listeners.add(listener);
-    listener();
-  }
-
-  private notify(): void {
-    for (const listener of this.listeners) listener();
-  }
-}
