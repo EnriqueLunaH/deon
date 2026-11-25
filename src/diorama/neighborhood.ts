@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture, seededRandom } from './model';
 import { contactShade, lantern, tileRoof } from './streetscape';
-import { leafCard, painted } from './surfaces';
+import { painted } from './surfaces';
+import { shrub } from './vegetation';
 
 const ink = 0x263c3f;
 const iron = 0x424e50;
@@ -14,8 +15,6 @@ const clay = 0xb7533f;
 const darkClay = 0x8b3d34;
 const teal = 0x3c7771;
 const sand = 0xc8ad88;
-const leaves = [0x405a36, 0x527447, 0x6e884a, 0x819c51, 0xa4ad63];
-const blossoms = [0xae6771, 0xd8949c, 0xe5a8ab, 0xf5c0ba, 0xf9d9c6];
 
 interface Shop {
   x: number;
@@ -80,60 +79,6 @@ function sign(parent: THREE.Group, title: string, subtitle: string, position: [n
   parent.add(board);
 }
 
-export function tree(model: Model, x: number, y: number, z: number, scale: number,
-  pink = false, detailed = false): void {
-  const random = seededRandom(Math.floor(x * 10837 + z * 1913));
-  const at = (dx: number, dy: number, dz: number): [number, number, number] =>
-    [x + dx * scale, y + dy * scale, z + dz * scale];
-  const colors = pink ? blossoms : leaves;
-  const leafPaint = painted('foliage');
-  const twist = random() * Math.PI * 2;
-  const fork = at(-0.14, 0.82, 0.08);
-  const crown = at(0.1, 1.61, -0.04);
-  model.beam(0x63503a, 0.135 * scale, at(0, 0, 0), fork);
-  model.beam(0x795d44, 0.084 * scale, fork, crown);
-  contactShade(model, x, y + 0.006, z, scale * 1.6, scale * 1.4);
-  for (let index = 0; index < 5; index++) {
-    const angle = twist + index * 2.39996;
-    const reach = index === 4 ? 0.3 : 0.51 + random() * 0.24;
-    const dx = Math.cos(angle) * reach;
-    const dz = Math.sin(angle) * reach;
-    const dy = index === 4 ? 2.2 : 1.39 + random() * 0.48;
-    const branch = at(dx * 0.62, dy - 0.29, dz * 0.62);
-    model.beam(0x70523d, 0.047 * scale, index % 2 ? crown : fork, branch);
-    model.beam(0x89694e, 0.024 * scale, branch, at(dx, dy, dz));
-    model.part('leaf', colors[index === 4 ? 2 : index % 2], at(dx, dy, dz),
-      [0.98 * scale, 0.65 * scale, 0.96 * scale], [0.15, angle, -0.16], true, leafPaint);
-    for (let tuft = 0; tuft < (detailed ? 14 : 5); tuft++) {
-      const a = random() * Math.PI * 2;
-      const r = 0.19 + random() * 0.36;
-      const h = -0.13 + random() * 0.54;
-      const spread = (0.25 + random() * 0.39) * scale;
-      const color = colors[h > 0.1 ? 2 + Math.floor(random() * 3) : 1 + Math.floor(random() * 2)];
-      model.part('leaf', color, at(dx + Math.cos(a) * r, dy + h, dz + Math.sin(a) * r),
-        [spread * 1.27, spread * 0.81, spread], [a, angle, h], detailed, leafPaint);
-    }
-    if (detailed) {
-      for (let tuft = 0; tuft < 18; tuft++) {
-        const angle = random() * Math.PI * 2;
-        const radius = 0.36 + random() * 0.18;
-        const blossomSize = (0.04 + random() * 0.079) * scale;
-        model.part('leaf', colors[3 + tuft % 2],
-          at(dx + Math.cos(angle) * radius, dy - 0.13 + random() * 0.56, dz + Math.sin(angle) * radius),
-          [blossomSize, blossomSize * 0.77, blossomSize], undefined, false);
-      }
-      for (let spray = 0; spray < 12; spray++) {
-        const a = angle + spray * 2.39996;
-        const r = 0.39 + random() * 0.2;
-        const h = -0.17 + random() * 0.54;
-        const size = (0.32 + random() * 0.22) * scale;
-        model.part('panel', colors[2 + spray % 3], at(dx + Math.cos(a) * r, dy + h, dz + Math.sin(a) * r),
-          [size, size, 1], [random() * Math.PI, a, random() - 0.5], false, leafCard());
-      }
-    }
-  }
-}
-
 export function planter(model: Model, x: number, y: number, z: number, length: number): void {
   model.box(wood, x, y + 0.12, z, length, 0.24, 0.48, undefined, painted('timber'));
   model.box(sand, x, y + 0.23, z, length + 0.045, 0.071, 0.51);
@@ -141,10 +86,12 @@ export function planter(model: Model, x: number, y: number, z: number, length: n
   const count = Math.ceil(length / 0.31);
   for (let index = 0; index < count; index++) {
     const offset = ((index + 0.5) / count - 0.5) * length;
-    model.part('leaf', leaves[index % leaves.length], [x + offset, y + 0.4, z], [0.45, 0.37, 0.42]);
-    model.part('leaf', leaves[2 + index % 3], [x + offset + 0.03, y + 0.46, z + 0.14], [0.27, 0.21, 0.24]);
+    const height = index % 3 === 1 ? 0.45 : 0.39;
+    shrub(model, x + offset, y + height, z, [0.44, 0.35, 0.42], index * 2.4,
+      index % 4 === 1 ? 'azure' : 'spring');
     if (index % 3 === 0) {
-      model.part('leaf', index % 2 ? 0xedbc81 : 0xd9826d, [x + offset, y + 0.53, z + 0.17], [0.09, 0.085, 0.08]);
+      model.part('sphere', index % 2 ? 0xedbc81 : 0xd9826d,
+        [x + offset, y + 0.48, z + 0.17], [0.076, 0.069, 0.073]);
     }
   }
 }

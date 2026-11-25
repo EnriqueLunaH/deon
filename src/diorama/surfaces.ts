@@ -3,7 +3,7 @@ import { canvasTexture, seededRandom } from './model';
 
 const size = 512;
 type Paint = (context: CanvasRenderingContext2D, random: () => number) => void;
-type Surface = 'plaster' | 'timber' | 'tiles' | 'pavers' | 'granite' | 'asphalt' | 'grass' | 'glass' | 'paper' | 'foliage';
+type Surface = 'plaster' | 'timber' | 'tiles' | 'pavers' | 'granite' | 'asphalt' | 'grass' | 'glass' | 'paper';
 const materials = new Map<Surface, THREE.MeshStandardMaterial>();
 const gray = (value: number, alpha = 1) => `rgba(${value},${value},${value},${alpha})`;
 
@@ -160,13 +160,6 @@ const recipes: Record<Surface, { repeat: [number, number]; roughness: number; pa
     ctx.fillRect(0, 0, size, size);
     brushwork(ctx, random, 3600, 1.2, 7, 0.14);
   } },
-  foliage: { repeat: [1, 1], roughness: 0.96, paint(ctx, random) {
-    ctx.fillStyle = '#dbd9cf';
-    ctx.fillRect(0, 0, size, size);
-    brushwork(ctx, random, 540, 18, 15, 0.14);
-    brushwork(ctx, random, 1650, 9, 6, 0.28);
-    brushwork(ctx, random, 2450, 3.9, 3.1, 0.22);
-  } },
 };
 
 export function painted(surface: Surface): THREE.MeshStandardMaterial {
@@ -178,11 +171,7 @@ export function painted(surface: Surface): THREE.MeshStandardMaterial {
   paint(canvas.getContext('2d')!, seededRandom(83915));
   const map = canvasTexture(canvas);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  const material = new THREE.MeshStandardMaterial({ map, roughness, vertexColors: surface === 'foliage' });
-  if (surface === 'foliage') {
-    materials.set(surface, material);
-    return material;
-  }
+  const material = new THREE.MeshStandardMaterial({ map, roughness });
   material.onBeforeCompile = shader => {
     // Measure each face in world units so a shared texture keeps its scale on instanced boxes.
     shader.uniforms.paintRepeat = { value: new THREE.Vector2(...repeat) };
@@ -196,47 +185,6 @@ export function painted(surface: Surface): THREE.MeshStandardMaterial {
   };
   materials.set(surface, material);
   return material;
-}
-
-let foliageCard: THREE.MeshStandardMaterial | undefined;
-export function leafCard(): THREE.MeshStandardMaterial {
-  if (foliageCard) return foliageCard;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext('2d')!;
-  const random = seededRandom(61538);
-  context.strokeStyle = '#898370';
-  context.lineWidth = 3.4;
-  context.beginPath();
-  context.moveTo(63, 124);
-  context.quadraticCurveTo(52, 79, 77, 13);
-  context.stroke();
-  for (let index = 0; index < 19; index++) {
-    const side = index % 2 ? 1 : -1;
-    const height = 22 + index * 4.3 + random() * 13;
-    const length = 8 + random() * 19;
-    context.save();
-    context.translate(61 + side * (9 + random() * 21), height);
-    context.rotate(side * (0.41 + random() * 0.65));
-    const shade = Math.floor(139 + random() * 103);
-    context.fillStyle = gray(shade);
-    context.beginPath();
-    context.moveTo(0, length * 0.62);
-    context.bezierCurveTo(-12, 2, -8, -length * 0.46, -1, -length);
-    context.bezierCurveTo(10, -length * 0.56, 12, 0, 0, length * 0.62);
-    context.fill();
-    context.strokeStyle = gray(Math.min(255, shade + 33), 0.62);
-    context.lineWidth = 1.3;
-    context.beginPath();
-    context.moveTo(0, length * 0.41);
-    context.quadraticCurveTo(-2, 0, -1, -length * 0.72);
-    context.stroke();
-    context.restore();
-  }
-  foliageCard = new THREE.MeshStandardMaterial({
-    map: canvasTexture(canvas), side: THREE.DoubleSide, alphaTest: 0.4, roughness: 0.94,
-  });
-  return foliageCard;
 }
 
 let glow: THREE.MeshBasicMaterial | undefined;

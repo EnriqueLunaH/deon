@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { townhouse } from '../diorama/architecture';
 import { Model, seededRandom } from '../diorama/model';
-import { createMarketRow, createTram, planter, tree } from '../diorama/neighborhood';
+import { createMarketRow, createTram, planter } from '../diorama/neighborhood';
 import { contactShade, streetlamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
+import { shrub, tree, type TreePalette } from '../diorama/vegetation';
 import { createWorktable, tableSize } from './worktable';
 
 const blockCount = 4;
@@ -31,7 +32,12 @@ const concrete = 0xb8aa94;
 const path = 0xd6be9c;
 const darkMetal = 0x3a5650;
 const wood = 0x8c5f48;
-const hedge = 0x68845a;
+const fallenLeaves: Record<TreePalette, number[]> = {
+  spring: [0x698c55, 0x87a15e, 0xa2a66b],
+  azure: [0x4d866e, 0x679879, 0x9aab6b],
+  autumn: [0xbc783d, 0xd99644, 0xe4b460],
+  blossom: [0xbb7770, 0xd4988a, 0xe0b09a],
+};
 
 function bench(model: Model, obstacles: Footprint[], x: number, z: number, reverse = false): void {
   const back = reverse ? -1 : 1;
@@ -72,18 +78,18 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
   ground.ground(0xac9280, 0, 0.049, 13.2, 6.63, 0.34, painted('pavers'));
   ground.finish();
 
-  const trees: [number, number, number, boolean][] = [
-    [-4.2, -3.7, 1.74, true], [12.5, 3.6, 1.92, true], [-8.6, -10.8, 2.23, true],
-    [12.1, -9.6, 1.97, false], [-13.7, -14.1, 2.1, false], [13.4, -17, 2.4, true],
-    [-8, 5, 2.45, true], [9, 4.7, 2.51, false], [-15.2, 1.9, 1.96, false],
-    [15.5, -0.2, 2.22, false], [-17.5, -22, 2.43, false], [18.1, -20.2, 2.53, false],
-    [-24.4, -9.5, 2.71, true], [22.2, -6.4, 2.66, false], [23.5, 14.9, 2.71, true],
-    [-21.6, 13.2, 2.8, false], [-11.6, 21.5, 2.59, false], [11.6, 21.7, 2.75, true],
+  const trees: [number, number, number, TreePalette][] = [
+    [-4.2, -3.7, 1.74, 'blossom'], [12.5, 3.6, 1.92, 'autumn'], [-8.6, -10.8, 2.23, 'azure'],
+    [12.1, -9.6, 1.97, 'azure'], [-13.7, -14.1, 2.1, 'spring'], [13.4, -17, 2.4, 'autumn'],
+    [-8, 5, 2.45, 'autumn'], [9, 4.7, 2.51, 'spring'], [-15.2, 1.9, 1.96, 'spring'],
+    [15.5, -0.2, 2.22, 'spring'], [-17.5, -22, 2.43, 'azure'], [18.1, -20.2, 2.53, 'spring'],
+    [-24.4, -9.5, 2.71, 'blossom'], [22.2, -6.4, 2.66, 'azure'], [23.5, 14.9, 2.71, 'spring'],
+    [-21.6, 13.2, 2.8, 'azure'], [-11.6, 21.5, 2.59, 'spring'], [11.6, 21.7, 2.75, 'autumn'],
   ];
-  for (const [x, z, scale, flowering] of trees) {
-    tree(model, x, lawnHeight, z, scale, flowering, true);
+  for (const [x, z, scale, palette] of trees) {
+    tree(model, x, lawnHeight, z, scale, palette);
     obstacles.push({ x, z, width: 0.37 * scale, depth: 0.37 * scale });
-    const scatter = flowering ? [0xbb7770, 0xd4988a, 0xe0b09a] : [0x698c55, 0x87a15e, 0xa2a66b];
+    const scatter = fallenLeaves[palette];
     for (let index = 0; index < 21; index++) {
       const angle = random() * Math.PI * 2;
       const distance = (0.31 + random() * 0.7) * scale;
@@ -91,7 +97,7 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
       const dz = z + Math.sin(angle) * distance;
       // Fallen leaves can sit over the stone paths as well as the lawn.
       model.part('leaf', scatter[index % scatter.length], [dx, 0.066, dz],
-        [0.055 + random() * 0.11, 0.019, 0.039 + random() * 0.065], [0, angle, 0], false);
+        [0.055 + random() * 0.11, 1, 0.039 + random() * 0.065], [0, angle, 0], false);
     }
   }
   for (const [x, z] of [[-5.5, -8.2], [5.4, -9.9], [-4.4, 4.9], [4.4, 4.9]]) {
@@ -124,11 +130,13 @@ function park(parent: THREE.Group, obstacles: Footprint[]): THREE.Group {
   for (const side of [-1, 1]) {
     for (let index = 0; index < 13; index++) {
       const x = side * (4.45 + index * 2.36);
-      model.box(hedge, x, 0.4, 36.5, 2.32, 0.67, 0.89);
-      for (let tuft = 0; tuft < 6; tuft++) {
-        const color = [0x59834c, 0x769450, 0x8fa560][tuft % 3];
-        model.part('leaf', color, [x + (tuft - 2.5) * 0.38, 0.69 + random() * 0.13, 36.5],
-          [0.62, 0.43, 0.95], [0, random() * 3, 0]);
+      for (let tuft = -1; tuft <= 1; tuft++) {
+        const yaw = random() * Math.PI * 2;
+        const offset = x + tuft * 0.78;
+        const z = 36.5 + (random() - 0.5) * 0.15;
+        shrub(model, offset, 0.35, z, [1.1, 0.94, 0.96], yaw);
+        shrub(model, offset + 0.13, 0.64 + random() * 0.13, z, [0.78, 0.67, 0.75], yaw + 0.9,
+          (index + tuft) % 4 === 0 ? 'azure' : 'spring');
       }
     }
     obstacles.push({ x: side * 18.6, z: 36.5, width: 30.5, depth: 0.88 });
@@ -205,7 +213,8 @@ function createBlocks(parent: THREE.Group, obstacles: Footprint[]): void {
         const treeX = x + side * (5.5 + random() * 1.05);
         const treeZ = z + side * (5.4 + random() * 2);
         const scale = 1.53 + random() * 0.83;
-        tree(details, treeX, 0.095, treeZ, scale, random() > 0.73);
+        const tint = random();
+        tree(details, treeX, 0.095, treeZ, scale, tint > 0.85 ? 'autumn' : tint > 0.55 ? 'azure' : 'spring');
         obstacles.push({ x: treeX, z: treeZ, width: 0.28 * scale, depth: 0.28 * scale });
         const lampX = x + side * (edge - 1.16);
         const lampZ = z - side * (edge - 1.15);
