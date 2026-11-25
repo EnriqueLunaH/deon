@@ -14,6 +14,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     button.type = 'button';
     button.className = 'inventory-item';
     button.dataset.kind = item.kind;
+    if (item.kind === 'sensor') button.dataset.sensor = item.sensor;
     button.title = name;
     button.addEventListener('click', () => equip(item));
 

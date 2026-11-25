@@ -161,6 +161,7 @@ export function startGame(canvas: HTMLCanvasElement): void {
     const delta = lastFrame === undefined ? 0 : Math.min((time - lastFrame) / 1000, 0.1);
     lastFrame = time;
     player.update(delta);
+    workbench.advanceCircuit(time);
     useBoard.toggleAttribute('hidden', !nearTable());
     if (motion.matches && !needsRender && lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
 

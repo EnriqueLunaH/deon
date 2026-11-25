@@ -12,13 +12,20 @@ export const partColors = {
 
 export type PartColor = keyof typeof partColors;
 const colors = Object.keys(partColors) as PartColor[];
-const resistanceValues = [330, 1000] as const;
+const resistanceValues = [330, 1000, 10000] as const;
+const capacitanceValues = [100, 1000] as const;
 export type Resistance = typeof resistanceValues[number];
+export type Capacitance = typeof capacitanceValues[number];
+export type SensorType = 'light' | 'temperature';
 export type StockItem =
   | { readonly kind: 'jumper'; readonly color: PartColor }
   | { readonly kind: 'led'; readonly color: PartColor }
   | { readonly kind: 'resistor'; readonly ohms: Resistance }
-  | { readonly kind: 'pushbutton' };
+  | { readonly kind: 'pushbutton' }
+  | { readonly kind: 'diode' }
+  | { readonly kind: 'capacitor'; readonly microfarads: Capacitance }
+  | { readonly kind: 'transistor' }
+  | { readonly kind: 'sensor'; readonly sensor: SensorType };
 export type WorkbenchTool = StockItem | { readonly kind: 'supply' };
 export type InventoryItem = WorkbenchTool | { readonly kind: 'breadboard'; readonly model: BreadboardId };
 
@@ -27,6 +34,11 @@ const stockItems: readonly StockItem[] = [
   ...colors.map(color => ({ kind: 'led' as const, color })),
   ...resistanceValues.map(ohms => ({ kind: 'resistor' as const, ohms })),
   { kind: 'pushbutton' },
+  { kind: 'diode' },
+  ...capacitanceValues.map(microfarads => ({ kind: 'capacitor' as const, microfarads })),
+  { kind: 'transistor' },
+  { kind: 'sensor', sensor: 'light' },
+  { kind: 'sensor', sensor: 'temperature' },
 ];
 export const inventoryItems: readonly InventoryItem[] = [
   { kind: 'breadboard', model: '400' },
@@ -37,7 +49,7 @@ export const inventoryItems: readonly InventoryItem[] = [
 ];
 
 export function resistanceLabel(ohms: Resistance): string {
-  return ohms === 1000 ? '1 kΩ' : `${ohms} Ω`;
+  return ohms >= 1000 ? `${ohms / 1000} kΩ` : `${ohms} Ω`;
 }
 
 export function itemLabel(item: InventoryItem): string {
@@ -45,13 +57,20 @@ export function itemLabel(item: InventoryItem): string {
   if (item.kind === 'supply') return 'Power supply';
   if (item.kind === 'pushbutton') return 'Pushbutton';
   if (item.kind === 'resistor') return `${resistanceLabel(item.ohms)} resistor`;
+  if (item.kind === 'diode') return '1N4148 diode';
+  if (item.kind === 'capacitor') return `${item.microfarads} µF capacitor`;
+  if (item.kind === 'transistor') return '2N3904 NPN transistor';
+  if (item.kind === 'sensor') return item.sensor === 'light' ? 'LDR light sensor' : '10 kΩ NTC thermistor';
   return `${partColors[item.color].name} ${item.kind === 'led' ? 'LED' : 'jumper'}`;
 }
 
 export function itemKey(item: InventoryItem): string {
   if (item.kind === 'breadboard') return `breadboard-${item.model}`;
-  if (item.kind === 'supply' || item.kind === 'pushbutton') return item.kind;
-  return `${item.kind}-${item.kind === 'resistor' ? item.ohms : item.color}`;
+  if (item.kind === 'resistor') return `resistor-${item.ohms}`;
+  if (item.kind === 'capacitor') return `capacitor-${item.microfarads}`;
+  if (item.kind === 'sensor') return `sensor-${item.sensor}`;
+  if (item.kind === 'led' || item.kind === 'jumper') return `${item.kind}-${item.color}`;
+  return item.kind;
 }
 
 export class PartInventory {

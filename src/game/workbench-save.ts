@@ -1,4 +1,5 @@
-import { Breadboard, breadboardIds, defaultBreadboardId, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
+import { Breadboard, breadboardIds, createPart, defaultBreadboardId, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
+import { environmentRanges, type CircuitEnvironment } from './component-models';
 import { inventoryItems, itemKey, type PartInventory, type StockItem } from './inventory';
 import { currentLimitRange, defaultSupplySettings, type SupplySettings } from './power-supply';
 import { voltageRange } from './voltage-knob';
@@ -36,6 +37,7 @@ interface SavedPart {
   item: string;
   first: number;
   second: number;
+  third?: number;
 }
 
 interface WorkbenchSave {
@@ -43,6 +45,7 @@ interface WorkbenchSave {
   parts: SavedPart[];
   leads: { positive?: number; negative?: number };
   supply: SupplySettings;
+  environment: CircuitEnvironment;
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -60,7 +63,7 @@ function restorePart(contacts: readonly Contact[], value: unknown): BoardPart | 
   const first = contactAt(contacts, saved.first);
   const second = contactAt(contacts, saved.second);
   if (!item || !first || !second) return;
-  return item.kind === 'led' ? { ...item, anode: first, cathode: second } : { ...item, from: first, to: second };
+  return createPart(item, first, second, contactAt(contacts, saved.third));
 }
 
 function validSetting(value: unknown, min: number, max: number): number | undefined {
@@ -95,6 +98,11 @@ export function loadWorkbench(inventory: PartInventory, layout: BreadboardLayout
   settings.voltage = voltage ?? settings.voltage;
   settings.currentLimit = currentLimit ?? settings.currentLimit;
   settings.enabled = supply?.enabled === true && voltage !== undefined && currentLimit !== undefined;
+  const environment = record(saved.environment);
+  for (const key of ['lux', 'celsius'] as const) {
+    const range = environmentRanges[key];
+    board.environment[key] = validSetting(environment?.[key], range.min, range.max) ?? range.initial;
+  }
   return { board, settings };
 }
 
@@ -102,15 +110,16 @@ export function saveWorkbench(board: Breadboard, settings: SupplySettings): bool
   const contactIds = new Map(board.layout.contacts.map((contact, index) => [contact, index]));
   const parts: SavedPart[] = [];
   for (const part of board.parts) {
-    const [a, b] = partContacts(part);
+    const [a, b, c] = partContacts(part);
     const first = contactIds.get(a);
     const second = contactIds.get(b);
-    if (first === undefined || second === undefined) return false;
-    parts.push({ item: itemKey(part), first, second });
+    const third = c && contactIds.get(c);
+    if (first === undefined || second === undefined || (c && third === undefined)) return false;
+    parts.push({ item: itemKey(part), first, second, third });
   }
   const { positive, negative } = board.leads;
   const data: WorkbenchSave = {
-    version, parts, supply: settings,
+    version, parts, supply: settings, environment: board.environment,
     leads: {
       positive: positive && contactIds.get(positive),
       negative: negative && contactIds.get(negative),

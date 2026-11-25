@@ -71,6 +71,19 @@
         <div class="breadboard-viewport">
           <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select."></div>
         </div>
+        <section id="sensor-environment" aria-labelledby="sensor-environment-title" hidden>
+          <h2 id="sensor-environment-title">Sensor environment</h2>
+          <div data-environment="lux">
+            <label for="sensor-lux">Light level</label>
+            <input id="sensor-lux" type="range" step="0.05" />
+            <output for="sensor-lux"></output>
+          </div>
+          <div data-environment="celsius">
+            <label for="sensor-celsius">Temperature</label>
+            <input id="sensor-celsius" type="range" step="1" />
+            <output for="sensor-celsius"></output>
+          </div>
+        </section>
         <p id="breadboard-status" role="status"></p>
         <div id="contact-tooltip" role="tooltip" hidden>
           <strong class="contact-tooltip-name" aria-hidden="true"></strong>
@@ -90,6 +103,10 @@
           <button type="button" data-filter="jumper" aria-pressed="false">Jumpers</button>
           <button type="button" data-filter="led" aria-pressed="false">LEDs</button>
           <button type="button" data-filter="resistor" aria-pressed="false">Resistors</button>
+          <button type="button" data-filter="diode" aria-pressed="false">Diodes</button>
+          <button type="button" data-filter="capacitor" aria-pressed="false">Capacitors</button>
+          <button type="button" data-filter="transistor" aria-pressed="false">Transistors</button>
+          <button type="button" data-filter="sensor" aria-pressed="false">Sensors</button>
           <button type="button" data-filter="pushbutton" aria-pressed="false">Switches</button>
           <button type="button" data-filter="supply" aria-pressed="false">Power</button>
         </div>

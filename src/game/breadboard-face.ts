@@ -1,4 +1,4 @@
-import { partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Jumper, type Led, type Pushbutton, type Resistor } from './breadboard';
+import { partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
 import { partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
@@ -110,10 +110,15 @@ export function pickBreadboardPart(ctx: CanvasRenderingContext2D, parts: readonl
   for (let i = parts.length - 1; i >= 0; i--) {
     const part = parts[i];
     if (part.kind === 'jumper') continue;
+    if (part.kind === 'transistor') {
+      const center = transistorCenter(part);
+      if (Math.hypot(x - center.x, y - center.y) <= 15) return part;
+      continue;
+    }
     const [from, to] = partContacts(part);
     const px = x - (from.x + to.x) / 2;
     const py = y - (from.y + to.y) / 2;
-    if (part.kind === 'led') {
+    if (part.kind === 'led' || part.kind === 'sensor') {
       if (Math.hypot(px, py) <= 11) return part;
       continue;
     }
@@ -251,6 +256,110 @@ function drawPushbutton(ctx: CanvasRenderingContext2D, part: Pushbutton, selecte
   ctx.restore();
 }
 
+function finishBody(ctx: CanvasRenderingContext2D, color: string, selected: boolean): void {
+  if (selected) {
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#65c4ac';
+    ctx.stroke();
+  }
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = '#26332e';
+  ctx.stroke();
+}
+
+function bodyText(ctx: CanvasRenderingContext2D, text: string, color: string, x = 0, y = 0): void {
+  ctx.fillStyle = color;
+  ctx.font = 'bold 8px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y);
+}
+
+function drawPassive(ctx: CanvasRenderingContext2D, part: Diode | Capacitor | Sensor, selected: boolean): void {
+  const [first, second] = partContacts(part);
+  const dx = second.x - first.x;
+  const dy = second.y - first.y;
+  const angle = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(first.x + dx / 2, first.y + dy / 2);
+  ctx.rotate(angle);
+  drawPins(ctx, Math.hypot(dx, dy) / 2);
+  ctx.beginPath();
+  if (part.kind === 'diode') {
+    ctx.roundRect(-12, -4.5, 24, 9, 3);
+    finishBody(ctx, '#e69a4e', selected);
+    ctx.fillStyle = '#26332e';
+    ctx.fillRect(5, -4, 3.5, 8);
+    ctx.fillStyle = '#ffe0a5';
+    ctx.fillRect(-8, -2.5, 9, 1.4);
+  } else if (part.kind === 'capacitor') {
+    ctx.roundRect(-12, -9, 24, 18, 4);
+    finishBody(ctx, '#284b66', selected);
+    ctx.fillStyle = '#b7cbd3';
+    ctx.fillRect(6, -7.5, 3.5, 15);
+    bodyText(ctx, '+', '#e4f4fa', -7);
+    ctx.rotate(Math.abs(angle) > Math.PI / 2 ? Math.PI : 0);
+    bodyText(ctx, `${part.microfarads}µF`, '#243d4c', 0, -14);
+  } else {
+    ctx.arc(0, 0, 9, 0, 2 * Math.PI);
+    if (part.sensor === 'light') {
+      finishBody(ctx, '#ecc98b', selected);
+      ctx.beginPath();
+      ctx.moveTo(-5, 3);
+      ctx.lineTo(-5, -3);
+      ctx.lineTo(-2, -3);
+      ctx.lineTo(-2, 3);
+      ctx.lineTo(1, 3);
+      ctx.lineTo(1, -3);
+      ctx.lineTo(4, -3);
+      ctx.lineTo(4, 3);
+      ctx.strokeStyle = '#95562d';
+      ctx.stroke();
+    } else {
+      finishBody(ctx, '#557daa', selected);
+      ctx.rotate(-angle);
+      bodyText(ctx, 'NTC', '#f0f9ff');
+    }
+  }
+  ctx.restore();
+}
+
+function transistorCenter(part: Transistor): { x: number; y: number } {
+  const { emitter, base, collector } = part;
+  const dx = collector.x - emitter.x;
+  const dy = collector.y - emitter.y;
+  const span = Math.hypot(dx, dy);
+  const side = dx < 0 ? -1 : 1;
+  return {
+    x: (emitter.x + base.x + collector.x) / 3 + side * 16 * dy / span,
+    y: (emitter.y + base.y + collector.y) / 3 - side * 16 * dx / span,
+  };
+}
+
+function drawTransistor(ctx: CanvasRenderingContext2D, part: Transistor, selected: boolean): void {
+  const center = transistorCenter(part);
+  ctx.save();
+  ctx.translate(center.x, center.y);
+  ctx.beginPath();
+  partContacts(part).forEach((contact, index) => {
+    ctx.moveTo(contact.x - center.x, contact.y - center.y);
+    ctx.lineTo((index - 1) * 6, 4);
+  });
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#4e5a55';
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#d6ddd5';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(-13, -10, 26, 17, [8, 8, 2, 2]);
+  finishBody(ctx, '#34443f', selected);
+  bodyText(ctx, '3904', '#e7f4ec', 0, -1);
+  ctx.restore();
+}
+
 export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback, selected?: BoardPart): void {
   ctx.lineCap = 'round';
   for (const part of board.parts) {
@@ -260,6 +369,8 @@ export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadb
     if (part.kind === 'led') drawLed(ctx, part, part === selected, power.branchCurrents.get(part) ?? 0);
     if (part.kind === 'resistor') drawResistor(ctx, part, part === selected);
     if (part.kind === 'pushbutton') drawPushbutton(ctx, part, part === selected, board.isPressed(part));
+    if (part.kind === 'diode' || part.kind === 'capacitor' || part.kind === 'sensor') drawPassive(ctx, part, part === selected);
+    if (part.kind === 'transistor') drawTransistor(ctx, part, part === selected);
   }
   for (const [contact, color] of [[board.leads.positive, '#b43c36'], [board.leads.negative, '#283530']] as const) {
     if (!contact) continue;

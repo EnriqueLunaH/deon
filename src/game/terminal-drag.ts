@@ -54,7 +54,6 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, getL
 
   function preview(gesture: Drag): void {
     const { contact, point } = location(gesture.x, gesture.y);
-    const anchor = partContacts(gesture.move.part)[1 - gesture.move.terminal];
     const end = contact ?? point;
     const valid = contact && handlers.accepts(gesture.move, contact);
     ctx.clearRect(0, 0, overlay.width, overlay.height);
@@ -62,8 +61,11 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, getL
     ctx.lineWidth = 2.5;
     ctx.setLineDash([5, 4]);
     ctx.beginPath();
-    ctx.moveTo(anchor.x, anchor.y);
-    ctx.lineTo(end.x, end.y);
+    partContacts(gesture.move.part).forEach((anchor, index) => {
+      if (index === gesture.move.terminal) return;
+      ctx.moveTo(anchor.x, anchor.y);
+      ctx.lineTo(end.x, end.y);
+    });
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();

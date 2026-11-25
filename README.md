@@ -28,39 +28,46 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-The inventory opens on the right and contains jumpers and LEDs in seven
-colors, 330 Ω and 1 kΩ resistors, pushbuttons, breadboards, and the power supply.
+The inventory opens on the right. It contains jumpers and LEDs in seven
+colors, 330 Ω, 1 kΩ and 10 kΩ resistors, pushbuttons, diodes, capacitors,
+transistors, sensors, breadboards, and the power supply.
 Open **Breadboards** and select a model to put it on the worktable.
 
 - **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)
 - **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)
 - **840-point** has 64 columns and four 50-contact power rails, each split into two independent 25-contact halves. Bridge the halves with a jumper when you want power on both. [K&H RH-21](https://www.kandh.com.tw/uploadfiles/592/Products/Electronic-Training-Equipment-and-Breadboard-Accessories/Breadboard-Accessories-EN/_en_rh-series-kh-102_11501.pdf)
 
-Choose a component in the inventory to equip it. On the breadboard, select two
-free contacts to place a jumper or resistor. The highlighted contacts show
-where the resistor can reach. Resistors work in either orientation. To place
-an LED, select its anode (+) first and then its cathode (−). Select either
-terminal of a placed part and choose **Delete** to return it to its inventory slot.
+Choose a component in the inventory to equip it, then select free contacts
+for the indicated terminals. Highlights show the contacts within reach.
+Select a terminal of a placed part and choose **Delete** to return it to inventory.
+
+- **1N4148 diode.** Place the anode first and the banded cathode second. The junction conducts forward and blocks in reverse. [Nexperia 1N4148 datasheet](https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf)
+- **100 µF and 1000 µF capacitors.** Place the positive terminal before the striped negative terminal. Put 1000 µF in series with 1 kΩ for a one-second RC time constant. Use **V⎓** across the capacitor to watch it charge or discharge. [Texas Instruments on RC circuits](https://www.ti.com/content/dam/videos/external-videos/en-us/4/3816841626001/6119035031001.mp4/subassets/passive_components_and_circuits_2.pdf)
+- **2N3904 NPN transistor.** Place emitter, base and collector in that order. Connect the emitter to the negative rail, drive the base through a resistor, and connect the load from the positive rail to the collector. **DC readings** shows the current into each pin. [onsemi 2N3904 datasheet](https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf)
+- **LDR and 10 kΩ NTC thermistor.** Each works in either orientation. Use the **Sensor environment** sliders to change light or temperature, and a 10 kΩ resistor to build a divider. **DC readings** also shows the sensor resistance. [Adafruit photocell divider](https://learn.adafruit.com/photocells/using-a-photocell/) · [Vishay NTC thermistor datasheet](https://www.vishay.com/docs/29049/ntcle100.pdf)
+
+The simulator uses piecewise-linear semiconductor models, ideal capacitor
+charge and discharge with a polarity check, and resistance curves for the sensors.
 Use **Select** to pick a component, jumper, or supply lead before choosing
 **Delete**. Click an empty area to clear the selection, or press Escape to
 exit Select. Delete and Backspace act on the selection in this mode and on
 the focused contact during ordinary editing.
 
-In **Select**, drag either terminal of a jumper, LED, resistor, or pushbutton
-to a free contact. The other terminal stays in place. You can also focus a
+In **Select**, drag a terminal of any placed component to a free contact.
+Its other terminals stay in place. You can also focus a
 terminal, press **M**, and select a destination with the arrow keys and Enter.
-A move preserves LED polarity and inventory counts. Undo restores the old
+A move preserves pin roles and inventory counts. Undo restores the old
 contact and the browser saves the result.
 
 Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
-placements, removals, lead changes and power supply adjustments. A knob
-drag or a numeric edit is undone in one step.
+placements, removals, lead changes, and supply or sensor adjustments. A drag
+or a numeric edit is undone in one step.
 
 The browser automatically saves the active breadboard and each model's circuit,
-supply lead connections, and supply settings. Installed parts on every board
+supply lead connections, supply settings, and sensor environment. Installed parts on every board
 count against the shared inventory. Reload the game at the same address in the
-same browser to resume. Momentary pushbuttons start released and Undo starts
-a new history after a reload.
+same browser to resume. Capacitors start discharged, momentary pushbuttons
+start released, and Undo starts a new history after a reload.
 
 Place a normally open **Pushbutton** from **Switches** by selecting two
 highlighted contacts two to six hole spacings apart. Hold the cap with the
@@ -79,12 +86,11 @@ using an ideal voltmeter. The continuity and voltage readings update as
 you hold and release a pushbutton.
 
 In **DC readings**, select a contact to read its voltage relative to the
-negative output. Select either terminal of a resistor or LED to also
-read its branch current and direction. Floating contacts have no
-referenced voltage.
+negative output and the current through the associated component. Use
+**V⎓** to measure between two contacts in the same floating circuit.
 
 Open **Problems** to check for shorts, incomplete supply connections,
-isolated terminals, terminals on the same node, and reverse-biased LEDs.
+isolated terminals, terminals on the same node, and polarity issues.
 Select a diagnostic to highlight its contacts. If you expect a pushbutton
 to turn an LED on while pressed, expand **Test an LED with a pushbutton**,
 choose the parts, and run the test. It simulates both switch positions

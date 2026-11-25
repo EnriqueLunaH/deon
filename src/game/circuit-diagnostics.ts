@@ -1,6 +1,7 @@
 import { Breadboard, partContacts, type Contact, type Led, type Pushbutton } from './breadboard';
+import { capacitorRatedVoltage } from './component-models';
 import { itemLabel } from './inventory';
-import { readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 
 export interface CircuitDiagnostic {
   readonly code: string;
@@ -114,11 +115,13 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
 
   for (const part of parts) {
     const ends = partContacts(part);
-    const [first, second] = ends;
     const name = itemLabel(part);
-    if (nets.of(first) === nets.of(second)) {
+    const shared = ends.flatMap((first, index) => ends.slice(index + 1)
+      .filter(second => nets.of(first) === nets.of(second)).map(second => [first, second] as const));
+    if (shared.length) {
+      const [first, second] = shared[0];
       issues.push({
-        code: 'NET001', severity: 'warning', title: `${name} has both terminals on the same node`,
+        code: 'NET001', severity: 'warning', title: `${name} has ${part.kind === 'transistor' ? 'pins' : 'both terminals'} on the same node`,
         detail: 'Use separate strips or remove the jumper path joining the terminals.',
         contacts: trace(fixedWires, first, second) ?? ends,
       });
@@ -133,13 +136,30 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
         contacts: path,
       });
     }
-    if (part.kind === 'led') {
-      const a = power.nodeVoltages.get(part.anode.strip);
-      const k = power.nodeVoltages.get(part.cathode.strip);
-      if (a !== undefined && k !== undefined && a < k - 0.001) {
+    if (part.kind === 'led' || part.kind === 'diode') {
+      const drop = measureVoltage(board, power, part.anode, part.cathode);
+      if (drop !== undefined && drop < -0.001) {
         issues.push({
-          code: 'LED001', severity: 'warning', title: `${name} is reverse-biased`,
-          detail: 'Its cathode is at a higher voltage than its anode. Check the LED orientation and supply polarity.',
+          code: part.kind === 'led' ? 'LED001' : 'DIO001',
+          severity: part.kind === 'led' ? 'warning' : 'info', title: `${name} is reverse-biased`,
+          detail: 'Its cathode is at a higher voltage than its anode. The junction is blocking current.',
+          contacts: ends,
+        });
+      }
+    }
+    if (part.kind === 'capacitor') {
+      const drop = measureVoltage(board, power, part.from, part.to);
+      if (drop !== undefined && drop < -0.05) {
+        issues.push({
+          code: 'CAP001', severity: 'warning', title: `${name} has reversed polarity`,
+          detail: 'Connect the positive terminal to the higher potential. Reverse voltage can damage an electrolytic capacitor.',
+          contacts: ends,
+        });
+      }
+      if (drop !== undefined && drop > capacitorRatedVoltage) {
+        issues.push({
+          code: 'CAP002', severity: 'warning', title: `${name} exceeds its voltage rating`,
+          detail: `The measured voltage is ${drop.toFixed(2)} V. Use a capacitor rated above the applied voltage.`,
           contacts: ends,
         });
       }
@@ -153,7 +173,7 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
   } else if (power.mode === 'CC' && !power.shorted) {
     issues.push({
       code: 'PWR004', severity: 'info', title: 'Supply is limiting current',
-      detail: `The output has reduced to ${power.voltage.toFixed(2)} V to stay within ${settings.currentLimit} mA.`,
+      detail: `The output is adjusting its voltage to stay within ${settings.currentLimit} mA.`,
       contacts: [positive, negative].filter(contact => contact !== undefined),
     });
   }
@@ -170,8 +190,12 @@ export function testPushbutton(board: Breadboard, settings: SupplySettings, butt
     };
   }
   // The test owns a separate switch state and uses the configured setpoints.
-  const copy = new Breadboard();
-  for (const part of board.parts) copy.insertPart(part);
+  const copy = new Breadboard(board.layout);
+  Object.assign(copy.environment, board.environment);
+  for (const part of board.parts) {
+    copy.insertPart(part);
+    if (part.kind === 'capacitor') copy.setChargeVoltage(part, board.chargeVoltage(part));
+  }
   copy.connectLead('positive', positive);
   copy.connectLead('negative', negative);
   const testSettings = { ...settings, enabled: true };
@@ -196,10 +220,16 @@ export function testPushbutton(board: Breadboard, settings: SupplySettings, butt
       if (current > 0) addEdge(path, first, second);
       if (current < 0) addEdge(path, second, first);
     }
+    for (const [part, [emitter, , collector]] of released.transistorCurrents) {
+      if (collector > 0 && emitter < 0) addEdge(path, part.collector, part.emitter);
+    }
+    const supplyPath = trace(path, positive, led.anode);
     return {
       code: 'SW003', severity: 'warning', title: 'LED is already on with the button released',
-      detail: `${readings} A powered path bypasses this button. Move the button into the LED path.`,
-      contacts: [...new Set([...partContacts(led), ...(trace(path, positive, led.anode) ?? []),
+      detail: `${readings} ${supplyPath
+        ? 'A powered path bypasses this button. Check where the button connects to the LED path.'
+        : 'Check for stored charge or another path feeding the LED while the button is released.'}`,
+      contacts: [...new Set([...partContacts(led), ...(supplyPath ?? []),
         ...(trace(path, led.cathode, negative) ?? []), ...partContacts(button)])],
     };
   }

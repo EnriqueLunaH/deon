@@ -62,7 +62,8 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
     const button = switches[switchSelect.selectedIndex];
     const led = leds[ledSelect.selectedIndex];
     if (!latest || !button || !led) return;
-    if (!cachedTest || cachedTest.button !== button || cachedTest.led !== led) {
+    if (!cachedTest || cachedTest.button !== button || cachedTest.led !== led ||
+        latest.board.parts.some(part => part.kind === 'capacitor')) {
       cachedTest = { button, led, diagnostic: testPushbutton(latest.board, latest.settings, button, led) };
     }
     result.replaceChildren(row(cachedTest.diagnostic));
