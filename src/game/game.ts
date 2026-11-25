@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { canvasTexture } from '../diorama/model';
-import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts } from './breadboard-face';
+import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
 import { PartInventory } from './inventory';
@@ -38,12 +38,10 @@ export function startGame(canvas: HTMLCanvasElement): void {
 
   let needsRender = true;
   const face = createFaceCanvas();
-  drawBreadboardFace(face.getContext('2d')!);
   const worldFace = createFaceCanvas();
   const worldContext = worldFace.getContext('2d')!;
-  worldContext.drawImage(face, 0, 0);
   const boardTexture = canvasTexture(worldFace);
-  addBreadboardToWorktable(city.worktable, boardTexture);
+  const updateBoardLayout = addBreadboardToWorktable(city.worktable, boardTexture);
   const powerSupply = addPowerSupplyToWorktable(city.worktable);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
@@ -51,9 +49,15 @@ export function startGame(canvas: HTMLCanvasElement): void {
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
   const inventory = new PartInventory();
   const workbench = mountBreadboardPanel(dialog, face, inventory, (board, power, setVoltage) => {
+    if (updateBoardLayout(board.layout)) {
+      boardTexture.dispose();
+      worldFace.width = face.width;
+      worldFace.height = face.height;
+      sun.shadow.needsUpdate = true;
+    }
     worldContext.drawImage(face, 0, 0);
     drawBreadboardParts(worldContext, board, power);
-    powerSupply.update(power, board.leads, setVoltage);
+    powerSupply.update(power, board.leads, setVoltage, board.layout);
     boardTexture.needsUpdate = true;
     needsRender = true;
   });

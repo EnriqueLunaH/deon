@@ -1,16 +1,17 @@
-import { breadboardFace, type Breadboard, type Pushbutton } from './breadboard';
+import type { Breadboard, Pushbutton } from './breadboard';
 
-export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, isSelecting: () => boolean,
+export function mountPushbuttonControls(grid: HTMLElement, isSelecting: () => boolean,
   onChange: () => void, onSelect: (part: Pushbutton) => void) {
   const controls = new Map<Pushbutton, { button: HTMLButtonElement; endpoints: string; release: () => boolean }>();
   const byButton = new Map<HTMLButtonElement, Pushbutton>();
 
-  function mount(part: Pushbutton) {
+  function mount(board: Breadboard, part: Pushbutton) {
+    const { width, height } = board.layout.face;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'breadboard-actuator';
-    button.style.left = `${50 * (part.from.x + part.to.x) / breadboardFace.width}%`;
-    button.style.top = `${50 * (part.from.y + part.to.y) / breadboardFace.height}%`;
+    button.style.left = `${50 * (part.from.x + part.to.x) / width}%`;
+    button.style.top = `${50 * (part.from.y + part.to.y) / height}%`;
     const endpoints = `pushbutton between ${part.from.label} and ${part.to.label}`;
     button.setAttribute('aria-keyshortcuts', 'Space Enter');
     grid.append(button);
@@ -83,7 +84,7 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
   return {
     releaseAll,
     partFor(button: HTMLButtonElement) { return byButton.get(button); },
-    render(selection?: Pushbutton) {
+    render(board: Breadboard, selection?: Pushbutton) {
       const installed = new Set(board.parts.filter(part => part.kind === 'pushbutton'));
       for (const [part, { button }] of controls) {
         if (installed.has(part)) continue;
@@ -92,7 +93,7 @@ export function mountPushbuttonControls(grid: HTMLElement, board: Breadboard, is
         byButton.delete(button);
       }
       for (const part of installed) {
-        const control = controls.get(part) ?? mount(part);
+        const control = controls.get(part) ?? mount(board, part);
         controls.set(part, control);
         control.button.title = `${isSelecting() ? 'Select' : 'Hold'} ${control.endpoints}`;
         control.button.setAttribute('aria-label', control.button.title);

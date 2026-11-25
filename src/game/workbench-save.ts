@@ -1,15 +1,36 @@
-import { Breadboard, contactRows, partContacts, type BoardPart, type Contact } from './breadboard';
+import { Breadboard, breadboardIds, defaultBreadboardId, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
 import { inventoryItems, itemKey, type PartInventory, type StockItem } from './inventory';
 import { currentLimitRange, defaultSupplySettings, type SupplySettings } from './power-supply';
 import { voltageRange } from './voltage-knob';
 
-const storageKey = 'deon.workbench';
+const activeBoardKey = 'deon.active-breadboard';
 const version = 1;
 
-// Version 1 addresses contacts by their index in this breadboard layout.
-const contacts = contactRows.flat();
-const contactIds = new Map(contacts.map((contact, index) => [contact, index]));
-const itemsByKey = new Map(inventoryItems.filter(item => item.kind !== 'supply').map(item => [itemKey(item), item]));
+const itemsByKey = new Map(inventoryItems
+  .filter(item => item.kind !== 'supply' && item.kind !== 'breadboard')
+  .map(item => [itemKey(item), item]));
+
+function storageKey(id: BreadboardId): string {
+  return id === defaultBreadboardId ? 'deon.workbench' : `deon.workbench.${id}`;
+}
+
+export function loadActiveBreadboard(): BreadboardId {
+  try {
+    const saved = window.localStorage.getItem(activeBoardKey);
+    return breadboardIds.find(id => id === saved) ?? defaultBreadboardId;
+  } catch {
+    return defaultBreadboardId;
+  }
+}
+
+export function saveActiveBreadboard(id: BreadboardId): boolean {
+  try {
+    window.localStorage.setItem(activeBoardKey, id);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 interface SavedPart {
   item: string;
@@ -28,16 +49,16 @@ function record(value: unknown): Record<string, unknown> | undefined {
   if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
 }
 
-function contactAt(id: unknown): Contact | undefined {
+function contactAt(contacts: readonly Contact[], id: unknown): Contact | undefined {
   if (typeof id === 'number' && Number.isInteger(id)) return contacts[id];
 }
 
-function restorePart(value: unknown): BoardPart | undefined {
+function restorePart(contacts: readonly Contact[], value: unknown): BoardPart | undefined {
   const saved = record(value);
   if (!saved || typeof saved.item !== 'string') return;
   const item: StockItem | undefined = itemsByKey.get(saved.item);
-  const first = contactAt(saved.first);
-  const second = contactAt(saved.second);
+  const first = contactAt(contacts, saved.first);
+  const second = contactAt(contacts, saved.second);
   if (!item || !first || !second) return;
   return item.kind === 'led' ? { ...item, anode: first, cathode: second } : { ...item, from: first, to: second };
 }
@@ -46,12 +67,12 @@ function validSetting(value: unknown, min: number, max: number): number | undefi
   if (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max) return value;
 }
 
-export function loadWorkbench(inventory: PartInventory): { board: Breadboard; settings: SupplySettings } {
-  const board = new Breadboard();
+export function loadWorkbench(inventory: PartInventory, layout: BreadboardLayout): { board: Breadboard; settings: SupplySettings } {
+  const board = new Breadboard(layout);
   const settings = { ...defaultSupplySettings };
   let saved: Record<string, unknown> | undefined;
   try {
-    const raw = window.localStorage.getItem(storageKey);
+    const raw = window.localStorage.getItem(storageKey(layout.id));
     if (raw !== null) saved = record(JSON.parse(raw));
   } catch {
     return { board, settings };
@@ -60,13 +81,13 @@ export function loadWorkbench(inventory: PartInventory): { board: Breadboard; se
 
   if (Array.isArray(saved.parts)) {
     for (const value of saved.parts) {
-      const part = restorePart(value);
+      const part = restorePart(layout.contacts, value);
       if (part && inventory.count(part) && board.insertPart(part)) inventory.take(part);
     }
   }
   const leads = record(saved.leads);
-  board.connectLead('positive', contactAt(leads?.positive));
-  board.connectLead('negative', contactAt(leads?.negative));
+  board.connectLead('positive', contactAt(layout.contacts, leads?.positive));
+  board.connectLead('negative', contactAt(layout.contacts, leads?.negative));
 
   const supply = record(saved.supply);
   const voltage = validSetting(supply?.voltage, voltageRange.min, voltageRange.max);
@@ -78,6 +99,7 @@ export function loadWorkbench(inventory: PartInventory): { board: Breadboard; se
 }
 
 export function saveWorkbench(board: Breadboard, settings: SupplySettings): boolean {
+  const contactIds = new Map(board.layout.contacts.map((contact, index) => [contact, index]));
   const parts: SavedPart[] = [];
   for (const part of board.parts) {
     const [a, b] = partContacts(part);
@@ -95,7 +117,7 @@ export function saveWorkbench(board: Breadboard, settings: SupplySettings): bool
     },
   };
   try {
-    window.localStorage.setItem(storageKey, JSON.stringify(data));
+    window.localStorage.setItem(storageKey(board.layout.id), JSON.stringify(data));
     return true;
   } catch {
     return false;

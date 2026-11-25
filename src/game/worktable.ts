@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture } from '../diorama/model';
-import { breadboardFace, breadboardSize, type SupplyLeads } from './breadboard';
+import type { BreadboardLayout, SupplyLeads } from './breadboard';
 import type { SupplyReadback } from './power-supply';
 import { voltageKnobDegrees } from './voltage-knob';
 
@@ -9,24 +9,35 @@ export const tableSize = { width: 2.82, depth: 1.18, height: 0.99 };
 const boardDepthPosition = 0.23;
 const matHeight = tableSize.height + 0.002;
 
-export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Texture): void {
-  const { width, depth, height } = breadboardSize;
+export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Texture) {
   const board = new THREE.Group();
   board.position.set(0, matHeight, boardDepthPosition);
 
-  const body = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 2, 0.0012),
+  const body = new THREE.Mesh(new THREE.BufferGeometry(),
     new THREE.MeshStandardMaterial({ color: 0xdeddd1, roughness: 0.8 }));
-  body.position.y = height / 2;
   body.castShadow = body.receiveShadow = true;
   board.add(body);
 
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.0024, depth - 0.0024),
+  const face = new THREE.Mesh(new THREE.BufferGeometry(),
     new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 }));
   face.rotation.x = -Math.PI / 2;
-  face.position.y = height + 0.0001;
   face.receiveShadow = true;
   board.add(face);
   table.add(board);
+
+  let previousLayout: BreadboardLayout | undefined;
+  return (layout: BreadboardLayout) => {
+    if (layout === previousLayout) return false;
+    previousLayout = layout;
+    const { width, depth, height } = layout.size;
+    body.geometry.dispose();
+    body.geometry = new RoundedBoxGeometry(width, height, depth, 2, 0.0012);
+    body.position.y = height / 2;
+    face.geometry.dispose();
+    face.geometry = new THREE.PlaneGeometry(width - 0.0024, depth - 0.0024);
+    face.position.y = height + 0.0001;
+    return true;
+  };
 }
 
 export function addPowerSupplyToWorktable(table: THREE.Group) {
@@ -78,7 +89,7 @@ export function addPowerSupplyToWorktable(table: THREE.Group) {
   }
 
   let previousLeads: SupplyLeads | undefined;
-  function update(power: SupplyReadback, leads: SupplyLeads, setVoltage: number): void {
+  function update(power: SupplyReadback, leads: SupplyLeads, setVoltage: number, layout: BreadboardLayout): void {
     dial.rotation.z = THREE.MathUtils.degToRad(-voltageKnobDegrees(setVoltage));
     ctx.fillStyle = '#102520';
     ctx.fillRect(0, 0, 256, 120);
@@ -96,14 +107,15 @@ export function addPowerSupplyToWorktable(table: THREE.Group) {
       cable.material.dispose();
     }
     cables.clear();
+    const { size, face } = layout;
     for (const { terminal, x, color } of terminals) {
       const contact = leads[terminal];
       if (!contact) continue;
       const start = new THREE.Vector3(supply.position.x + x, supply.position.y - 0.026, supply.position.z + depth / 2 + 0.007);
       const end = new THREE.Vector3(
-        (contact.x / breadboardFace.width - 0.5) * (breadboardSize.width - 0.0024),
-        matHeight + breadboardSize.height + 0.0015,
-        boardDepthPosition + (contact.y / breadboardFace.height - 0.5) * (breadboardSize.depth - 0.0024),
+        (contact.x / face.width - 0.5) * (size.width - 0.0024),
+        matHeight + size.height + 0.0015,
+        boardDepthPosition + (contact.y / face.height - 0.5) * (size.depth - 0.0024),
       );
       const curve = new THREE.CubicBezierCurve3(start,
         new THREE.Vector3(start.x, start.y - 0.015, start.z + 0.11),

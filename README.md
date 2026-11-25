@@ -29,8 +29,14 @@ Open the URL printed by Vite. The game immediately shows the worktable.
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
 The inventory opens on the right and contains jumpers and LEDs in seven
-colors, 330 Ω and 1 kΩ resistors, pushbuttons, and the power supply. Choose a category
-and select an item to equip it. At the 830-contact breadboard, select two
+colors, 330 Ω and 1 kΩ resistors, pushbuttons, breadboards, and the power supply.
+Open **Breadboards** and select a model to put it on the worktable.
+
+- **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)
+- **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)
+- **840-point** has 64 columns and four 50-contact power rails, each split into two independent 25-contact halves. Bridge the halves with a jumper when you want power on both. [K&H RH-21](https://www.kandh.com.tw/uploadfiles/592/Products/Electronic-Training-Equipment-and-Breadboard-Accessories/Breadboard-Accessories-EN/_en_rh-series-kh-102_11501.pdf)
+
+Choose a component in the inventory to equip it. On the breadboard, select two
 free contacts to place a jumper or resistor. The highlighted contacts show
 where the resistor can reach. Resistors work in either orientation. To place
 an LED, select its anode (+) first and then its cathode (−). Select either
@@ -50,11 +56,11 @@ Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
 placements, removals, lead changes and power supply adjustments. A knob
 drag or a numeric edit is undone in one step.
 
-The browser automatically saves the assembled breadboard, supply lead
-connections, and supply settings. Reload the game at the same address in the
-same browser to resume the circuit. Inventory quantities are restored from the
-installed parts. Momentary pushbuttons start released and Undo starts a new
-history after a reload.
+The browser automatically saves the active breadboard and each model's circuit,
+supply lead connections, and supply settings. Installed parts on every board
+count against the shared inventory. Reload the game at the same address in the
+same browser to resume. Momentary pushbuttons start released and Undo starts
+a new history after a reload.
 
 Place a normally open **Pushbutton** from **Switches** by selecting two
 highlighted contacts two to six hole spacings apart. Hold the cap with the

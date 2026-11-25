@@ -1,4 +1,4 @@
-import { breadboardFace, contactRows, partContacts, type BoardPart, type Contact, type TerminalIndex } from './breadboard';
+import { partContacts, type BoardPart, type BreadboardLayout, type Contact, type TerminalIndex } from './breadboard';
 import { createFaceCanvas } from './breadboard-face';
 
 export interface TerminalMove {
@@ -17,9 +17,7 @@ interface Drag {
   active: boolean;
 }
 
-const contacts = contactRows.flat();
-
-export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, handlers: {
+export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, getLayout: () => BreadboardLayout, handlers: {
   terminalAt: (target: EventTarget | null) => TerminalMove | undefined;
   start: (move: TerminalMove) => void;
   end: (move: TerminalMove, destination?: Contact) => void;
@@ -34,11 +32,12 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, hand
   let ignoreClick = false;
 
   function location(x: number, y: number) {
+    const { face, contacts } = getLayout();
     const bounds = grid.getBoundingClientRect();
     const visible = viewport.getBoundingClientRect();
     const point = {
-      x: (x - bounds.left) * breadboardFace.width / bounds.width,
-      y: (y - bounds.top) * breadboardFace.height / bounds.height,
+      x: (x - bounds.left) * face.width / bounds.width,
+      y: (y - bounds.top) * face.height / bounds.height,
     };
     let contact: Contact | undefined;
     if (x >= visible.left && x < visible.right && y >= visible.top && y < visible.bottom) {
@@ -144,5 +143,12 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, hand
     event.stopImmediatePropagation();
   }, { capture: true });
 
-  return { cancel };
+  return {
+    cancel,
+    resize() {
+      const { width, height } = getLayout().face;
+      overlay.width = width;
+      overlay.height = height;
+    },
+  };
 }

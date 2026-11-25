@@ -171,6 +171,12 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   content: "";
 }
 
+.inventory-item[data-kind="breadboard"] .inventory-icon canvas {
+  display: block;
+  max-width: 100%;
+  border-radius: 0.15rem;
+}
+
 .inventory-item[data-kind="jumper"] .inventory-icon::before,
 .inventory-item[data-kind="jumper"] .inventory-icon::after { top: -0.28rem; height: 0.28rem; }
 .inventory-item[data-kind="jumper"] .inventory-icon::before { left: -3px; }
@@ -541,11 +547,16 @@ button.diagnostic-row:hover { background: #eef3ed; }
 
 #breadboard-contacts {
   position: relative;
-  min-width: 65rem;
-  aspect-ratio: 1040 / 344;
+  width: max(100%, var(--board-width));
+  aspect-ratio: var(--board-ratio);
   overflow: hidden;
   border-radius: 0.45rem;
   box-shadow: 0 3px 6px #0b252367;
+}
+
+#breadboard-contacts[data-board="400"] {
+  width: var(--board-width);
+  margin-inline: auto;
 }
 
 #breadboard-contacts canvas {
@@ -561,8 +572,8 @@ button.diagnostic-row:hover { background: #eef3ed; }
   display: grid;
   place-items: center;
   transform: translate(-50%, -50%);
-  width: 1.5%;
-  height: 4.55%;
+  width: var(--contact-width);
+  height: var(--contact-height);
   padding: 0;
   border: 0;
   border-radius: 2px;
@@ -617,7 +628,7 @@ button.diagnostic-row:hover { background: #eef3ed; }
 .breadboard-actuator {
   position: absolute;
   z-index: 2;
-  width: 2.7%;
+  width: var(--actuator-width);
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   padding: 0;

@@ -1,14 +1,15 @@
-import { breadboardFace, contactRows, ledFits, partContacts, partFits, pushbuttonFits, resistorFits, withTerminal, type BoardPart, type Breadboard, type Contact, type SupplyTerminal } from './breadboard';
-import { createFaceCanvas, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
-import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem } from './inventory';
+import { breadboardIds, breadboardLayouts, ledFits, partContacts, partFits, pushbuttonFits, resistorFits, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type SupplyTerminal } from './breadboard';
+import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
+import { itemKey, itemLabel, type InventoryItem, type PartInventory, type StockItem, type WorkbenchTool } from './inventory';
 import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { mountSupplyControls, supplyTerminals } from './supply-panel';
 import { mountTerminalDrag, type TerminalMove } from './terminal-drag';
-import { loadWorkbench, saveWorkbench } from './workbench-save';
+import { loadActiveBreadboard, loadWorkbench, saveActiveBreadboard, saveWorkbench } from './workbench-save';
 
-type Tool = InventoryItem['kind'] | 'probe' | 'voltage' | 'dc' | 'problems';
+type Tool = WorkbenchTool['kind'] | 'probe' | 'voltage' | 'dc' | 'problems';
+type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
 type UndoAction =
   | { label: string; revert: () => boolean }
@@ -30,11 +31,17 @@ function describePart(part: BoardPart, placed = false): string {
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
   inventory: PartInventory, onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void) {
-  const { board, settings } = loadWorkbench(inventory);
+  const workbenches = new Map(breadboardIds.map(id => {
+    const workbench = loadWorkbench(inventory, breadboardLayouts[id]);
+    return [id, { ...workbench, history: [] as UndoAction[] }];
+  }));
+  let { board, settings, history } = workbenches.get(loadActiveBreadboard())!;
   let power = readSupply(board, settings);
   let revision = 0;
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
+  const viewport = socketGrid.parentElement!;
+  const title = dialog.querySelector<HTMLElement>('#breadboard-title')!;
   const probe = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
   const voltageProbe = dialog.querySelector<HTMLButtonElement>('#breadboard-voltage')!;
   const dc = dialog.querySelector<HTMLButtonElement>('#breadboard-dc')!;
@@ -48,37 +55,60 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   socketGrid.append(face, partsCanvas);
 
   let tool: Tool = 'jumper';
-  let equipped: InventoryItem = { kind: 'jumper', color: 'red' };
+  let equipped: WorkbenchTool = { kind: 'jumper', color: 'red' };
   let selecting = false;
   let markedContacts = new Set<Contact>();
-  const history: UndoAction[] = [];
   let first: Contact | undefined;
   let second: Contact | undefined;
   let selectedTarget: RemovalTarget | undefined;
   let terminalMove: TerminalMove | undefined;
   let focusSocket: HTMLButtonElement | undefined;
 
-  const sockets = contactRows.map((row, y) => row.map((contact, x) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'breadboard-contact';
-    button.style.left = `${100 * contact.x / breadboardFace.width}%`;
-    button.style.top = `${100 * contact.y / breadboardFace.height}%`;
-    button.title = contact.label;
-    button.tabIndex = -1;
-    button.addEventListener('click', () => chooseContact(contact));
-    button.addEventListener('focus', () => {
-      if (focusSocket) focusSocket.tabIndex = -1;
-      focusSocket = button;
-      button.tabIndex = 0;
-    });
-    button.addEventListener('keydown', event => navigate(event, x, y, contact));
-    socketGrid.append(button);
-    return { button, contact };
-  }));
-  focusSocket = sockets[0][0].button;
-  focusSocket.tabIndex = 0;
-  const contactsByButton = new Map(sockets.flat().map(({ button, contact }) => [button, contact]));
+  let sockets: Socket[][] = [];
+  const contactsByButton = new Map<HTMLButtonElement, Contact>();
+
+  function buildBoard(): void {
+    const { id, face: { width, height }, contactRows } = board.layout;
+    title.textContent = `${id}-point breadboard`;
+    socketGrid.dataset.board = id;
+    socketGrid.style.setProperty('--board-width', `${width}px`);
+    socketGrid.style.setProperty('--board-ratio', `${width} / ${height}`);
+    socketGrid.style.setProperty('--contact-width', `${1560 / width}%`);
+    socketGrid.style.setProperty('--contact-height', `${1560 / height}%`);
+    socketGrid.style.setProperty('--actuator-width', `${2800 / width}%`);
+    face.width = partsCanvas.width = width;
+    face.height = partsCanvas.height = height;
+    drawBreadboardFace(face.getContext('2d')!, board.layout);
+    terminalDrag.resize();
+
+    for (const button of contactsByButton.keys()) button.remove();
+    contactsByButton.clear();
+    const fragment = document.createDocumentFragment();
+    sockets = contactRows.map((row, y) => row.map((contact, x) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'breadboard-contact';
+      button.style.left = `${100 * contact.x / width}%`;
+      button.style.top = `${100 * contact.y / height}%`;
+      button.title = contact.label;
+      button.tabIndex = -1;
+      button.addEventListener('click', () => chooseContact(contact));
+      button.addEventListener('focus', () => {
+        if (focusSocket) focusSocket.tabIndex = -1;
+        focusSocket = button;
+        button.tabIndex = 0;
+      });
+      button.addEventListener('keydown', event => navigate(event, x, y, contact));
+      contactsByButton.set(button, contact);
+      fragment.append(button);
+      return { button, contact };
+    }));
+    socketGrid.append(fragment);
+    focusSocket = sockets[0][0].button;
+    focusSocket.tabIndex = 0;
+    viewport.scrollLeft = 0;
+  }
+
   const problems = mountProblemsPanel(dialog, contacts => {
     markedContacts = new Set(contacts);
     render(contacts.length ? 'Highlighted the contacts for this check.' : '');
@@ -88,9 +118,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       break;
     }
   });
-  const pushbuttons = mountPushbuttonControls(socketGrid, board, () => selecting,
+  const pushbuttons = mountPushbuttonControls(socketGrid, () => selecting,
     () => refreshCircuit(), part => selectTarget({ part }));
-  const terminalDrag = mountTerminalDrag(socketGrid, socketGrid.parentElement!, {
+  const terminalDrag = mountTerminalDrag(socketGrid, viewport, () => board.layout, {
     terminalAt(target) {
       const contact = target instanceof HTMLButtonElement ? contactsByButton.get(target) : undefined;
       return selecting && contact ? moveAt(contact) : undefined;
@@ -110,8 +140,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (contact && targetAt(contact)) return;
 
     const bounds = partsCanvas.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) * breadboardFace.width / bounds.width;
-    const y = (event.clientY - bounds.top) * breadboardFace.height / bounds.height;
+    const x = (event.clientX - bounds.left) * partsCanvas.width / bounds.width;
+    const y = (event.clientY - bounds.top) * partsCanvas.height / bounds.height;
     const part = pickBreadboardPart(partsContext, board.parts, x, y);
     if (part) {
       event.stopPropagation();
@@ -195,7 +225,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
     drawBreadboardParts(partsContext, board, power, selectedPart);
-    pushbuttons.render(selectedPart?.kind === 'pushbutton' ? selectedPart : undefined);
+    pushbuttons.render(board, selectedPart?.kind === 'pushbutton' ? selectedPart : undefined);
     socketGrid.classList.toggle('is-selecting', selecting);
     probe.setAttribute('aria-pressed', String(!selecting && tool === 'probe'));
     voltageProbe.setAttribute('aria-pressed', String(!selecting && tool === 'voltage'));
@@ -239,7 +269,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     refreshCircuit(message);
   }
 
-  const supply = mountSupplyControls(dialog, settings, (previous, key, edit) => {
+  const supply = mountSupplyControls(dialog, () => settings, (previous, key, edit) => {
     const last = history[history.length - 1];
     if (edit && last && 'previous' in last && last.edit === edit) {
       if (settings[key] === last.previous[key]) history.pop();
@@ -417,6 +447,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       Object.assign(settings, last.previous);
       supply.syncInputs();
     } else if (!last.revert()) {
+      render('Undo could not restore this change. Check the available stock in Inventory.');
       return;
     }
     history.pop();
@@ -595,14 +626,37 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (!dialog.open && selecting) setTool(tool);
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
+  buildBoard();
   onCircuitChange(board, power, settings.voltage);
   setTool('jumper');
+
+  function chooseBreadboard(id: BreadboardId): void {
+    if (id !== board.layout.id) {
+      pushbuttons.releaseAll();
+      clearSelection();
+      selecting = false;
+      markedContacts.clear();
+      ({ board, settings, history } = workbenches.get(id)!);
+      revision++;
+      buildBoard();
+      supply.syncInputs();
+      const saved = saveActiveBreadboard(id);
+      refreshCircuit(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`);
+    }
+    if (dialog.open) focusSocket?.focus({ preventScroll: true });
+  }
+
   return {
     releasePushbuttons: pushbuttons.releaseAll,
     isEquipped(item: InventoryItem) {
+      if (item.kind === 'breadboard') return board.layout.id === item.model;
       return tool === item.kind && itemKey(item) === itemKey(equipped);
     },
     equip(item: InventoryItem) {
+      if (item.kind === 'breadboard') {
+        chooseBreadboard(item.model);
+        return;
+      }
       equipped = item;
       setTool(item.kind);
       if (!dialog.open) return;

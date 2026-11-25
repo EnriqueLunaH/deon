@@ -1,3 +1,5 @@
+import { breadboardLayouts } from './breadboard';
+import { createFaceCanvas, drawBreadboardFace } from './breadboard-face';
 import { inventoryItems, itemLabel, partColors, type InventoryItem, type PartInventory } from './inventory';
 
 export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartInventory,
@@ -19,6 +21,15 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     icon.className = 'inventory-icon';
     icon.setAttribute('aria-hidden', 'true');
     if (item.kind === 'jumper' || item.kind === 'led') icon.style.setProperty('--part-color', partColors[item.color].hex);
+    if (item.kind === 'breadboard') {
+      const layout = breadboardLayouts[item.model];
+      const preview = createFaceCanvas();
+      preview.width = layout.face.width;
+      preview.height = layout.face.height;
+      preview.style.width = `${layout.face.width / 320}rem`;
+      drawBreadboardFace(preview.getContext('2d')!, layout);
+      icon.append(preview);
+    }
     const count = document.createElement('span');
     count.className = 'inventory-count';
     count.setAttribute('aria-hidden', 'true');
@@ -34,7 +45,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement, inventory: PartIn
     for (const { item, name, button, count } of entries) {
       button.hidden = filter !== 'all' && filter !== item.kind;
       button.setAttribute('aria-pressed', String(isSelected(item)));
-      if (item.kind === 'supply') continue;
+      if (item.kind === 'supply' || item.kind === 'breadboard') continue;
       const quantity = inventory.count(item);
       count.textContent = String(quantity);
       button.setAttribute('aria-label', `${name}, ${quantity} in inventory`);

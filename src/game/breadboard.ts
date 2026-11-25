@@ -1,8 +1,5 @@
 import type { PartColor, Resistance } from './inventory';
 
-export const breadboardSize = { width: 0.1651, depth: 0.0546, height: 0.0085 };
-export const breadboardFace = { width: 1040, height: 344 };
-
 export interface Contact {
   readonly label: string;
   readonly strip: string;
@@ -11,41 +8,85 @@ export interface Contact {
 }
 
 const pitch = 16;
-const columns = 63;
 
-function terminalRows(letters: string, y: number): Contact[][] {
+function terminalRows(letters: string, columns: number, x: number, y: number): Contact[][] {
   return Array.from(letters, (letter, row) =>
     Array.from({ length: columns }, (_, column) => ({
       label: `${letter}${column + 1}`,
       strip: `${letters}-${column + 1}`,
-      x: 24 + column * pitch,
+      x: x + column * pitch,
       y: y + row * pitch,
     })),
   );
 }
 
-export const powerRails = [
-  { side: 'top', sign: '+', color: '#ab392e', y: 25 },
-  { side: 'top', sign: '−', color: '#344a5e', y: 44 },
-  { side: 'bottom', sign: '+', color: '#ab392e', y: 300 },
-  { side: 'bottom', sign: '−', color: '#344a5e', y: 319 },
-].map(rail => ({
-  ...rail,
-  contacts: Array.from({ length: 50 }, (_, index): Contact => ({
-    label: `${rail.side === 'top' ? 'Top' : 'Bottom'} ${rail.sign} rail, contact ${index + 1}`,
-    strip: `${rail.side}${rail.sign}`,
-    x: 56 + (index + Math.floor(index / 5)) * pitch,
-    y: rail.y,
-  })),
-}));
+export const breadboardIds = ['830', '400', '840'] as const;
+export type BreadboardId = typeof breadboardIds[number];
+export const defaultBreadboardId: BreadboardId = '830';
 
-export const upperTerminals = terminalRows('ABCDE', 84);
-export const lowerTerminals = terminalRows('FGHIJ', 196);
-export const contactRows: readonly (readonly Contact[])[] = [
-  powerRails[0].contacts, powerRails[1].contacts,
-  ...upperTerminals, ...lowerTerminals,
-  powerRails[2].contacts, powerRails[3].contacts,
-];
+interface BreadboardSpec {
+  size: { width: number; depth: number; height: number };
+  face: { width: number; height: number };
+  columns: number;
+  railLength: number;
+  splitRails?: boolean;
+}
+
+function makeLayout(id: BreadboardId, { size, face, columns, railLength, splitRails = false }: BreadboardSpec) {
+  const terminalOffset = (face.height - 344) / 2;
+  const firstColumn = (face.width - (columns - 1) * pitch) / 2;
+  const railOffset = (index: number) => (index + Math.floor(index / 5) + (splitRails && index >= 25 ? 3 : 0)) * pitch;
+  // Existing saves address the 830-point board's contacts by row order and index.
+  const firstRailContact = id === '830' ? 56 : (face.width - railOffset(railLength - 1)) / 2;
+  const upperTerminals = terminalRows('ABCDE', columns, firstColumn, 84 + terminalOffset);
+  const lowerTerminals = terminalRows('FGHIJ', columns, firstColumn, 196 + terminalOffset);
+  const rails = [
+    { side: 'Top', sign: '+', color: '#ab392e', y: 25 },
+    { side: 'Top', sign: '−', color: '#344a5e', y: 44 },
+    { side: 'Bottom', sign: '+', color: '#ab392e', y: face.height - 44 },
+    { side: 'Bottom', sign: '−', color: '#344a5e', y: face.height - 25 },
+  ].map(rail => ({
+    ...rail,
+    contacts: Array.from({ length: railLength }, (_, index): Contact => {
+      const half = index < 25 ? 'left' : 'right';
+      const section = splitRails ? ` ${half} half` : '';
+      return {
+        label: `${rail.side} ${rail.sign} rail, contact ${index + 1}${section && ` (${half} half)`}`,
+        strip: `${rail.side.toLowerCase()}${rail.sign}${section}`,
+        x: firstRailContact + railOffset(index),
+        y: rail.y,
+      };
+    }),
+  }));
+  const contactRows = [rails[0].contacts, rails[1].contacts, ...upperTerminals, ...lowerTerminals,
+    rails[2].contacts, rails[3].contacts];
+  return { id, size, face, terminalOffset, splitRails, rails, upperTerminals, lowerTerminals,
+    contactRows, contacts: contactRows.flat() };
+}
+
+export type BreadboardLayout = ReturnType<typeof makeLayout>;
+
+export const breadboardLayouts: Record<BreadboardId, BreadboardLayout> = {
+  '400': makeLayout('400', {
+    size: { width: 0.084, depth: 0.0543, height: 0.0085 },
+    face: { width: 528, height: 344 },
+    columns: 30,
+    railLength: 25,
+  }),
+  '830': makeLayout('830', {
+    size: { width: 0.1651, depth: 0.0546, height: 0.0085 },
+    face: { width: 1040, height: 344 },
+    columns: 63,
+    railLength: 50,
+  }),
+  '840': makeLayout('840', {
+    size: { width: 0.172, depth: 0.065, height: 0.01 },
+    face: { width: 1088, height: 408 },
+    columns: 64,
+    railLength: 50,
+    splitRails: true,
+  }),
+};
 
 export interface Jumper {
   readonly kind: 'jumper';
@@ -121,6 +162,8 @@ export class Breadboard {
   private placedParts: BoardPart[] = [];
   private connections: SupplyLeads = {};
   private pressedButtons = new Set<Pushbutton>();
+
+  constructor(readonly layout = breadboardLayouts[defaultBreadboardId]) {}
 
   get parts(): readonly BoardPart[] {
     return this.placedParts;
