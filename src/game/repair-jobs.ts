@@ -31,6 +31,8 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
   const message = hud.querySelector<HTMLElement>('#repair-message')!;
   const action = hud.querySelector<HTMLButtonElement>('#repair-action')!;
   const actionLabel = action.querySelector('span')!;
+  const toast = document.querySelector<HTMLElement>('#repair-toast-card')!;
+  const toastMessage = toast.querySelector<HTMLElement>('#repair-toast-message')!;
   const drawMap = prepareRepairMap(canvas, city.map, city.obstacles);
   const visited = new Set<string>();
   let lastSite: string | undefined;
@@ -46,18 +48,18 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
   let benchFootprint: Footprint | undefined;
 
   function renderStage(): void {
-    hud.hidden = !job;
+    hud.hidden = !job || job.stage === 'complete';
     group.visible = !!job && job.stage !== 'offered';
     worldDirty = true;
     alert.hidden = job?.stage !== 'offered';
-    tracker.hidden = !job || job.stage === 'offered';
-    if (!job) return;
+    tracker.hidden = !job || job.stage === 'offered' || job.stage === 'complete';
+    canvas.hidden = tracker.hidden || job?.stage === 'briefing';
+    if (!job || job.stage === 'complete') return;
     const { name, stage, kind } = job;
     const copy = repairDetails[kind];
     destination.textContent = name;
     distanceLabel.textContent = '';
     action.hidden = true;
-    canvas.hidden = stage === 'briefing' || stage === 'complete' || stage === 'offered';
     lastMap = -1;
     from = undefined;
     if (stage === 'offered') {
@@ -77,9 +79,6 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
       stageLabel.textContent = tr(...copy.name);
       message.textContent = tr('Stand by the service bench to open the repair breadboard.', 'Acércate a la mesa de servicio para abrir el protoboard de reparación.');
       actionLabel.textContent = tr('Open repair breadboard', 'Abrir protoboard');
-    } else {
-      stageLabel.textContent = tr('Repair complete', 'Reparación completada');
-      message.textContent = tr(...copy.working);
     }
   }
 
@@ -158,6 +157,9 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
     finish() {
       if (job?.stage !== 'device') return;
       setStage('complete');
+      toast.hidden = false;
+      toastMessage.textContent = tr(...repairDetails[job.kind].working);
+      window.setTimeout(() => { toast.hidden = true; }, 4500);
       nextOffer = now + 9;
     },
     update(time: number, delta: number, reduceMotion: boolean): boolean {

@@ -50,6 +50,15 @@
           <button id="repair-action" type="button" aria-keyshortcuts="E" hidden><span></span><kbd aria-hidden="true">E</kbd></button>
         </section>
       </aside>
+      <div id="repair-toast" role="status">
+        <div id="repair-toast-card" hidden>
+          <span class="repair-toast-check" aria-hidden="true">✓</span>
+          <div>
+            <strong data-es="Reparación completada">Repair complete</strong>
+            <p id="repair-toast-message"></p>
+          </div>
+        </div>
+      </div>
       <button id="use-breadboard" type="button" hidden><span data-es="Usar protoboard">Use breadboard</span> <kbd>E</kbd></button>
       <dialog id="breadboard-panel" aria-labelledby="breadboard-title">
         <header class="breadboard-header">

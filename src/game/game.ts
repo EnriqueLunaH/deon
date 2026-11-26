@@ -116,9 +116,9 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     }
     stopRepairTest();
     if (result === 'pass') {
-      jobs.finish();
       repairCircuit = undefined;
       dialog.close();
+      jobs.finish();
       return;
     }
     repairStatus.textContent = result === 'off' ? tr('Turn on the power supply and try again.', 'Enciende la fuente y vuelve a probar.')
