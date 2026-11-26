@@ -1,110 +1,65 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Model, canvasTexture, seededRandom } from './model';
 import { contactShade } from './streetscape';
 
 type Point = [number, number, number];
 
 const palettes = {
-  spring: ['#263e3c', '#365b43', '#4c7e46', '#689e4a', '#96bc54', '#c8db70'],
-  azure: ['#2a4359', '#2e6070', '#398980', '#55a88c', '#88be60', '#bed976'],
-  autumn: ['#773e38', '#a14b32', '#bf632c', '#da812d', '#eaa43d', '#f5ca62'],
-  blossom: ['#594256', '#81546a', '#a7687e', '#ca8598', '#e6a6ae', '#f4c7ba'],
-};
+  spring: [0x689453, 0x86a55c, 0x9db66c, 0xb5c581],
+  azure: [0x508a79, 0x69a087, 0x82ad85, 0x9bc19c],
+  autumn: [0xc17648, 0xdd9654, 0xe3ae60, 0xf5cb7b],
+  blossom: [0xb87791, 0xd08ea4, 0xe7aab4, 0xf2c6c1],
+} as const;
 
 export type TreePalette = keyof typeof palettes;
 
-const tuftCenters = [
-  [68, 159, 35], [110, 173, 44], [154, 175, 39], [190, 153, 37],
-  [55, 121, 33], [94, 129, 40], [139, 135, 46], [175, 120, 38], [203, 113, 29],
-  [74, 89, 34], [112, 93, 41], [152, 91, 39], [180, 71, 31],
-  [101, 59, 27], [137, 51, 33],
-] as const;
-
-function paintCanopy(palette: TreePalette): THREE.CanvasTexture {
+function paintCanopy(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const context = canvas.getContext('2d')!;
   const random = seededRandom(32117);
-  const colors = palettes[palette];
-  const shade = (level: number) => colors[THREE.MathUtils.clamp(Math.floor(level), 0, colors.length - 1)];
-  const leafAngle = Math.PI * (3 - Math.sqrt(5));
-
-  for (const [x, y, radius] of tuftCenters) {
-    const level = (179 - y) / 37 + (118 - x) / 122;
-    context.fillStyle = shade(level);
-    context.beginPath();
-    for (let edge = 0; edge < 16; edge++) {
-      const angle = edge * Math.PI / 8;
-      const reach = radius * (0.54 + random() * 0.22);
-      context.lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach * 0.84);
-    }
-    context.fill();
-
-    const phase = random() * Math.PI * 2;
-    for (let index = 0; index < 95; index++) {
-      const angle = index * leafAngle + phase;
-      const reach = radius * Math.sqrt((index + 0.5) / 95) * (0.83 + random() * 0.22);
-      const dx = Math.cos(angle) * reach;
-      const dy = Math.sin(angle) * reach * 0.84;
-      const length = radius * (0.17 + random() * 0.19);
-      const width = length * (0.2 + random() * 0.25);
-      const tilt = angle + (random() - 0.5) * 2.4;
-      const highlight = Math.max(0, 1 - Math.hypot(dx / radius + 0.29, dy / radius + 0.46)) * 2.9;
-      context.fillStyle = shade(level + highlight - dy / radius * 0.68 + random() * 1.2);
-      context.save();
-      context.translate(x + dx, y + dy);
-      context.rotate(tilt);
-      context.beginPath();
-      context.moveTo(-length * 0.61, 0);
-      context.quadraticCurveTo(-length * 0.13, -width * 1.55, length * 0.73, -width * 0.1);
-      context.quadraticCurveTo(length * 0.21, width * 1.55, -length * 0.61, 0);
-      context.fill();
-      context.restore();
+  context.fillStyle = '#e3dfcb';
+  context.fillRect(0, 0, 256, 256);
+  const pigments = ['#676f5832', '#b8aa8259', '#f0eacda8', '#fff4d88a', '#8c947342'];
+  for (let index = 0; index < 725; index++) {
+    const x = random() * 256;
+    const y = random() * 256;
+    const radius = 2 + random() * 9.5;
+    const shape = 2 + random() * 5;
+    context.fillStyle = pigments[index % pigments.length];
+    for (const dx of [x - 256, x, x + 256]) {
+      for (const dy of [y - 256, y, y + 256]) {
+        if (dx < -radius || dx > 256 + radius || dy < -radius || dy > 256 + radius) continue;
+        context.beginPath();
+        context.moveTo(dx - radius, dy + shape * 0.26);
+        context.quadraticCurveTo(dx - radius * 0.23, dy - shape * 1.6, dx + radius, dy - shape * 0.46);
+        context.quadraticCurveTo(dx + radius * 0.3, dy + shape * 1.43, dx - radius, dy + shape * 0.26);
+        context.fill();
+      }
     }
   }
-
   return canvasTexture(canvas);
 }
 
-// Curved cards cross through each clump and continue around its sides and top.
-const crownCards = [
-  [0, 0, 0, 1.18, 1, 0.09, 0.26],
-  [0, 0, 0, 1.17, 0.99, -0.11, 1.81],
-  [0.21, -0.02, 0.16, 0.91, 0.9, 0.38, 0.95],
-  [-0.22, 0.04, 0.14, 0.88, 0.83, -0.28, -0.99],
-  [0.1, 0.02, -0.23, 0.9, 0.89, 0.29, 2.74],
-  [-0.18, -0.05, -0.18, 0.88, 0.89, -0.39, 0.67],
-  [0, 0.22, 0, 0.97, 1.08, 1.27, 0.41],
-] as const;
+// Painted values form broad clusters around an irregular solid silhouette.
+const canopy = new THREE.IcosahedronGeometry(0.53, 2);
+const vertices = canopy.getAttribute('position');
+const colors = new Float32Array(vertices.count * 3);
+for (let index = 0; index < vertices.count; index++) {
+  const x = vertices.getX(index);
+  const y = vertices.getY(index);
+  const z = vertices.getZ(index);
+  const lobe = Math.sin(x * 15 + z * 4) * Math.sin(y * 13 - z * 9);
+  const reach = 1 + lobe * 0.16 + Math.sin(z * 20 + x * 5) * 0.04;
+  vertices.setXYZ(index, x * reach, y * reach, z * reach);
+  const value = THREE.MathUtils.clamp(0.88 + y * 0.34 + lobe * 0.12, 0.65, 1);
+  colors.set([value * 0.99, value, value * 0.91], index * 3);
+}
+canopy.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-const cards = crownCards.map(([x, y, z, width, height, pitch, yaw]) => {
-  const card = new THREE.PlaneGeometry(width, height, 2, 2);
-  const vertices = card.getAttribute('position');
-  for (let index = 0; index < vertices.count; index++) {
-    const u = vertices.getX(index) / width * 2;
-    const v = vertices.getY(index) / height * 2;
-    vertices.setXYZ(index, vertices.getX(index), vertices.getY(index) - u * u * 0.06,
-      0.16 * (1 - u * u - v * v * 0.6));
-  }
-  card.computeVertexNormals();
-  return card.rotateX(pitch).rotateY(yaw).translate(x, y, z);
-});
-const canopy = mergeGeometries(cards);
-for (const card of cards) card.dispose();
-
-const foliageMaterials = new Map<TreePalette, THREE.MeshStandardMaterial>();
-
-function foliage(palette: TreePalette): THREE.MeshStandardMaterial {
-  let material = foliageMaterials.get(palette);
-  if (!material) {
-    material = new THREE.MeshStandardMaterial({
-      map: paintCanopy(palette), side: THREE.DoubleSide, alphaTest: 0.43, alphaToCoverage: true, roughness: 1,
-      emissive: palettes[palette][1], emissiveIntensity: 0.18,
-    });
-    foliageMaterials.set(palette, material);
-  }
-  return material;
+let leaves: THREE.MeshStandardMaterial | undefined;
+function foliage(): THREE.MeshStandardMaterial {
+  return leaves ??= new THREE.MeshStandardMaterial({ map: paintCanopy(), vertexColors: true, roughness: 0.93 });
 }
 
 const branchShape = new THREE.CylinderGeometry(0.31, 0.5, 1, 8, 1);
@@ -144,7 +99,7 @@ function barkMaterial(): THREE.MeshStandardMaterial {
 const up = new THREE.Vector3(0, 1, 0);
 const axis = new THREE.Vector3();
 const direction = new THREE.Quaternion();
-const rotation = new THREE.Euler();
+const rotation = new THREE.Euler(0, 0, 0, 'YXZ');
 
 function branch(model: Model, start: Point, end: Point, diameter: number): void {
   axis.set(end[0] - start[0], end[1] - start[1], end[2] - start[2]);
@@ -175,7 +130,8 @@ export function tree(model: Model, x: number, y: number, z: number, scale: numbe
   const at = (dx: number, dy: number, dz: number): Point =>
     [x + (dx * cos - dz * sin) * scale, y + dy * scale, z + (dx * sin + dz * cos) * scale];
   const profile = treeProfiles[Math.floor(random() * treeProfiles.length)];
-  const material = foliage(palette);
+  const material = foliage();
+  const tints = palettes[palette];
   const trunk = [
     at(0, -0.025, 0), at(-0.07, 0.85, 0.045), at(0.12, 1.48, -0.05), at(0.06, 2.08, 0.04),
   ];
@@ -211,15 +167,45 @@ export function tree(model: Model, x: number, y: number, z: number, scale: numbe
     branch(model, joint, at(dx * 0.9 - dz * 0.35, dy + 0.22, dz * 0.9 + dx * 0.35), scale * 0.034);
 
     const size = width * scale * (0.93 + random() * 0.15);
-    model.part(canopy, 0xffffff, tip, [size * 1.1, size * 0.84, size],
+    model.part(canopy, tints[index % 3], tip, [size * 1.12, size * 0.79, size],
       [0.08, -twist - angle, (random() - 0.5) * 0.31], true, material);
-    const tuft = size * (0.52 + random() * 0.18);
-    model.part(canopy, 0xffffff, at(dx * 0.86 - dz * 0.31, dy + 0.27, dz * 0.86 + dx * 0.31),
-      [tuft, tuft * 0.91, tuft], [-0.16, twist + angle, 0.13], true, material);
+    const tuft = size * (0.58 + random() * 0.14);
+    model.part(canopy, tints[2 + index % 2], at(dx * 0.84 - dz * 0.31, dy + 0.28, dz * 0.84 + dx * 0.31),
+      [tuft, tuft * 0.79, tuft], [-0.16, twist + angle, 0.13], true, material);
   });
 }
 
 export function shrub(model: Model, x: number, y: number, z: number, size: Point, rotation: number,
-  palette: 'spring' | 'azure' = 'spring'): void {
-  model.part(canopy, 0xffffff, [x, y, z], size, [0.11, rotation, 0.08], true, foliage(palette));
+  palette: TreePalette = 'spring'): void {
+  model.part(canopy, palettes[palette][1], [x, y, z], size, [0.11, rotation, 0.08], true, foliage());
+}
+
+export function flowers(model: Model, x: number, y: number, z: number, scale: number, tint: number): void {
+  for (let index = 0; index < 5; index++) {
+    const angle = index * 2.4;
+    const reach = (0.16 + index * 0.036) * scale;
+    const dx = Math.cos(angle) * reach;
+    const dz = Math.sin(angle) * reach;
+    const height = (0.19 + (index % 3) * 0.078) * scale;
+    const size = 0.15 * scale;
+    model.part('leaf', palettes.spring[index % 3], [x + dx * 0.84, y + height * 0.41, z + dz * 0.84],
+      [size * 1.6, 1, size * 0.68], [0.45, -angle, 0], false);
+    model.beam(palettes.spring[0], 0.012 * scale, [x + dx * 0.64, y, z + dz * 0.64],
+      [x + dx, y + height, z + dz], false);
+    model.part('bud', tint, [x + dx, y + height, z + dz], [size, size * 0.54, size], [0, angle, 0.11], false);
+    model.part('bud', 0xf3c479, [x + dx, y + height + size * 0.26, z + dz],
+      [size * 0.41, size * 0.25, size * 0.41], undefined, false);
+  }
+}
+
+export function scatteredLeaves(model: Model, x: number, y: number, z: number, scale: number,
+  palette: TreePalette, random: () => number, count = 14): void {
+  const tints = palettes[palette];
+  for (let index = 0; index < count; index++) {
+    const angle = random() * Math.PI * 2;
+    const distance = (0.26 + random() * 0.79) * scale;
+    model.part('leaf', tints[index % tints.length],
+      [x + Math.cos(angle) * distance, y, z + Math.sin(angle) * distance],
+      [0.063 + random() * 0.095, 1, 0.038 + random() * 0.071], [0, angle, 0], false);
+  }
 }

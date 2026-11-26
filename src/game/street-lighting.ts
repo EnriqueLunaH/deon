@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { StreetLamp } from '../diorama/streetscape';
-import { lanternGlass } from '../diorama/surfaces';
+import { lanternGlass, windowLight } from '../diorama/surfaces';
 
 interface Fault {
   nearby: boolean;
@@ -25,12 +25,13 @@ function flicker(fault: Fault, seconds: number, nearby: boolean): number {
 }
 
 export function createStreetLighting(parent: THREE.Group, lamps: StreetLamp[]) {
+  const windows = windowLight();
   const fixtures = lamps.map(lamp => ({
     lamp, ignition: 0.18 + Math.random() * 0.50, level: 0, distance: 0, fault: undefined as Fault | undefined,
   }));
   // Partial shuffle gives each fault a different lamp and keeps the picks for this session.
   const candidates = [...fixtures];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < Math.min(4, candidates.length); i++) {
     const chosen = i + Math.floor(Math.random() * (candidates.length - i));
     [candidates[i], candidates[chosen]] = [candidates[chosen], candidates[i]];
     const period = 3.4 + Math.random() * 3.7;
@@ -51,6 +52,7 @@ export function createStreetLighting(parent: THREE.Group, lamps: StreetLamp[]) {
     const shopGlow = power * 0.8;
     let changed = lanternGlass.emissiveIntensity !== shopGlow;
     lanternGlass.emissiveIntensity = shopGlow;
+    windows.emissiveIntensity = power * 1.24;
     const closest: typeof fixtures = [];
     const canFlicker = power >= 0.9 && !reduceMotion;
     for (const fixture of fixtures) {
@@ -75,7 +77,7 @@ export function createStreetLighting(parent: THREE.Group, lamps: StreetLamp[]) {
     local.visible = power > 0;
     lights.forEach((light, index) => {
       const fixture = closest[index];
-      light.intensity = fixture ? 42 * fixture.level : 0;
+      light.intensity = fixture ? 54 * fixture.level : 0;
       if (fixture) {
         light.position.copy(fixture.lamp.position).y -= 0.28;
         light.target.position.set(light.position.x, 0, light.position.z);

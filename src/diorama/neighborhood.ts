@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture, seededRandom } from './model';
 import { contactShade, lantern, tileRoof } from './streetscape';
-import { painted } from './surfaces';
-import { shrub } from './vegetation';
+import { painted, windowLight } from './surfaces';
+import { flowers, shrub, type TreePalette } from './vegetation';
 
 const ink = 0x263c3f;
 const iron = 0x424e50;
@@ -79,19 +79,22 @@ function sign(parent: THREE.Group, title: string, subtitle: string, position: [n
   parent.add(board);
 }
 
-export function planter(model: Model, x: number, y: number, z: number, length: number): void {
-  model.box(wood, x, y + 0.12, z, length, 0.24, 0.48, undefined, painted('timber'));
-  model.box(sand, x, y + 0.23, z, length + 0.045, 0.071, 0.51);
-  model.box(0x473b2d, x, y + 0.265, z, length - 0.08, 0.04, 0.4);
+export function planter(model: Model, x: number, y: number, z: number, length: number,
+  yaw = 0, palette: TreePalette = 'spring'): void {
+  const angle: [number, number, number] = [0, yaw, 0];
+  model.part('bevel', wood, [x, y + 0.14, z], [length, 0.28, 0.48], angle, true, painted('timber'));
+  model.box(sand, x, y + 0.253, z, length + 0.065, 0.078, 0.52, angle);
+  model.box(0x594436, x, y + 0.293, z, length - 0.08, 0.037, 0.41, angle);
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
   const count = Math.ceil(length / 0.31);
   for (let index = 0; index < count; index++) {
     const offset = ((index + 0.5) / count - 0.5) * length;
-    const height = index % 3 === 1 ? 0.45 : 0.39;
-    shrub(model, x + offset, y + height, z, [0.44, 0.35, 0.42], index * 2.4,
-      index % 4 === 1 ? 'azure' : 'spring');
-    if (index % 3 === 0) {
-      model.part('sphere', index % 2 ? 0xedbc81 : 0xd9826d,
-        [x + offset, y + 0.48, z + 0.17], [0.076, 0.069, 0.073]);
+    const height = index % 3 === 1 ? 0.46 : 0.4;
+    shrub(model, x + offset * cos, y + height, z - offset * sin, [0.44, 0.36, 0.42], index * 2.4,
+      index % 4 === 1 ? 'azure' : palette);
+    if (index % 4 === 1) {
+      flowers(model, x + offset * cos, y + 0.46, z - offset * sin, 0.49, index % 3 ? 0xe8af82 : 0xd98588);
     }
   }
 }
@@ -117,8 +120,8 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
   for (let index = 0; index < count; index++) {
     const center = x + (index - 1) * bay;
     model.box(wood, center, 1.04, front + 0.045, bay - 0.07, 1.66, 0.13);
-    model.box(index === 1 ? glass : warmGlass, center, 1.05, front + 0.12, bay - 0.28, 1.43, 0.035,
-      undefined, painted('glass'));
+    model.box(index === 1 ? glass : 0xffe0b1, center, 1.05, front + 0.12, bay - 0.28, 1.43, 0.035,
+      undefined, index === 1 ? painted('glass') : windowLight());
     model.box(ink, center, 1.07, front + 0.16, 0.07, 1.43, 0.06);
     model.box(ink, center, 0.88, front + 0.17, bay - 0.25, 0.07, 0.08);
     model.box(accent, center, 0.42, front + 0.17, bay - 0.24, 0.19, 0.08);
@@ -184,6 +187,22 @@ function storefront(parent: THREE.Group, model: Model, shop: Shop): void {
       model.box(wood, side + 0.154, floor, z + index * span, 0.06, 0.78, 0.047);
     }
   }
+  // The market also reads as a continuous row from the rear passage and the park paths.
+  for (const face of [-1, 1]) {
+    const wallX = x - width / 2;
+    const rear = z - depth / 2;
+    for (let floor = 1.24; floor + 0.68 < height; floor += 1.55) {
+      const u = face * width * 0.228;
+      model.box(wood, x + u, floor, rear - 0.045, bay * 0.72, 0.9, 0.12);
+      model.box(face > 0 ? 0xffdfaf : glass, x + u, floor, rear - 0.12, bay * 0.57, 0.72, 0.049,
+        undefined, face > 0 ? windowLight() : painted('glass'));
+      model.box(wood, x + u, floor - 0.13, rear - 0.16, bay * 0.62, 0.062, 0.075);
+      model.box(wood, wallX - 0.035, floor, z + face * depth * 0.22, 0.13, 0.84, 0.92);
+      model.box(glass, wallX - 0.12, floor, z + face * depth * 0.22, 0.045, 0.66, 0.74, undefined, painted('glass'));
+    }
+  }
+  model.beam(iron, 0.047, [x - width * 0.43, 0.24, z - depth / 2 - 0.12],
+    [x - width * 0.43, height, z - depth / 2 - 0.12]);
   const downspoutX = side - 0.16;
   model.beam(iron, 0.046, [downspoutX, 0.31, front + 0.076], [downspoutX, height + 0.12, front + 0.076]);
   for (let y = 0.63; y < height; y += 0.91) {

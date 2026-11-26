@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { townhouse } from '../diorama/architecture';
+import { createDistrict } from '../diorama/districts';
 import { Model, seededRandom } from '../diorama/model';
 import { createMarketRow, createTram, planter } from '../diorama/neighborhood';
-import { contactShade, streetlamp, type StreetLamp } from '../diorama/streetscape';
+import { createRoads } from '../diorama/roads';
+import { bench, cedar, contactShade, lantern, streetlamp, tileRoof, type StreetLamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
-import { shrub, tree, type TreePalette } from '../diorama/vegetation';
+import { flowers, scatteredLeaves, shrub, tree, type TreePalette } from '../diorama/vegetation';
 import { createStreetLighting } from './street-lighting';
 import { createWorktable, tableSize } from './worktable';
 
@@ -28,29 +29,26 @@ export interface Footprint {
   depth: number;
 }
 
-const roadSurface = 0x4d5555;
-const concrete = 0xb8aa94;
-const path = 0xd6be9c;
-const darkMetal = 0x3a5650;
-const wood = 0x8c5f48;
-const fallenLeaves: Record<TreePalette, number[]> = {
-  spring: [0x698c55, 0x87a15e, 0xa2a66b],
-  azure: [0x4d866e, 0x679879, 0x9aab6b],
-  autumn: [0xbc783d, 0xd99644, 0xe4b460],
-  blossom: [0xbb7770, 0xd4988a, 0xe0b09a],
-};
+const concrete = 0xc6b7a1;
+const path = 0xd4b897;
+const waterRipple = new THREE.RingGeometry(0.483, 0.5, 36).rotateX(-Math.PI / 2);
 
-function bench(model: Model, obstacles: Footprint[], x: number, z: number, reverse = false): void {
-  const back = reverse ? -1 : 1;
-  for (const side of [-0.8, 0.8]) {
-    model.box(darkMetal, x + side, 0.31, z, 0.1, 0.52, 0.48);
-    model.box(darkMetal, x + side, 0.61, z + back * 0.21, 0.055, 0.74, 0.068);
+function gardenPavilion(model: Model, x: number, z: number, obstacles: Footprint[]): void {
+  model.part('bevel', 0xa99880, [x, 0.099, z], [5.16, 0.18, 4.18], undefined, true, painted('granite'));
+  model.ground(0xc7b597, x, 0.192, z, 4.99, 4, painted('pavers'));
+  for (const dx of [-2.05, 2.05]) {
+    for (const dz of [-1.5, 1.5]) {
+      model.box(0x71817a, x + dx, 0.3, z + dz, 0.34, 0.23, 0.34, undefined, painted('granite'));
+      model.box(cedar, x + dx, 1.51, z + dz, 0.2, 2.48, 0.2, undefined, painted('timber'));
+      model.beam(cedar, 0.092, [x + dx, 2.21, z + dz], [x + dx * 0.78, 2.7, z + dz]);
+      obstacles.push({ x: x + dx, z: z + dz, width: 0.34, depth: 0.34 });
+    }
   }
-  for (let slat = -1; slat <= 1; slat++) {
-    model.box(wood, x, 0.51, z + slat * 0.16, 1.95, 0.061, 0.144, undefined, painted('timber'));
-    model.box(wood, x, 0.65 + (slat + 1) * 0.12, z + back * 0.235, 1.95, 0.102, 0.055, undefined, painted('timber'));
-  }
-  obstacles.push({ x, z, width: 1.95, depth: 0.5 });
+  model.box(cedar, x, 2.77, z, 4.67, 0.16, 3.64, undefined, painted('timber'));
+  tileRoof(model, x, 2.86, z, 5.32, 4.34, 0x5c8076, 0.35, true);
+  lantern(model, x, 2.35, z + 0.97, 0.87);
+  bench(model, x, 0.191, z - 1.54);
+  obstacles.push({ x, z: z - 1.54, width: 1.98, depth: 0.53 });
 }
 
 function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]): THREE.Group {
@@ -73,7 +71,12 @@ function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]):
     ground.ground(0x8e8070, 0, 0.048, -8.5 + edge * 2.68, lotSize, 0.19, painted('granite'));
     ground.ground(concrete, edge * (lotSize / 2 - 0.72), 0.049, 0, 1.44, lotSize, painted('granite'));
     ground.ground(concrete, 0, 0.049, edge * (lotSize / 2 - 0.72), lotSize - 2.88, 1.44, painted('granite'));
+    ground.ground(0xa88f7a, edge * 27.65, 0.041, 0, 3.67, 55.4, painted('brick'));
+    ground.ground(0xc9b293, edge * 27.65, 0.045, 0, 2.98, 55.4, painted('granite'));
   }
+  ground.ground(0xad8f74, 0, 0.041, 26.9, 58.95, 3.47, painted('brick'));
+  ground.ground(0xd6ba99, 0, 0.047, 26.9, 57.4, 2.81, painted('granite'));
+  ground.ground(0xcbb69b, 0, 0.046, -35.25, lotSize - 2.94, 2.44, painted('granite'));
   const random = seededRandom(942);
 
   ground.ground(0xac9280, 0, 0.049, 13.2, 6.63, 0.34, painted('pavers'));
@@ -86,27 +89,26 @@ function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]):
     [15.5, -0.2, 2.22, 'spring'], [-17.5, -22, 2.43, 'azure'], [18.1, -20.2, 2.53, 'spring'],
     [-24.4, -9.5, 2.71, 'blossom'], [22.2, -6.4, 2.66, 'azure'], [23.5, 14.9, 2.71, 'spring'],
     [-21.6, 13.2, 2.8, 'azure'], [-11.6, 21.5, 2.59, 'spring'], [11.6, 21.7, 2.75, 'autumn'],
+    [-32.2, -30.1, 2.18, 'spring'], [31.6, -30.1, 2.12, 'blossom'], [-33.3, -14.5, 2.42, 'autumn'],
+    [32.1, -13.1, 2.52, 'azure'], [-32.4, 11.6, 2.06, 'blossom'], [33.8, 14.3, 2.71, 'spring'],
+    [-19.1, 31.7, 2.28, 'autumn'], [19.2, 32.4, 2.36, 'spring'], [-8.2, 31.1, 1.89, 'azure'],
+    [8.8, 32.7, 1.94, 'blossom'],
   ];
   for (const [x, z, scale, palette] of trees) {
     tree(model, x, lawnHeight, z, scale, palette);
     obstacles.push({ x, z, width: 0.37 * scale, depth: 0.37 * scale });
-    const scatter = fallenLeaves[palette];
-    for (let index = 0; index < 21; index++) {
-      const angle = random() * Math.PI * 2;
-      const distance = (0.31 + random() * 0.7) * scale;
-      const dx = x + Math.cos(angle) * distance;
-      const dz = z + Math.sin(angle) * distance;
-      // Fallen leaves can sit over the stone paths as well as the lawn.
-      model.part('leaf', scatter[index % scatter.length], [dx, 0.066, dz],
-        [0.055 + random() * 0.11, 1, 0.039 + random() * 0.065], [0, angle, 0], false);
-    }
+    scatteredLeaves(model, x, 0.066, z, scale, palette, random, 23);
   }
-  for (const [x, z] of [[-5.5, -8.2], [5.4, -9.9], [-4.4, 4.9], [4.4, 4.9]]) {
-    bench(model, obstacles, x, z, z < -9);
+  for (const [x, z, direction] of [[-5.5, -8.2, 1], [5.4, -9.9, 0], [-4.4, 4.9, 1], [4.4, 4.9, 1],
+    [-21.3, 24.6, 0], [22.4, 24.6, 0], [-31.2, -16.9, 1], [31.2, -17.6, 1], [-12.2, -33.4, 1]]) {
+    bench(model, x, 0.05, z, direction * Math.PI);
+    obstacles.push({ x, z, width: 1.98, depth: 0.54 });
   }
   for (const [x, z, direction] of [[-3.7, -5.8, 1], [3.75, -12, -1], [-3.74, -15.3, 1],
-    [3.7, 6.4, -1], [10.8, -8.4, -1], [-12.75, -19.5, 1], [14.2, -19.5, -1], [3.7, 18.9, -1]]) {
-    const lamp = streetlamp(model, x, 0.048, z, 3.18, direction);
+    [3.7, 6.4, -1], [10.8, -8.4, -1], [-12.75, -19.5, 1], [14.2, -19.5, -1], [3.7, 18.9, -1],
+    [-29.72, 1.48, 1], [29.75, 1.48, -1], [-17.5, 28.73, 2], [17.5, 28.73, 2],
+    [-26.2, -32.64, 2], [22.8, -32.64, 2]]) {
+    const lamp = streetlamp(model, x, 0.048, z, 3.18, direction * Math.PI / 2, 'garden');
     lamp.position.add(parent.position);
     lamps.push(lamp);
     obstacles.push({ x, z, width: 0.42, depth: 0.42 });
@@ -115,6 +117,16 @@ function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]):
     planter(model, x, 0.05, z, 2.8);
     obstacles.push({ x, z, width: 2.8, depth: 0.48 });
   }
+  for (const [x, z, direction] of [[-4.9, -11.9, 0], [16.2, -13.65, 1], [-31.6, 5.9, 1],
+    [31.65, -4.8, 1], [-17.7, 28.9, 0], [13.5, 29.6, 0], [19, -32, 0], [-19.4, -31.5, 0]]) {
+    planter(model, x, 0.044, z, 3.64, direction * Math.PI / 2);
+    obstacles.push({ x, z, width: direction ? 0.54 : 3.7, depth: direction ? 3.7 : 0.54 });
+    for (let patch = -2; patch <= 2; patch++) {
+      flowers(model, x + (direction ? 0.68 : patch * 0.57), 0.038, z + (direction ? patch * 0.57 : 0.71),
+        1.08, patch % 2 ? 0xe5b676 : 0xce8894);
+    }
+  }
+  gardenPavilion(model, -18.2, 20.9, obstacles);
 
   // A low stone basin and copper fountain mark the park's northeast garden.
   const basinX = 8.51;
@@ -123,8 +135,11 @@ function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]):
   model.part('cylinder', 0x6d7a72, [basinX, 0.22, basinZ], [4.91, 0.38, 4.91]);
   model.part('cylinder', 0xb6a38b, [basinX, 0.092, basinZ], [5.08, 0.19, 5.08]);
   model.part('cylinder', 0xcbbea2, [basinX, 0.438, basinZ], [5.06, 0.15, 5.06]);
-  model.part('cylinder', 0x6a8e86, [basinX, 0.522, basinZ], [4.63, 0.025, 4.63]);
-  model.part('cylinder', 0x87a99a, [basinX, 0.539, basinZ], [3.98, 0.014, 3.98]);
+  model.part('cylinder', 0x58867e, [basinX, 0.522, basinZ], [4.74, 0.025, 4.74]);
+  for (const [index, width] of [1.17, 2.21, 3.28, 4.12].entries()) {
+    model.part(waterRipple, index % 2 ? 0x82aba2 : 0x9db8a6, [basinX, 0.537, basinZ], [width, 1, width],
+      undefined, false);
+  }
   model.part('cylinder', 0x627c69, [basinX, 0.8, basinZ], [0.62, 0.55, 0.62]);
   model.part('cylinder', 0x9b946d, [basinX, 1.08, basinZ], [0.92, 0.14, 0.92]);
   model.part('sphere', 0xd3d6b0, [basinX, 1.236, basinZ], [0.28, 0.19, 0.28]);
@@ -167,128 +182,27 @@ function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]):
   return table;
 }
 
-function createBlocks(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]): void {
-  const random = seededRandom(817236);
-  const chunkSize = 2;
-  const chunkColumns = Math.ceil(blockCount / chunkSize);
-  const chunks = Array.from({ length: chunkColumns ** 2 }, () => {
-    const group = new THREE.Group();
-    parent.add(group);
-    return { details: new Model(group), ground: new Model(group, false) };
-  });
-
-  for (let blockZ = 0; blockZ < blockCount; blockZ++) {
-    for (let blockX = 0; blockX < blockCount; blockX++) {
-      if (blockX === parkBlock && blockZ === parkBlock) continue;
-      const chunkX = Math.floor(blockX / chunkSize);
-      const chunkZ = Math.floor(blockZ / chunkSize);
-      const { details, ground } = chunks[chunkZ * chunkColumns + chunkX];
-      const x = firstBlockCenter + blockX * blockSize;
-      const z = firstBlockCenter + blockZ * blockSize;
-      const edge = lotSize / 2;
-      ground.box(0x9a8978, x, 0.012, z, lotSize, 0.14, lotSize);
-      ground.ground(0x9b9780, x, 0.084, z, lotSize - 3.1, lotSize - 3.1, painted('pavers'));
-      for (const side of [-1, 1]) {
-        ground.ground(concrete, x + side * (edge - 0.84), 0.09, z, 1.68, lotSize, painted('granite'));
-        ground.ground(concrete, x, 0.09, z + side * (edge - 0.84), lotSize - 3.37, 1.68, painted('granite'));
-        ground.ground(0xb39c80, x + side * (edge - 1.84), 0.091, z, 0.26, lotSize - 3.4, painted('pavers'));
-        ground.ground(0xb39c80, x, 0.091, z + side * (edge - 1.84), lotSize - 3.4, 0.26, painted('pavers'));
-      }
-      ground.ground(0x8c9a68, x, 0.095, z, 15.3, 19.4, painted('grass'));
-      ground.ground(0xc6b399, x, 0.101, z, 2.16, 19.4, painted('granite'));
-      for (const lotZ of [-1, 1]) {
-        for (const lotX of [-1, 1]) {
-          const width = 12 + random() * 6.4;
-          const depth = 11.8 + random() * 6.2;
-          const homeX = x + lotX * (21 + random() * 5.2);
-          const homeZ = z + lotZ * (20.1 + random() * 5.4);
-          const facing = random() > 0.44 ? (lotZ === 1 ? 0 : 2) : (lotX === 1 ? 1 : 3);
-          townhouse(details, { x: homeX, z: homeZ, width, depth, facing }, random);
-          obstacles.push({ x: homeX, z: homeZ, width, depth });
-        }
-      }
-      for (const side of [-1, 1]) {
-        const treeX = x + side * (5.5 + random() * 1.05);
-        const treeZ = z + side * (5.4 + random() * 2);
-        const scale = 1.53 + random() * 0.83;
-        const tint = random();
-        tree(details, treeX, 0.095, treeZ, scale, tint > 0.85 ? 'autumn' : tint > 0.55 ? 'azure' : 'spring');
-        obstacles.push({ x: treeX, z: treeZ, width: 0.28 * scale, depth: 0.28 * scale });
-        const lampX = x + side * (edge - 1.16);
-        const lampZ = z - side * (edge - 1.15);
-        lamps.push(streetlamp(details, lampX, 0.09, lampZ, 3.65, -side));
-        obstacles.push({ x: lampX, z: lampZ, width: 0.42, depth: 0.42 });
-      }
-      const distanceToPark = Math.abs(blockX - parkBlock) + Math.abs(blockZ - parkBlock);
-      const streetSides = distanceToPark <= 3 ? [-1, 1] : [(blockX + blockZ) % 2 ? -1 : 1];
-      for (const side of streetSides) {
-        const width = 8 + random() * 1.8;
-        const depth = 7.8 + random() * 3.3;
-        const shopZ = z + side * (28 + random() * 1.5);
-        townhouse(details, { x, z: shopZ, width, depth, facing: side === 1 ? 0 : 2 }, random);
-        obstacles.push({ x, z: shopZ, width, depth });
-      }
-    }
-  }
-  for (const { ground, details } of chunks) {
-    ground.finish();
-    details.finish();
-  }
-}
-
-function createRoads(parent: THREE.Group): number {
-  const group = new THREE.Group();
-  const model = new Model(group, false);
-  parent.add(group);
-  const half = citySize / 2;
-  model.box(0x424846, 0, -0.49, 0, citySize, 0.92, citySize);
-  model.ground(roadSurface, 0, -0.026, 0, citySize, citySize, painted('asphalt'));
-
-  for (let line = 1; line < blockCount; line++) {
-    const street = -half + blockSize * line;
-    for (let cell = 0; cell < blockCount; cell++) {
-      const start = -half + blockSize * cell + roadWidth / 2 + 3;
-      for (let offset = 0; offset < lotSize - 5; offset += 10.1) {
-        model.box(0xd0ba85, street, -0.018, start + offset, 0.12, 0.01, 4);
-        model.box(0xd0ba85, start + offset, -0.018, street, 4, 0.01, 0.12);
-      }
-      for (const side of [-1, 1]) {
-        const edge = street + side * (roadWidth / 2 - 0.37);
-        model.ground(0x817b70, edge, -0.021, start + (lotSize - 6) / 2, 0.34, lotSize - 2, painted('pavers'));
-        model.ground(0x817b70, start + (lotSize - 6) / 2, -0.021, edge, lotSize - 2, 0.34, painted('pavers'));
-      }
-    }
-    for (let crossing = 1; crossing < blockCount; crossing++) {
-      const center = -half + blockSize * crossing;
-      for (const side of [-1, 1]) {
-        for (let bar = 0; bar < 7; bar++) {
-          const offset = (bar - 3) * 1.26;
-          const color = bar % 3 === 0 ? 0xcfc9b8 : 0xe5dac3;
-          model.box(color, street + offset, -0.015, center + side * 7.45, 0.65, 0.01, 2.04);
-          model.box(color, center + side * 7.45, -0.015, street + offset, 2.04, 0.01, 0.65);
-        }
-      }
-    }
-  }
-
-  const railZ = parkCenter - blockSize / 2 - 2.85;
-  model.ground(0x777d73, 0, 0.004, railZ, citySize, 2.79, painted('granite'));
-  for (const offset of [-0.64, 0.64]) {
-    model.box(0xb9b7a2, 0, 0.026, railZ + offset, citySize - 0.09, 0.022, 0.072);
-  }
-  for (let x = -half + 0.42; x < half; x += 0.89) {
-    model.box(0x827a66, x, 0.019, railZ, 0.13, 0.01, 1.63);
-  }
-  model.finish();
-  return railZ;
-}
-
 export function createCity() {
   const group = new THREE.Group();
   const obstacles: Footprint[] = [];
   const lamps: StreetLamp[] = [];
-  const rail = createRoads(group);
-  createBlocks(group, obstacles, lamps);
+  const rail = parkCenter - blockSize / 2 - 2.85;
+  createRoads(group, citySize, blockCount, roadWidth, rail, obstacles);
+  for (let row = 0; row < blockCount; row++) {
+    for (let column = 0; column < blockCount; column++) {
+      if (row === parkBlock && column === parkBlock) continue;
+      const district = createDistrict(column, row, lotSize);
+      const x = firstBlockCenter + column * blockSize;
+      const z = firstBlockCenter + row * blockSize;
+      district.group.position.set(x, 0, z);
+      group.add(district.group);
+      for (const item of district.obstacles) obstacles.push({ ...item, x: item.x + x, z: item.z + z });
+      for (const lamp of district.lamps) {
+        lamp.position.add(district.group.position);
+        lamps.push(lamp);
+      }
+    }
+  }
   const parkGroup = new THREE.Group();
   parkGroup.position.set(parkCenter, 0, parkCenter);
   group.add(parkGroup);
@@ -301,12 +215,9 @@ export function createCity() {
   const tramStartX = parkCenter - 28;
   const tramLimit = citySize / 2 - 3;
   car.position.set(tramStartX, 0.04, rail);
-  // A baked contact patch follows the tram without invalidating the park's shadow map.
-  const contact = new THREE.Mesh(new THREE.PlaneGeometry(4.55, 1.54),
-    new THREE.MeshBasicMaterial({ color: 0x303d36, transparent: true, opacity: 0.32, depthWrite: false }));
-  contact.rotation.x = -Math.PI / 2;
-  contact.position.y = 0.006;
-  car.add(contact);
+  const tramShade = new Model(car, false);
+  contactShade(tramShade, 0, 0.008, 0, 5.2, 2.01, true);
+  tramShade.finish();
   return {
     group,
     obstacles,

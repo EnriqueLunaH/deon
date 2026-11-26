@@ -13,15 +13,15 @@ function atmosphere(zenith: number, horizon: number, direct: number, directInten
   };
 }
 
-const sunrise = atmosphere(0x87afd1, 0xf2c4a0, 0xffcb98, 1.33, 0xd6e5f8, 1.32, 0, [35, 20, 24]);
-const noon = atmosphere(0x87bccc, 0xc8d3c5, 0xffe6ba, 2.23, 0xd7eeff, 1.7, 0, [-12, 42, 25]);
-const afternoon = atmosphere(0x84b3cd, 0xe4d0aa, 0xffd9a1, 2.1, 0xd5e8ff, 1.55, 0, [-27, 33, 24]);
-const goldenHour = atmosphere(0x7d91bd, 0xf1ae80, 0xffb676, 1.37, 0xb9ceef, 1.15, 0, [-36, 16, 24]);
-const sunset = atmosphere(0x455d91, 0xd18d7e, 0xff966f, 0.47, 0xa9bdec, 0.84, 0.63, [-39, 9, 24]);
-const twilight = atmosphere(0x202e56, 0x61587a, 0xa8bbf8, 0.16, 0xa4b9f1, 0.68, 0.94, [-33, 24, -8]);
-const night = atmosphere(0x121c39, 0x304365, 0xa1bdff, 0.23, 0x9fb6f1, 0.76, 1, [-21, 34, -26]);
-const predawn = atmosphere(0x2b4273, 0x676b91, 0xadbef5, 0.24, 0xa2bbee, 0.81, 0.96, [22, 25, -17]);
-const dawn = atmosphere(0x577baf, 0xe2a58e, 0xffa67d, 0.63, 0xbdd2f7, 0.98, 0.57, [38, 12, 21]);
+const sunrise = atmosphere(0x8fbfd8, 0xf5d4b6, 0xffdaab, 2.12, 0xdfedfc, 2.18, 0, [35, 23, 24]);
+const noon = atmosphere(0x8ec4d8, 0xd7dfc9, 0xffebc6, 2.45, 0xdaeeff, 2.32, 0, [-12, 42, 25]);
+const afternoon = atmosphere(0x8cbcd5, 0xe9d6b5, 0xffdfab, 2.31, 0xdcecff, 2.2, 0, [-27, 33, 24]);
+const goldenHour = atmosphere(0x889eca, 0xf5ba91, 0xffba7a, 1.67, 0xc7d9f0, 1.67, 0, [-36, 16, 24]);
+const sunset = atmosphere(0x4f6599, 0xe1a088, 0xff9d77, 0.63, 0xb6c8ec, 1.14, 0.63, [-39, 9, 24]);
+const twilight = atmosphere(0x25365d, 0x6f647f, 0xbbcafa, 0.22, 0xadc4f1, 0.93, 0.94, [-33, 24, -8]);
+const night = atmosphere(0x152240, 0x3a4e70, 0xb2c8ff, 0.26, 0xacbff1, 0.96, 1, [-21, 34, -26]);
+const predawn = atmosphere(0x354b7b, 0x757997, 0xbbcafa, 0.28, 0xb0c6ed, 0.98, 0.96, [22, 25, -17]);
+const dawn = atmosphere(0x6388b4, 0xe9b29a, 0xffb48b, 0.82, 0xcadbf9, 1.26, 0.57, [38, 12, 21]);
 
 const keyframes = [
   [0, sunrise], [0.18, noon], [0.34, afternoon], [0.435, goldenHour],
@@ -29,12 +29,15 @@ const keyframes = [
 ] as const;
 
 export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
-  const fog = new THREE.Fog(sunrise.horizon, 47, 213);
+  const fog = new THREE.Fog(sunrise.horizon, 57, 224);
   scene.fog = fog;
   const celestial = createCelestialSky(fullCycleSeconds);
 
   const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), new THREE.ShaderMaterial({
-    uniforms: { zenith: { value: sunrise.zenith.clone() }, horizon: { value: fog.color }, ...celestial.uniforms },
+    uniforms: {
+      zenith: { value: sunrise.zenith.clone() }, horizon: { value: fog.color }, daylight: { value: 1 },
+      ...celestial.uniforms,
+    },
     side: THREE.BackSide,
     depthWrite: false,
     toneMapped: false,
@@ -50,13 +53,32 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
     fragmentShader: `
       uniform vec3 zenith;
       uniform vec3 horizon;
+      uniform float daylight;
       varying vec3 skyDirection;
       varying vec2 chartUV;
       ${celestialFragment}
+      float pigment(vec2 point) {
+        point = fract(point * vec2(0.31831, 0.36788));
+        return fract(37.73 * point.x * point.y * (point.x + point.y));
+      }
+      float cloudNoise(vec2 point) {
+        vec2 cell = floor(point);
+        vec2 blend = fract(point);
+        blend = blend * blend * (3.0 - 2.0 * blend);
+        return mix(mix(pigment(cell), pigment(cell + vec2(1.0, 0.0)), blend.x),
+          mix(pigment(cell + vec2(0.0, 1.0)), pigment(cell + 1.0), blend.x), blend.y);
+      }
       void main() {
         vec3 ray = normalize(skyDirection);
         float height = smoothstep(-0.04, 0.72, ray.y);
-        vec3 sky = paintCelestialSky(mix(horizon, zenith, height), ray, chartUV);
+        vec2 stroke = (ray.xz / max(0.31, ray.y + 0.43)) * vec2(3.25, 7.2) + vec2(16.2, 47.8);
+        float density = cloudNoise(stroke) * 0.58 + cloudNoise(stroke * 2.03) * 0.29
+          + cloudNoise(stroke * 4.37) * 0.13;
+        float cloud = smoothstep(0.57, 0.82, density)
+          * smoothstep(0.028, 0.17, ray.y) * (1.0 - smoothstep(0.28, 0.74, ray.y));
+        vec3 cloudPaint = mix(horizon, vec3(1.0, 0.91, 0.78), daylight * 0.57);
+        vec3 paintedSky = mix(mix(horizon, zenith, height), cloudPaint, cloud * mix(0.23, 0.69, daylight));
+        vec3 sky = paintCelestialSky(paintedSky, ray, chartUV);
         gl_FragColor = vec4(sky, 1.0);
         #include <colorspace_fragment>
       }
@@ -70,15 +92,15 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.normalBias = 0.022;
-  sun.shadow.intensity = 0.87;
+  sun.shadow.intensity = 0.73;
   const shadow = sun.shadow.camera;
   shadow.left = shadow.bottom = -34;
   shadow.right = shadow.top = 34;
   shadow.far = 110;
   shadow.updateProjectionMatrix();
   sun.shadow.autoUpdate = false;
-  const daytimeGround = new THREE.Color(0xc1b3a0);
-  const nighttimeGround = new THREE.Color(0x777c9c);
+  const daytimeGround = new THREE.Color(0xd2c4ae);
+  const nighttimeGround = new THREE.Color(0x8486a1);
   const fill = new THREE.HemisphereLight(sunrise.skyFill, daytimeGround, sunrise.fillIntensity);
   scene.add(sun, sun.target, fill);
 
@@ -108,9 +130,10 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
         const mix = (a: number, b: number) => THREE.MathUtils.lerp(a, b, blend);
         lampPower = mix(from.lampPower, to.lampPower);
         fog.color.copy(from.horizon).lerp(to.horizon, blend);
-        fog.near = THREE.MathUtils.lerp(47, 35, lampPower);
-        fog.far = THREE.MathUtils.lerp(213, 167, lampPower);
+        fog.near = THREE.MathUtils.lerp(57, 40, lampPower);
+        fog.far = THREE.MathUtils.lerp(224, 177, lampPower);
         sky.material.uniforms.zenith.value.copy(from.zenith).lerp(to.zenith, blend);
+        sky.material.uniforms.daylight.value = 1 - lampPower;
         sun.color.copy(from.direct).lerp(to.direct, blend);
         sun.intensity = mix(from.directIntensity, to.directIntensity);
         fill.color.copy(from.skyFill).lerp(to.skyFill, blend);

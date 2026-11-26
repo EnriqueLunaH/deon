@@ -1,45 +1,83 @@
 import * as THREE from 'three';
 import { Model, canvasTexture } from './model';
-import { bronze, cedar, charcoal, lantern, tileRoof } from './streetscape';
-import { painted } from './surfaces';
+import { bronze, cedar, charcoal, contactShade, lantern, tileRoof } from './streetscape';
+import { lanternGlass, painted, windowLight } from './surfaces';
+import { shrub } from './vegetation';
 
-const styles = [
-  { wall: 0xe5c5a0, roof: 0xb9604e, trim: 0x8b5140, sign: 'KOME', caption: 'RICE SHOP', color: '#923e35' },
-  { wall: 0xb5c0ab, roof: 0x57746c, trim: 0x4b776c, sign: 'AOI', caption: 'GENERAL STORE', color: '#376660' },
-  { wall: 0xd9ab9b, roof: 0x505c65, trim: 0x7f5247, sign: 'HANA', caption: 'FLOWERS', color: '#85554c' },
-  { wall: 0xdaceba, roof: 0x766458, trim: 0x686f70, sign: 'SORA', caption: 'COFFEE', color: '#4a606b' },
-  { wall: 0xb2bcb7, roof: 0x66777e, trim: 0x476365, sign: 'ITO', caption: 'TAILOR', color: '#4c666a' },
-];
-const signMaterials = new Map<number, THREE.MeshBasicMaterial>();
+const finishes = {
+  persimmon: { wall: 0xf1c5a0, roof: 0xb6604d, trim: 0x9a543e, cloth: 0xc7614d },
+  jade: { wall: 0xb6ceb6, roof: 0x577f79, trim: 0x46786f, cloth: 0x548e83 },
+  ochre: { wall: 0xeccc96, roof: 0x846d5d, trim: 0xa56c43, cloth: 0xce9a4f },
+  rose: { wall: 0xe4aaa1, roof: 0x9f5759, trim: 0x865353, cloth: 0xc47979 },
+  indigo: { wall: 0xb1c5cd, roof: 0x536d81, trim: 0x526e7c, cloth: 0x608595 },
+  ivory: { wall: 0xf4e0bd, roof: 0x547273, trim: 0x80614d, cloth: 0x6f8a78 },
+};
 
-function signMaterial(index: number): THREE.MeshBasicMaterial {
-  const cached = signMaterials.get(index);
-  if (cached) return cached;
-  const { sign, caption, color } = styles[index];
+const shops = {
+  tea: ['茶舗', 'TSUKI TEA', '#a74438'],
+  bakery: ['パン', 'KOGANE BAKERY', '#ad7541'],
+  flowers: ['花屋', 'UME FLOWERS', '#8e4e62'],
+  books: ['書店', 'HATO BOOKS', '#426665'],
+  rice: ['米店', 'KOME RICE', '#a45843'],
+  bikes: ['自転車', 'AOI CYCLES', '#32686a'],
+  radio: ['ラジオ', 'RADIO CLUB', '#4b687f'],
+  print: ['印刷', 'SORA PRESS', '#835540'],
+  cafe: ['喫茶', 'NAMI COFFEE', '#725048'],
+  inn: ['旅館', 'GINKGO INN', '#3d6664'],
+  bath: ['銭湯', 'HIBARI BATHS', '#9e544d'],
+  crafts: ['雑貨', 'KASA GOODS', '#526a83'],
+} as const;
+
+export type Colorway = keyof typeof finishes;
+export type ShopSign = keyof typeof shops;
+type BuildingKind = 'house' | 'shop' | 'workshop' | 'landmark';
+
+const signMaterials = new Map<string, THREE.MeshStandardMaterial>();
+
+function signMaterial(sign: ShopSign, hanging: boolean): THREE.MeshStandardMaterial {
+  const key = hanging ? sign + '-hanging' : sign;
+  const saved = signMaterials.get(key);
+  if (saved) return saved;
+  const [title, name, color] = shops[sign];
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 64;
-  const context = canvas.getContext('2d')!;
-  context.fillStyle = color;
-  context.fillRect(0, 0, 256, 64);
-  context.strokeStyle = '#e8ca93';
-  context.lineWidth = 1.4;
-  context.strokeRect(5, 5, 246, 54);
-  context.fillStyle = '#f5e0b7';
-  context.textAlign = 'center';
-  context.font = 'bold 32px Georgia';
-  context.fillText(sign, 128, 35);
-  context.font = 'bold 10px monospace';
-  context.fillText(caption, 128, 50);
-  for (const x of [29, 227]) {
-    context.beginPath();
-    context.arc(x, 32, 8, 0, Math.PI * 2);
-    context.stroke();
-    context.fillRect(x - 3, 31, 6, 2);
+  const width = canvas.width = hanging ? 112 : 320;
+  const height = canvas.height = hanging ? 220 : 82;
+  const paint = canvas.getContext('2d')!;
+  paint.fillStyle = color;
+  paint.fillRect(0, 0, width, height);
+  const patina = paint.createLinearGradient(0, 0, width, height);
+  patina.addColorStop(0, '#ffecc04a');
+  patina.addColorStop(0.62, '#ffe4b007');
+  patina.addColorStop(1, '#27192265');
+  paint.fillStyle = patina;
+  paint.fillRect(0, 0, width, height);
+  paint.strokeStyle = '#efd49f';
+  paint.lineWidth = 2;
+  paint.strokeRect(5, 5, width - 10, height - 10);
+  paint.fillStyle = '#ffe9b9';
+  paint.textAlign = 'center';
+  paint.textBaseline = 'middle';
+  paint.font = 'bold 30px "Yu Gothic", "Meiryo", sans-serif';
+  if (hanging) {
+    [...title].forEach((character, index) => paint.fillText(character, width / 2, 56 + index * 43));
+  } else {
+    paint.fillText(title, 56, height / 2, 76);
+    paint.font = 'bold 23px Georgia';
+    paint.fillText(name, 208, height / 2 + 1, 194);
   }
-  const material = new THREE.MeshBasicMaterial({ map: canvasTexture(canvas) });
-  signMaterials.set(index, material);
+  for (const x of [11, width - 11]) {
+    paint.fillRect(x - 1, height / 2 - 1, 3, 3);
+  }
+  const material = new THREE.MeshStandardMaterial({ map: canvasTexture(canvas), roughness: 0.84, side: THREE.DoubleSide });
+  signMaterials.set(key, material);
   return material;
+}
+
+function paperLantern(model: Model, x: number, y: number, z: number, color: number): void {
+  model.part('sphere', color, [x, y, z], [0.43, 0.58, 0.43], undefined, false, lanternGlass);
+  for (const offset of [-0.278, 0.278]) {
+    model.part('cylinder', charcoal, [x, y + offset, z], [0.18, 0.052, 0.18]);
+  }
 }
 
 interface BuildingSite {
@@ -48,110 +86,201 @@ interface BuildingSite {
   width: number;
   depth: number;
   facing: number;
+  kind: BuildingKind;
+  colorway: Colorway;
+  sign: ShopSign;
 }
 
-export function townhouse(model: Model, { x, z, width, depth, facing }: BuildingSite, random: () => number): void {
-  const styleIndex = Math.floor(random() * styles.length);
-  const { wall, roof, trim } = styles[styleIndex];
-  const compact = width < 10;
-  const storeys = compact ? 2 : 2 + Math.floor(random() * 3);
-  const height = 0.27 + storeys * 2.43;
-  const ground = 0.1;
-  const flat = random() < 0.37;
-  const shop = random() < 0.76;
-  const siding = painted('timber');
-  const windowGlass = painted('glass');
-  model.box(wall, x, ground + height / 2, z, width, height, depth, undefined, painted('plaster'));
-  model.box(trim, x, ground + 1.21, z, width + 0.035, 2.23, depth + 0.035, undefined, siding);
-  model.box(0x776d62, x, 0.25, z, width + 0.12, 0.3, depth + 0.12);
-  model.box(cedar, x, 2.48, z, width + 0.16, 0.18, depth + 0.16);
-  if (flat) {
-    model.box(charcoal, x, height + 0.16, z, width + 0.48, 0.35, depth + 0.48);
-    model.box(0xb5aa91, x, height + 0.37, z, width + 0.19, 0.11, depth + 0.18, undefined, painted('granite'));
+export function townhouse(model: Model, { x, z, width, depth, facing, kind, colorway, sign }: BuildingSite,
+  random: () => number): void {
+  const { wall, roof, trim, cloth } = finishes[colorway];
+  const shop = kind === 'shop' || kind === 'landmark';
+  const landmark = kind === 'landmark';
+  const workshop = kind === 'workshop';
+  const floors = landmark ? 3 + Math.round(random()) : workshop ? 2 : 2 + Number(width > 9 && random() < 0.48);
+  const height = 2.72 + (floors - 1) * 1.88;
+  const ground = 0.115;
+  const siding = painted(workshop ? 'metal' : 'timber');
+  const glass = painted('glass');
+  const warm = windowLight();
+  const angle = facing * Math.PI / 2;
+  const across = Math.round(Math.cos(angle));
+  const forward = Math.round(Math.sin(angle));
+  const at = (u: number, y: number, v: number): [number, number, number] =>
+    [x + u * across + v * forward, ground + y, z - u * forward + v * across];
+  const body = (color: number, u: number, y: number, v: number, w: number, h: number, d: number,
+    material?: THREE.Material, round = false) =>
+    model.part(round ? 'bevel' : 'box', color, at(u, y, v), [w, h, d], [0, angle, 0], true, material);
+
+  body(0x74665c, 0, 0.14, 0, width + 0.13, 0.31, depth + 0.13, painted('brick'));
+  body(wall, 0, height / 2, 0, width, height, depth, painted('plaster'), true);
+  body(trim, 0, 1.42, 0, width + 0.04, 2.28, depth + 0.04, siding);
+  body(0x745348, 0, 2.59, 0, width + 0.16, 0.14, depth + 0.16);
+  body(0xe4c39b, 0, 2.69, 0, width + 0.12, 0.055, depth + 0.12);
+  const worldWidth = facing % 2 === 0 ? width : depth;
+  const worldDepth = facing % 2 === 0 ? depth : width;
+  contactShade(model, x, ground + 0.003, z, worldWidth + 2.65, worldDepth + 2.65, true);
+
+  const terrace = landmark || workshop || (shop && random() < 0.3);
+  if (terrace) {
+    body(charcoal, 0, height + 0.05, 0, width + 0.38, 0.21, depth + 0.36, undefined, true);
+    body(0xab9b81, 0, height + 0.17, 0, width + 0.14, 0.13, depth + 0.14, painted('granite'));
     for (const edge of [-1, 1]) {
-      model.box(roof, x, height + 0.59, z + edge * depth / 2, width + 0.42, 0.53, 0.23);
-      model.box(roof, x + edge * width / 2, height + 0.59, z, 0.23, 0.53, depth);
+      body(roof, 0, height + 0.35, edge * depth / 2, width + 0.26, 0.44, 0.23);
+      body(roof, edge * width / 2, height + 0.35, 0, 0.23, 0.44, depth);
+      body(trim, 0, height + 0.59, edge * depth / 2, width + 0.33, 0.079, 0.28);
     }
-    const annexX = x - width * 0.22;
-    const annexZ = z + depth * 0.14;
-    model.box(wall, annexX, height + 1.2, annexZ, width * 0.36, 1.58, depth * 0.29, undefined, siding);
-    tileRoof(model, annexX, height + 1.94, annexZ, width * 0.39, depth * 0.33, roof, 0.28);
-    model.box(0x676e61, x + width * 0.24, height + 0.87, z - depth * 0.22, 2.05, 0.87, 1.38);
-    model.box(0xaaa28b, x + width * 0.24, height + 1.35, z - depth * 0.22, 2.19, 0.13, 1.54);
+    const n = width * 0.22;
+    const [tx, ty, tz] = at(n, height + 0.64, -depth * 0.16);
+    model.part('cylinder', 0x89978a, [tx, ty, tz], [1.35, 0.99, 1.35]);
+    model.part('cylinder', 0xa9ad93, [tx, ty + 0.52, tz], [1.45, 0.12, 1.45]);
+    model.part('cylinder', 0x586d6b, [tx, ty - 0.32, tz], [1.39, 0.081, 1.39]);
+    if (landmark) {
+      body(wall, -n, height + 0.88, 0.2, width * 0.37, 1.37, depth * 0.37, siding);
+      const [rx, ry, rz] = at(-n, height + 1.51, 0.2);
+      tileRoof(model, rx, ry, rz, width * 0.43, depth * 0.45, roof, 0.38, true, angle);
+      const chimney = sign === 'bath' ? 3.12 : 1.94;
+      body(trim, n, height + chimney / 2 + 0.13, -depth * 0.34, 0.62, chimney, 0.62, painted('brick'));
+      body(charcoal, n, height + chimney + 0.14, -depth * 0.34, 0.75, 0.16, 0.75);
+    } else {
+      body(0x66736a, -n, height + 0.59, depth * 0.15, 1.8, 0.75, 1.22, painted('metal'));
+    }
   } else {
-    tileRoof(model, x, height + 0.15, z, width + 0.92, depth + 0.92, roof, 0.22 + random() * 0.13);
-    model.box(charcoal, x, height - 0.01, z, width + 0.42, 0.22, depth + 0.42);
+    const eaves = kind === 'house' ? 0.76 : 0.97;
+    const crossGable = kind === 'house' && (colorway === 'jade' || colorway === 'ivory');
+    tileRoof(model, x, ground + height, z, (crossGable ? depth : width) + eaves, (crossGable ? width : depth) + eaves,
+      roof, 0.24 + random() * 0.14, shop, crossGable ? angle + Math.PI / 2 : angle);
   }
 
-  for (let face = 0; face < 4; face++) {
-    const angle = face * Math.PI / 2;
-    const acrossX = Math.round(Math.cos(angle));
-    const acrossZ = -Math.round(Math.sin(angle));
-    const frontX = -acrossZ;
-    const frontZ = acrossX;
-    const span = face % 2 ? depth : width;
-    const outer = (face % 2 ? width : depth) / 2;
-    const main = face === facing;
-    const yaw: [number, number, number] = [0, angle, 0];
+  for (let side = 0; side < 4; side++) {
+    const yaw = (facing + side) * Math.PI / 2;
+    const sine = Math.round(Math.sin(yaw));
+    const cosine = Math.round(Math.cos(yaw));
+    const span = side % 2 === 0 ? width : depth;
+    const outer = (side % 2 === 0 ? depth : width) / 2;
     const position = (u: number, y: number, offset: number): [number, number, number] =>
-      [x + u * acrossX + (outer + offset) * frontX, y, z + u * acrossZ + (outer + offset) * frontZ];
+      [x + u * cosine + (outer + offset) * sine, ground + y, z - u * sine + (outer + offset) * cosine];
     const piece = (color: number, u: number, y: number, offset: number, w: number, h: number, d: number,
-      material?: THREE.Material) => model.part('box', color, position(u, y, offset), [w, h, d], yaw, true, material);
-    const bays = compact ? 2 : main ? 4 : 3;
-    for (let floor = 1; floor < storeys; floor++) {
-      const y = 1.51 + floor * 2.37 + (main && floor === 1 ? 0.31 : 0);
-      if (main || floor === storeys - 1) piece(trim, 0, y - 0.82, 0.067, span + 0.03, 0.11, 0.16);
+      material?: THREE.Material, pitch = 0) =>
+      model.part('box', color, position(u, y, offset), [w, h, d], [pitch, yaw, 0], true, material);
+    const main = side === 0;
+    for (const edge of [-1, 1]) {
+      piece(cedar, edge * (span / 2 - 0.18), height / 2 + 0.08, 0.031, 0.16, height - 0.15, 0.12, siding);
+    }
+    const bays = Math.max(2, Math.round((span - 0.35) / (main ? 2.75 : 3.25)));
+    for (let floor = 1; floor < floors; floor++) {
+      const y = 1.8 + floor * 1.88;
+      piece(trim, 0, y - 0.67, 0.05, span + 0.08, 0.096, 0.17);
       for (let bay = 0; bay < bays; bay++) {
-        const u = ((bay + 0.5) / bays - 0.5) * (span - 1.2);
-        const w = Math.min(1.65, span / bays - 0.53);
-        piece(trim, u, y, 0.056, w, 1.24, 0.13);
-        piece(bay === floor % bays ? 0xc6a37b : 0x59838a, u, y, 0.132, w - 0.21, 1.01, 0.04, windowGlass);
-        piece(charcoal, u, y + 0.12, 0.16, w - 0.18, 0.066, 0.064);
-        if (main) piece(trim, u, y, 0.162, 0.067, 1.08, 0.066);
-        piece(0xc5ac8d, u, y - 0.65, 0.17, w + 0.16, 0.11, 0.3);
+        const u = ((bay + 0.5) / bays - 0.5) * (span - 0.62);
+        const w = Math.min(1.68, span / bays - 0.48);
+        const light = (bay + 2 * floor + side + (colorway === 'jade' ? 1 : 0)) % 4 === 0;
+        piece(charcoal, u, y, 0.044, w + 0.1, 1.21, 0.115);
+        piece(0xc0a382, u, y, 0.109, w - 0.04, 1.06, 0.075);
+        piece(light ? 0xffe4b9 : 0x719fa3, u, y, 0.155, w - 0.23, 0.89, 0.038, light ? warm : glass);
+        piece(trim, u, y + 0.11, 0.187, w - 0.18, 0.051, 0.045);
+        piece(trim, u, y, 0.19, 0.051, 0.93, 0.05);
+        piece(0xcfb995, u, y - 0.58, 0.175, w + 0.19, 0.12, 0.31);
+        if ((main || side === 2) && (bay + floor) % 3 === 1) {
+          piece(trim, u - w / 2 - 0.13, y, 0.11, 0.27, 0.99, 0.13, siding);
+          piece(trim, u + w / 2 + 0.13, y, 0.11, 0.27, 0.99, 0.13, siding);
+        }
       }
     }
     if (!main) {
-      piece(trim, 0, 1.36, 0.06, span * 0.46, 0.97, 0.15);
-      piece(0x648082, 0, 1.36, 0.148, span * 0.43, 0.78, 0.055, windowGlass);
-      for (const u of [-0.145, 0, 0.145]) piece(charcoal, u * span, 1.36, 0.191, 0.07, 0.85, 0.07);
+      for (const edge of [-1, 1]) {
+        const u = span * edge * 0.245;
+        piece(charcoal, u, 1.32, 0.069, span * 0.29, 1.12, 0.14);
+        piece(0x6d9397, u, 1.32, 0.152, span * 0.264, 0.92, 0.044, glass);
+        piece(trim, u, 1.32, 0.183, 0.063, 0.99, 0.071);
+        piece(0xc9ae89, u, 0.72, 0.121, span * 0.3, 0.1, 0.25);
+      }
+      if (side === 2 || side === 1) {
+        const gutter = -span * 0.454;
+        model.beam(0x57706d, 0.061, position(gutter, 0.16, 0.13), position(gutter, height - 0.07, 0.13));
+        piece(0x87928a, span * 0.33, 2.14, 0.22, 0.74, 0.35, 0.42, painted('metal'));
+        piece(charcoal, span * 0.33, 2.14, 0.45, 0.38, 0.24, 0.052);
+      }
       continue;
     }
-    for (const u of [-0.46, 0.46]) {
-      piece(charcoal, u * span, 1.24, 0.097, 0.16, 2.34, 0.19);
-    }
-    piece(charcoal, 0, 1.22, 0.12, 1.62, 2.12, 0.23);
-    piece(0x5e7e78, 0, 1.26, 0.25, 1.38, 1.88, 0.06, windowGlass);
-    piece(0xaf8255, 0.49, 1.03, 0.311, 0.066, 0.24, 0.065);
-    piece(0xb6a18a, 0, 0.176, 0.29, 1.79, 0.16, 0.36);
+
+    piece(charcoal, 0, 1.14, 0.105, workshop ? 2.63 : 1.57, 2.2, 0.17);
+    piece(workshop ? 0x9ea99b : 0x669088, 0, 1.14, 0.207, workshop ? 2.39 : 1.33, 1.95, 0.053, workshop ? siding : glass);
+    piece(0xc6915e, 0.49, 0.95, 0.257, 0.073, 0.21, 0.08);
+    piece(0xbbad94, 0, 0.082, 0.31, 1.83, 0.16, 0.63, painted('granite'));
     for (const side of [-1, 1]) {
-      const u = side * span * 0.25;
-      piece(charcoal, u, 1.16, 0.11, span * 0.3, 1.59, 0.19);
-      piece(shop ? 0xd4af86 : 0x729097, u, 1.17, 0.23, span * 0.28, 1.37, 0.06, windowGlass);
-      piece(trim, u, 1.04, 0.28, span * 0.29, 0.076, 0.08);
-      piece(trim, u, 1.16, 0.278, 0.079, 1.42, 0.072);
+      const u = span * side * 0.269;
+      const opening = span * 0.29;
+      piece(charcoal, u, 1.31, 0.065, opening + 0.15, 1.56, 0.17);
+      piece(0xc5a37d, u, 1.31, 0.16, opening, 1.42, 0.07);
+      piece(shop ? 0xffd5a1 : 0x769ca0, u, 1.31, 0.219, opening - 0.18, 1.22, 0.042, shop ? warm : glass);
+      piece(trim, u, 1.62, 0.258, opening - 0.1, 0.053, 0.066);
+      piece(trim, u, 1.31, 0.261, 0.068, 1.28, 0.062);
+      piece(0x9c795e, u, 0.62, 0.25, opening + 0.16, 0.12, 0.32);
+      if (shop) {
+        for (let item = 0; item < 4; item++) {
+          piece([0xb56850, 0x759689, 0xe0af64, 0xcdc49c][item], u + (item - 1.5) * opening * 0.18, 0.83,
+            0.239, opening * 0.13, 0.21 + (item % 2) * 0.13, 0.036);
+        }
+      }
     }
-    piece(charcoal, 0, 2.56, 0.5, span - 0.5, 0.17, 1.03);
-    const awningWidth = span - 0.5;
-    for (let index = 0; index < 12; index++) {
-      const color = shop && index % 2 ? 0xe0c49c : roof;
-      piece(color, (index - 5.5) * awningWidth / 12, 2.53, 1.035, awningWidth / 12 + 0.005, 0.26, 0.065);
-    }
-    piece(trim, 0, 3.11, 0.093, span * 0.68, 0.77, 0.22);
-    if (shop) {
-      model.part('panel', 0xffffff, position(0, 3.11, 0.205), [span * 0.65, 0.64, 1], yaw, false, signMaterial(styleIndex));
-      for (const side of [-1, 1]) lantern(model, ...position(side * span * 0.37, 2.17, 0.52), 0.65, bronze);
+    const canopyWidth = span - 0.24;
+    const curtains = sign === 'tea' || sign === 'rice';
+    if (shop && curtains) {
+      piece(roof, 0, 2.43, 0.6, canopyWidth, 0.11, 1.18, painted('tiles'), 0.23);
+      const width = Math.min(0.74, canopyWidth / 11);
+      for (const side of [-1, 1]) {
+        for (let panel = 0; panel < 4; panel++) {
+          const color = panel % 3 === 1 ? 0xf1dbab : cloth;
+          piece(color, side * (1.06 + (panel + 0.5) * width), 2.123 + panel % 2 * 0.023,
+            1.158, width - 0.039, 0.288, 0.048, painted('paper'));
+        }
+      }
+    } else if (shop && !landmark) {
+      const slats = Math.ceil(canopyWidth / 0.67);
+      for (let index = 0; index < slats; index++) {
+        const w = canopyWidth / slats;
+        const u = (index + 0.5 - slats / 2) * w;
+        const color = index % 2 ? cloth : 0xf2dbaf;
+        piece(color, u, 2.42, 0.63, w + 0.004, 0.103, 1.22, painted('paper'), 0.22);
+        piece(color, u, 2.24, 1.22, w + 0.004, 0.18, 0.062, painted('paper'));
+      }
     } else {
-      piece(0xb89b78, 0, 3.11, 0.205, span * 0.64, 0.61, 0.04, siding);
+      piece(roof, 0, 2.43, 0.56, canopyWidth, 0.14, 1.15, painted(workshop ? 'metal' : 'tiles'), 0.25);
+      piece(charcoal, 0, 2.28, 1.11, canopyWidth + 0.06, 0.12, 0.13);
     }
-    const u = span * 0.465;
-    model.beam(0x626c66, 0.055, position(u, 0.36, 0.1), position(u, height - 0.09, 0.1));
-    if (storeys > 2) {
-      const y = 5.79;
-      piece(0x726d5d, -span * 0.3, y, 0.44, span * 0.29, 0.15, 0.89);
-      piece(charcoal, -span * 0.3, y + 0.62, 0.86, span * 0.29, 0.076, 0.09);
-      for (let index = 0; index < 7; index++) {
-        piece(trim, span * (-0.43 + index * 0.043), y + 0.3, 0.86, 0.059, 0.58, 0.07);
+    if (shop || workshop) {
+      const boardWidth = Math.min(canopyWidth - 0.76, landmark ? 5 : 3.7);
+      piece(trim, 0, 2.89, 0.094, boardWidth + 0.18, 0.69, 0.18);
+      model.part('panel', 0xffffff, position(0, 2.89, 0.187), [boardWidth, 0.57, 1], [0, yaw, 0],
+        false, signMaterial(sign, false));
+      if (landmark || sign === 'tea' || sign === 'radio' || sign === 'flowers') {
+        const u = span * 0.423;
+        piece(charcoal, u, 4.9, 0.43, 0.087, 0.075, 0.86);
+        piece(trim, u, 4.12, 0.75, 0.14, 1.49, 0.58);
+        model.part('panel', 0xffffff, position(u + 0.078, 4.12, 0.75), [0.51, 1.36, 1],
+          [0, yaw + Math.PI / 2, 0], false, signMaterial(sign, true));
+        model.part('panel', 0xffffff, position(u - 0.078, 4.12, 0.75), [0.51, 1.36, 1],
+          [0, yaw - Math.PI / 2, 0], false, signMaterial(sign, true));
+      }
+      if (shop) {
+        for (const edge of [-1, 1]) {
+          const point = position(edge * span * 0.409, 2, 0.85);
+          if (curtains) paperLantern(model, ...point, cloth);
+          else lantern(model, ...point, 0.74, bronze);
+        }
+      }
+    }
+    if (landmark || kind === 'house') {
+      const deck = landmark ? 4.9 : 3.02;
+      piece(cedar, 0, deck, 0.35, span * 0.62, 0.15, 0.72, siding);
+      for (let rail = -3; rail <= 3; rail++) {
+        piece(trim, rail * span * 0.097, deck + 0.32, 0.7, 0.063, 0.58, 0.069);
+      }
+      piece(charcoal, 0, deck + 0.63, 0.7, span * 0.62, 0.067, 0.098);
+      for (const edge of [-1, 1]) {
+        piece(cedar, edge * 0.224 * span, deck + 0.17, 0.44, 0.87, 0.19, 0.32, siding);
+        shrub(model, ...position(edge * 0.224 * span, deck + 0.3, 0.44), [0.89, 0.36, 0.48], yaw, 'azure');
       }
     }
   }

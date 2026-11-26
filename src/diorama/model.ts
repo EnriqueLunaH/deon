@@ -1,11 +1,14 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const gableProfile = new THREE.Shape()
   .moveTo(-0.5, 0).lineTo(0.5, 0).lineTo(0, 1).closePath();
 const shapes = {
   box: new THREE.BoxGeometry(1, 1, 1),
+  bevel: new RoundedBoxGeometry(1, 1, 1, 1, 0.023),
   cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
   sphere: new THREE.SphereGeometry(0.5, 14, 10),
+  bud: new THREE.IcosahedronGeometry(0.5, 0),
   leaf: new THREE.CircleGeometry(0.5, 5).rotateX(-Math.PI / 2),
   cone: new THREE.ConeGeometry(0.5, 1, 14),
   ground: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -44,7 +47,7 @@ export class Model {
 
     this.object.position.set(...position);
     this.object.scale.set(...size);
-    this.object.rotation.set(...rotation);
+    this.object.rotation.set(...rotation, 'YXZ');
     this.object.updateMatrix();
     batch.instances.push({ transform: this.object.matrix.clone(), color });
   }
@@ -62,7 +65,7 @@ export class Model {
     const center = new THREE.Vector3(...start).lerp(new THREE.Vector3(...end), 0.5);
     const distance = new THREE.Vector3(...end).sub(new THREE.Vector3(...start));
     const orientation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), distance.clone().normalize());
-    const rotation = new THREE.Euler().setFromQuaternion(orientation);
+    const rotation = new THREE.Euler().setFromQuaternion(orientation, 'YXZ');
     this.part('cylinder', color, [center.x, center.y, center.z],
       [radius * 2, distance.length(), radius * 2], [rotation.x, rotation.y, rotation.z], shadows);
   }
