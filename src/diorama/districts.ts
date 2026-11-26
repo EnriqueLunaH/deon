@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Footprint } from '../game/city';
-import { townhouse, type Colorway, type ShopSign } from './architecture';
+import type { RepairSite } from '../game/repair-navigation';
+import { shopName, townhouse, type Colorway, type ShopSign } from './architecture';
 import { Model, seededRandom } from './model';
 import { planter } from './neighborhood';
 import { bench, cedar, charcoal, contactShade, lantern, streetlamp, tileRoof, utilityLine, type StreetLamp } from './streetscape';
@@ -167,6 +168,7 @@ export function createDistrict(column: number, row: number, lotSize: number) {
   const model = new Model(group);
   const ground = new Model(group, false);
   const obstacles: Footprint[] = [];
+  const repairSites: RepairSite[] = [];
   const lamps: StreetLamp[] = [];
   const edge = lotSize / 2;
   ground.box(0x92836e, 0, 0.018, 0, lotSize, 0.17, lotSize, undefined, painted('granite'));
@@ -203,6 +205,9 @@ export function createDistrict(column: number, row: number, lotSize: number) {
       const kind = landmark ? 'landmark' : workshop ? 'workshop' : home ? 'house' : 'shop';
       townhouse(model, { x, z, width, depth, facing: face, kind, colorway, sign }, random);
       addObstacle(x, z, width + 0.16, depth + 0.16);
+      const [doorX, doorY, doorZ] = at(u, pavement, wall);
+      repairSites.push({ id: `${row + 1}${column + 1}-${face + 1}${index + 1}`, shop: kind === 'house' ? undefined : shopName(sign),
+        x: doorX, y: doorY, z: doorZ, yaw, width });
       surface(0xd2b695, 0.113, wall + 0.95, width * 0.9, 1.88, painted('brick'), u);
       if ((index + face) % 2 === 1) {
         const [px, py, pz] = at(u - width * 0.34, pavement + 0.01, wall + 1.24);
@@ -248,5 +253,5 @@ export function createDistrict(column: number, row: number, lotSize: number) {
   courtyard(model, ground, obstacles, finish, key, random);
   ground.finish();
   model.finish();
-  return { group, obstacles, lamps, pavement };
+  return { group, obstacles, lamps, pavement, repairSites };
 }

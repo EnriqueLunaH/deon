@@ -395,5 +395,6 @@ export function createMarketRow() {
   fox(model);
   model.finish();
 
-  return { group, footprints };
+  const entrances = shops.map(({ x, z, width, depth, name }) => ({ x, z: z + depth / 2, width, name }));
+  return { group, footprints, entrances };
 }

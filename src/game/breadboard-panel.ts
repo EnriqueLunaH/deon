@@ -50,6 +50,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     return [id, { ...workbench, history: [] as UndoAction[] }];
   }));
   let { board, settings, history } = workbenches.get(loadActiveBreadboard())!;
+  let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped: WorkbenchTool } | undefined;
   let power = readSupply(board, settings);
   let litBoard: Breadboard | undefined;
   let litLeds = new Set<Led>();
@@ -417,7 +418,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   function commitCircuit(message?: string, cue?: WorkbenchCue): void {
     revision++;
     markedContacts.clear();
-    if (!saveWorkbench(board, settings)) {
+    if (!practice && !saveWorkbench(board, settings)) {
       const warning = tr('This browser could not save the circuit.', 'El navegador no pudo guardar el circuito.');
       message = message ? `${message} ${warning}` : warning;
     }
@@ -850,18 +851,21 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   onCircuitChange(board, power, settings.voltage);
   setTool('jumper');
 
+  function switchBoard(next: { board: Breadboard; settings: SupplySettings; history: UndoAction[] }): void {
+    pushbuttons.releaseAll();
+    clearSelection();
+    selecting = false;
+    markedContacts.clear();
+    ({ board, settings, history } = next);
+    meterTime = 0;
+    revision++;
+    buildBoard();
+    supply.syncInputs();
+  }
+
   function chooseBreadboard(id: BreadboardId): void {
-    if (id !== board.layout.id) {
-      pushbuttons.releaseAll();
-      clearSelection();
-      selecting = false;
-      markedContacts.clear();
-      ({ board, settings, history } = workbenches.get(id)!);
-      lastCircuitTime = performance.now();
-      meterTime = 0;
-      revision++;
-      buildBoard();
-      supply.syncInputs();
+    if (!practice && id !== board.layout.id) {
+      switchBoard(workbenches.get(id)!);
       const saved = saveActiveBreadboard(id);
       refreshCircuit(tr(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`, `La protoboard de ${id} puntos está en la mesa.${saved ? '' : ' El navegador no pudo guardar la selección.'}`), 'board');
       onEquipmentChange();
@@ -881,6 +885,25 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     updateBuzzerAudio,
     releasePushbuttons: pushbuttons.releaseAll,
     dismissContactTooltip: contactTooltip.dismiss,
+    get layout() { return board.layout; },
+    get circuit() { return { board, power }; },
+    get atRepair() { return practice !== undefined; },
+    enterRepair(circuit: { board: Breadboard; settings: SupplySettings; history: UndoAction[] }) {
+      if (practice) return;
+      practice = { board, settings, history, equipped };
+      switchBoard(circuit);
+      equipped = { kind: 'jumper', color: 'red' };
+      refreshCircuit();
+      setTool(equipped.kind);
+    },
+    leaveRepair() {
+      if (!practice) return;
+      switchBoard(practice);
+      equipped = practice.equipped;
+      practice = undefined;
+      refreshCircuit();
+      setTool(equipped.kind);
+    },
     isEquipped(item: InventoryItem) {
       if (item.kind === 'breadboard') return board.layout.id === item.model;
       return tool === item.kind && itemKey(item) === itemKey(equipped);

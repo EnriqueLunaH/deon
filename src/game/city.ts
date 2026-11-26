@@ -7,6 +7,7 @@ import { bench, cedar, contactShade, lantern, streetlamp, tileRoof, type StreetL
 import { painted } from '../diorama/surfaces';
 import { flowers, scatteredLeaves, shrub, tree, type TreePalette } from '../diorama/vegetation';
 import { createDistrictLife, createParkLife, type LifeUpdate } from './city-life';
+import type { RepairSite } from './repair-navigation';
 import { createStreetLighting } from './street-lighting';
 import { createWorktable, tableSize } from './worktable';
 
@@ -52,7 +53,7 @@ function gardenPavilion(model: Model, x: number, z: number, obstacles: Footprint
   obstacles.push({ x, z: z - 1.54, width: 1.98, depth: 0.53 });
 }
 
-function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]): THREE.Group {
+function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[], repairSites: RepairSite[]): THREE.Group {
   const details = new THREE.Group();
   parent.add(details);
   const model = new Model(details);
@@ -167,6 +168,9 @@ function park(parent: THREE.Group, obstacles: Footprint[], lamps: StreetLamp[]):
   market.group.scale.setScalar(marketScale);
   market.group.position.set(1.35, 0.043, -25.8);
   parent.add(market.group);
+  market.entrances.forEach(({ x, z, width, name }, index) => repairSites.push({ id: `P-${index + 1}`, shop: name,
+    x: parent.position.x + market.group.position.x + x * marketScale,
+    z: parent.position.z + market.group.position.z + z * marketScale, y: 0.047, yaw: 0, width: width * marketScale }));
   for (const { x, z, width, depth } of market.footprints) {
     obstacles.push({
       x: market.group.position.x + x * marketScale,
@@ -187,6 +191,7 @@ export function createCity() {
   const group = new THREE.Group();
   const obstacles: Footprint[] = [];
   const lamps: StreetLamp[] = [];
+  const repairSites: RepairSite[] = [];
   const neighborhoods: LifeUpdate[] = [];
   const rail = parkCenter - blockSize / 2 - 2.85;
   createRoads(group, citySize, blockCount, roadWidth, rail, obstacles);
@@ -199,6 +204,7 @@ export function createCity() {
       const z = firstBlockCenter + row * blockSize;
       district.group.position.set(x, 0, z);
       group.add(district.group);
+      for (const site of district.repairSites) repairSites.push({ ...site, x: site.x + x, z: site.z + z });
       const towardPark = Math.abs(parkBlock - column) > Math.abs(parkBlock - row)
         ? (column < parkBlock ? 1 : 3) : (row < parkBlock ? 0 : 2);
       const sidewalkObstacles = streetObstacles.filter(item => Math.abs(item.x - x) < (lotSize + item.width) / 2 + 1 &&
@@ -216,7 +222,7 @@ export function createCity() {
   parkGroup.position.set(parkCenter, 0, parkCenter);
   group.add(parkGroup);
   const parkObstacles: Footprint[] = [];
-  const worktable = park(parkGroup, parkObstacles, lamps);
+  const worktable = park(parkGroup, parkObstacles, lamps, repairSites);
   neighborhoods.push(createParkLife(parkGroup, parkObstacles));
   for (const footprint of parkObstacles) {
     obstacles.push({ ...footprint, x: footprint.x + parkCenter, z: footprint.z + parkCenter });
@@ -232,6 +238,8 @@ export function createCity() {
     group,
     obstacles,
     worktable,
+    repairSites,
+    map: { size: citySize, blockSize, parkCenter, lotSize },
     updateLighting: createStreetLighting(group, lamps),
     update(time: number, camera: THREE.Vector3) {
       car.position.x = ((time * 8 + tramStartX + tramLimit) % (2 * tramLimit)) - tramLimit;

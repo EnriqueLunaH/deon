@@ -5,13 +5,15 @@ import { createServer } from 'vite';
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: 'custom' });
 after(() => server.close());
 
-const { Breadboard, createPart, dip8Pins } = await server.ssrLoadModule('/src/game/breadboard.ts');
+const { Breadboard, breadboardLayouts, createPart, dip8Pins } = await server.ssrLoadModule('/src/game/breadboard.ts');
 const { readSupply, measureVoltage, advanceSupply } = await server.ssrLoadModule('/src/game/power-supply.ts');
 const { inventoryGroups, inventoryItems, itemKey } = await server.ssrLoadModule('/src/game/inventory.ts');
 const { inventoryCategories, inventoryCategory } = await server.ssrLoadModule('/src/game/inventory-categories.ts');
 const { motorRpm, pumpFlow } = await server.ssrLoadModule('/src/game/component-models.ts');
 const { loadWorkbench, saveWorkbench } = await server.ssrLoadModule('/src/game/workbench-save.ts');
 const { checkCircuit } = await server.ssrLoadModule('/src/game/circuit-diagnostics.ts');
+const { checkRepair, createRepairCircuit, repairKinds } = await server.ssrLoadModule('/src/game/repair-circuit.ts');
+const { createRepairNavigation } = await server.ssrLoadModule('/src/game/repair-navigation.ts');
 
 const off = { enabled: false, voltage: 5, currentLimit: 1500 };
 const on = { ...off, enabled: true };
@@ -64,6 +66,47 @@ function simulate(board, settings, duration, sample = () => {}) {
   assert.ok(!power.transientActive || elapsed >= duration * 0.999, `Only simulated ${elapsed}s of ${duration}s`);
   return power;
 }
+
+test('repair jobs fail with the delivered fault and pass after a real circuit repair on every board', () => {
+  for (const layout of Object.values(breadboardLayouts)) {
+    for (const kind of repairKinds) {
+      const { board, settings } = createRepairCircuit(kind, layout);
+      assert.equal(board.parts.length, 1, kind);
+      assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'fault', kind);
+
+      if (kind === 'lamp') wire(board, 'D5', 'D8');
+      if (kind === 'chime') {
+        board.connectLead('positive');
+        board.connectLead('negative');
+        connectSupply(board, 'B2', 'B4');
+      }
+      if (kind === 'fan') settings.currentLimit = 800;
+      assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'pass', kind);
+      assert.equal(checkRepair(kind, board, readSupply(board, { ...settings, enabled: false })), 'off', kind);
+      const [first, second] = [board.leads.positive, board.leads.negative];
+      wire(board, `E${first.label.slice(1)}`, `E${second.label.slice(1)}`);
+      assert.equal(checkRepair(kind, board, readSupply(board, settings)), 'short', kind);
+    }
+  }
+});
+
+test('repair minimap routes around occupied footprints and refreshes for a new starting point', () => {
+  const building = { x: 0, z: 0, width: 12, depth: 18 };
+  const navigation = createRepairNavigation(52, [building]);
+  const target = { x: 14, z: 0 };
+  for (const start of [{ x: -14, z: 0 }, { x: -16, z: -2 }]) {
+    const route = navigation.route(start, target);
+    assert.deepEqual(route.at(0), start);
+    assert.deepEqual(route.at(-1), target);
+    assert.ok(route.length >= 3);
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i];
+      for (let t = 0; t <= 1; t += 0.02) {
+        assert.ok(Math.abs(a.x + (b.x - a.x) * t) > 6.25 || Math.abs(a.z + (b.z - a.z) * t) > 9.25);
+      }
+    }
+  }
+});
 
 test('catalog includes the existing board, common parts, and capacitor variants', () => {
   const keys = new Set(inventoryItems.map(itemKey));

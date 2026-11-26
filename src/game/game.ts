@@ -6,7 +6,10 @@ import { createCity, parkTablePosition } from './city';
 import { createDayNight } from './day-night';
 import { mountInventoryMotion } from './inventory-motion';
 import { mountInventoryPanel } from './inventory-panel';
+import { tr } from './locale';
 import { Player } from './player';
+import { checkRepair, createRepairCircuit, repairDetails, type RepairKind } from './repair-circuit';
+import { mountRepairJobs } from './repair-jobs';
 import { addBreadboardToWorktable, addPowerSupplyToWorktable } from './worktable';
 
 export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingContext): void {
@@ -38,8 +41,16 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const inventoryHome = inventoryDialog.parentElement!;
   const dockInventory = window.matchMedia('(min-width: 64rem)');
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
+  const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
+  const repairStatus = repairPanel.querySelector<HTMLElement>('#repair-test-status')!;
+  const repairTestButton = repairPanel.querySelector<HTMLButtonElement>('#repair-test-run')!;
+  const closeBoardLabel = dialog.querySelector<HTMLElement>('#breadboard-close span')!;
+  const defaultCloseLabel = closeBoardLabel.textContent;
+  let repairCircuit: ({ kind: RepairKind } & Parameters<ReturnType<typeof mountBreadboardPanel>['enterRepair']>[0]) | undefined;
+  let repairTestDeadline: number | undefined;
   let refreshInventory = () => {};
   const workbench = mountBreadboardPanel(dialog, face, (board, power, setVoltage) => {
+    if (!repairPanel.hidden) return;
     if (updateBoardLayout(board.layout)) {
       boardTexture.dispose();
       worldFace.width = face.width;
@@ -56,7 +67,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const docked = dialog.open && inventoryDialog.parentElement === dialog;
     workbench.equip(item);
     if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
-  });
+  }, item => !workbench.atRepair || item.kind !== 'breadboard' || workbench.layout.id === item.model);
   refreshInventory = inventoryView.render;
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
     camera.position.z - parkTablePosition.z) <= 3.5;
@@ -64,6 +75,64 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     player.setControlsEnabled(false);
   };
+  const jobs = mountRepairJobs(city, camera, {
+    available: () => !dialog.open && !inventoryDialog.open,
+    releasePointer: () => { if (document.pointerLockElement === canvas) document.exitPointerLock(); },
+    openRepair(kind) {
+      if (dialog.open || inventoryDialog.open) return;
+      pausePlayer();
+      repairCircuit ??= { kind, ...createRepairCircuit(kind, workbench.layout), history: [] };
+      const details = repairDetails[kind];
+      repairPanel.querySelector<HTMLElement>('#repair-test-name')!.textContent = tr(...details.name);
+      repairPanel.querySelector<HTMLElement>('#repair-test-goal')!.textContent = tr(...details.goal);
+      repairPanel.querySelector<HTMLElement>('#repair-test-hint')!.textContent = tr(...details.hint);
+      repairPanel.querySelector('details')!.open = false;
+      repairStatus.textContent = '';
+      repairPanel.hidden = false;
+      closeBoardLabel.textContent = tr('Back to the repair', 'Volver al encargo');
+      workbench.enterRepair(repairCircuit);
+      dialog.showModal();
+      if (kind !== 'lamp') workbench.focusPowerSupply();
+      workbench.updateBuzzerAudio();
+    },
+  });
+  function stopRepairTest(): void {
+    repairTestDeadline = undefined;
+    repairTestButton.disabled = false;
+    delete repairStatus.dataset.testing;
+  }
+
+  function testRepair(time: number): void {
+    if (repairTestDeadline === undefined || !dialog.open || !repairCircuit || !workbench.atRepair) return;
+    const { kind } = repairCircuit;
+    const { board, power } = workbench.circuit;
+    const result = checkRepair(kind, board, power);
+    if (result === 'fault' && power.transientActive && time < repairTestDeadline) {
+      if (!repairStatus.hasAttribute('data-testing')) {
+        repairStatus.dataset.testing = '';
+        repairStatus.textContent = tr('Testing while the circuit settles…', 'Probando mientras se estabiliza el circuito…');
+      }
+      return;
+    }
+    stopRepairTest();
+    if (result === 'pass') {
+      jobs.finish();
+      repairCircuit = undefined;
+      dialog.close();
+      return;
+    }
+    repairStatus.textContent = result === 'off' ? tr('Turn on the power supply and try again.', 'Enciende la fuente y vuelve a probar.')
+      : result === 'short' ? tr('Fix the short circuit before testing again.', 'Corrige el cortocircuito antes de volver a probar.')
+      : tr('The appliance still fails the test. Check the readings or open the hint.', 'El objeto aún falla la prueba. Revisa las mediciones o abre la pista.');
+  }
+
+  repairTestButton.addEventListener('click', () => {
+    if (!repairCircuit || !workbench.atRepair) return;
+    const time = performance.now();
+    repairTestDeadline = time + 2400;
+    repairTestButton.disabled = true;
+    testRepair(time);
+  });
   const openBoard = (fromSupply = false) => {
     if (!nearTable() || dialog.open || inventoryDialog.open) return;
     pausePlayer();
@@ -148,8 +217,11 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     } else if (key === 'i') {
       event.preventDefault();
       toggleInventory();
+    } else if (key === 'm' && jobs.accept()) {
+      event.preventDefault();
     } else if (key === 'e' && !(event.target instanceof HTMLInputElement)) {
-      openBoard();
+      if (jobs.use()) event.preventDefault();
+      else openBoard();
     }
   });
   inventoryDialog.addEventListener('close', () => {
@@ -159,10 +231,17 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    const wasRepair = workbench.atRepair;
+    if (wasRepair) {
+      stopRepairTest();
+      repairPanel.hidden = true;
+      closeBoardLabel.textContent = defaultCloseLabel;
+      workbench.leaveRepair();
+    }
     if (inventoryDialog.parentElement === dialog) inventoryMotion.finishClose();
     if (inventoryDialog.open) return;
     player.setControlsEnabled(true);
-    useBoard.focus({ preventScroll: true });
+    (wasRepair ? canvas : useBoard).focus({ preventScroll: true });
   });
 
   const resize = () => {
@@ -189,12 +268,14 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     lastFrame = time;
     player.update(delta);
     workbench.advanceCircuit(time);
+    testRepair(time);
     useBoard.toggleAttribute('hidden', !nearTable());
     firstFrame ??= time;
     const worldTime = (time - firstFrame) / 1000;
+    const jobsChanged = jobs.update(worldTime, delta, motion.matches);
     const skyChanged = dayNight.update(worldTime, motion.matches);
     const lampsChanged = city.updateLighting(worldTime, dayNight.lampPower, camera.position, motion.matches);
-    if (motion.matches && !needsRender && !skyChanged && !lampsChanged &&
+    if (motion.matches && !needsRender && !skyChanged && !lampsChanged && !jobsChanged &&
       lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
 
     if (!motion.matches) elapsed += delta;

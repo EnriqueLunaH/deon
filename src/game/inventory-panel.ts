@@ -11,7 +11,8 @@ interface Tray {
 }
 
 export function mountInventoryPanel(dialog: HTMLDialogElement,
-  isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void) {
+  isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void,
+  isAvailable = (_item: InventoryItem) => true) {
   const ledger = dialog.querySelector<HTMLElement>('#inventory-items')!;
   const directory = dialog.querySelector<HTMLDetailsElement>('.inventory-directory')!;
   const directoryToggle = directory.querySelector<HTMLElement>('summary')!;
@@ -85,6 +86,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     let equippedArt: HTMLCanvasElement | undefined;
     for (const { item, name, button, illustration } of entries) {
       const selected = isSelected(item);
+      button.disabled = !isAvailable(item);
       button.setAttribute('aria-pressed', String(selected));
       if (selected && item.kind !== 'breadboard') {
         equippedName = name;

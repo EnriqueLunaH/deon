@@ -32,6 +32,10 @@ export type Colorway = keyof typeof finishes;
 export type ShopSign = keyof typeof shops;
 type BuildingKind = 'house' | 'shop' | 'workshop' | 'landmark';
 
+export function shopName(sign: ShopSign): string {
+  return shops[sign][1];
+}
+
 const signMaterials = new Map<string, THREE.MeshStandardMaterial>();
 
 function signMaterial(sign: ShopSign, hanging: boolean): THREE.MeshStandardMaterial {
