@@ -1,4 +1,5 @@
-import type { Breadboard, Pushbutton } from './breadboard';
+import { contactLabel, type Breadboard, type Pushbutton } from './breadboard';
+import { tr } from './locale';
 
 export function mountPushbuttonControls(grid: HTMLElement, isSelecting: () => boolean,
   onChange: (pressed?: boolean) => void, onSelect: (part: Pushbutton) => void) {
@@ -12,7 +13,9 @@ export function mountPushbuttonControls(grid: HTMLElement, isSelecting: () => bo
     button.className = 'breadboard-actuator';
     button.style.left = `${50 * (part.from.x + part.to.x) / width}%`;
     button.style.top = `${50 * (part.from.y + part.to.y) / height}%`;
-    const endpoints = `pushbutton between ${part.from.label} and ${part.to.label}`;
+    const from = contactLabel(part.from);
+    const to = contactLabel(part.to);
+    const endpoints = tr(`pushbutton between ${from} and ${to}`, `el pulsador entre ${from} y ${to}`);
     button.setAttribute('aria-keyshortcuts', 'Space Enter');
     grid.append(button);
     byButton.set(button, part);
@@ -96,7 +99,8 @@ export function mountPushbuttonControls(grid: HTMLElement, isSelecting: () => bo
       for (const part of installed) {
         const control = controls.get(part) ?? mount(board, part);
         controls.set(part, control);
-        control.button.title = `${isSelecting() ? 'Select' : 'Hold'} ${control.endpoints}`;
+        const action = isSelecting() ? tr('Select', 'Selecciona') : tr('Hold', 'Mantén presionado');
+        control.button.title = `${action} ${control.endpoints}`;
         control.button.setAttribute('aria-label', control.button.title);
         control.button.setAttribute('aria-pressed', String(isSelecting() ? part === selection : board.isPressed(part)));
       }

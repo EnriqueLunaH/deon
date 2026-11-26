@@ -1,8 +1,13 @@
-import type { SupplyLeads, SupplyTerminal } from './breadboard';
+import { contactLabel, type SupplyLeads, type SupplyTerminal } from './breadboard';
+import { tr } from './locale';
 import { currentLimitRange, type SupplyReadback, type SupplySettings } from './power-supply';
 import { bindVoltageKnob, voltageRange } from './voltage-knob';
 
 export const supplyTerminals = ['positive', 'negative'] as const;
+
+export function leadName(terminal: SupplyTerminal): string {
+  return tr(terminal, terminal === 'positive' ? 'positivo' : 'negativo');
+}
 
 export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () => SupplySettings,
   onSettingsChange: (previous: SupplySettings, key: keyof SupplySettings, edit?: object) => void,
@@ -76,15 +81,18 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
       dial.render(settings.voltage);
       volts.textContent = `${readback.voltage.toFixed(2)} V`;
       milliamps.textContent = `${readback.current.toFixed(1)} mA`;
-      mode.textContent = readback.shorted ? 'CC · Short' : readback.mode;
+      mode.textContent = readback.shorted ? tr('CC · Short', 'CC · Corto')
+        : readback.mode === 'Off' ? tr('Off', 'Apagada') : readback.mode;
       mode.dataset.mode = readback.mode;
       output.setAttribute('aria-pressed', String(settings.enabled));
-      output.textContent = settings.enabled ? 'Output on' : 'Output off';
+      output.textContent = settings.enabled ? tr('Output on', 'Salida encendida') : tr('Output off', 'Salida apagada');
       for (const terminal of supplyTerminals) {
         const sign = terminal === 'positive' ? '+' : '−';
-        const label = connections[terminal]?.label;
-        leads[terminal].textContent = `${sign} ${label ?? 'Connect'}`;
-        leads[terminal].setAttribute('aria-label', `${terminal} lead, ${label ?? 'disconnected'}`);
+        const contact = connections[terminal];
+        const label = contact && contactLabel(contact);
+        leads[terminal].textContent = `${sign} ${label ?? tr('Connect', 'Conectar')}`;
+        const location = label ?? tr('disconnected', 'desconectado');
+        leads[terminal].setAttribute('aria-label', tr(`${terminal} lead, ${location}`, `Cable ${leadName(terminal)}, ${location}`));
         leads[terminal].setAttribute('aria-pressed', String(selected === terminal));
       }
     },

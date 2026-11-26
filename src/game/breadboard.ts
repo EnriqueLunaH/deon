@@ -1,8 +1,10 @@
 import { environmentRanges, relayThrow } from './component-models';
+import { tr } from './locale';
 import type { DeviceItem, PartColor, Resistance, PlaceableItem } from './inventory';
 
 export interface Contact {
   readonly label: string;
+  readonly esLabel?: string;
   readonly strip: string;
   readonly x: number;
   readonly y: number;
@@ -53,6 +55,7 @@ function makeLayout(id: BreadboardId, { size, face, columns, railLength, splitRa
       const section = splitRails ? ` ${half} half` : '';
       return {
         label: `${rail.side} ${rail.sign} rail, contact ${index + 1}${section && ` (${half} half)`}`,
+        esLabel: `Riel ${rail.sign} ${rail.side === 'Top' ? 'superior' : 'inferior'}, contacto ${index + 1}${section && ` (mitad ${half === 'left' ? 'izquierda' : 'derecha'})`}`,
         strip: `${rail.side.toLowerCase()}${rail.sign}${section}`,
         x: firstRailContact + railOffset(index),
         y: rail.y,
@@ -66,6 +69,10 @@ function makeLayout(id: BreadboardId, { size, face, columns, railLength, splitRa
 }
 
 export type BreadboardLayout = ReturnType<typeof makeLayout>;
+
+export function contactLabel(contact: Contact): string {
+  return tr(contact.label, contact.esLabel ?? contact.label);
+}
 
 export const breadboardLayouts: Record<BreadboardId, BreadboardLayout> = {
   '400': makeLayout('400', {
@@ -153,23 +160,23 @@ export function partContacts(part: BoardPart): readonly Contact[] {
 export function terminalRoles(item: PlaceableItem): readonly string[] {
   switch (item.kind) {
     case 'led':
-    case 'diode': return ['anode (+)', 'cathode (−)'];
-    case 'capacitor': if (item.kit !== 'ceramic') return ['positive (+) terminal', 'negative (−) terminal']; break;
-    case 'transistor': return ['emitter (E)', 'base (B)', 'collector (C)'];
-    case 'switch': return ['throw 1', 'common', 'throw 2'];
-    case 'potentiometer': return ['end 1', 'wiper', 'end 2'];
-    case 'rgb-led': return ['red anode', 'common cathode', 'green anode', 'blue anode'];
-    case 'battery': return ['positive (+) lead', 'negative (−) lead'];
-    case 'pump': return ['positive (+) lead', 'negative (−) lead'];
-    case 'soil-sensor': return ['VCC (+)', 'ground (−)', 'analog output (AOUT)'];
-    case 'mosfet': return ['gate (G)', 'drain (D)', 'source (S)'];
-    case 'relay': return ['coil 1', 'coil 2', 'common (COM)', 'normally open (NO)', 'normally closed (NC)'];
-    case 'buzzer': if (item.drive === 'active') return ['positive (+) terminal', 'negative (−) terminal']; break;
-    case 'regulator': return ['input', 'ground', 'output'];
+    case 'diode': return [tr('anode (+)', 'ánodo (+)'), tr('cathode (−)', 'cátodo (−)')];
+    case 'capacitor': if (item.kit !== 'ceramic') return [tr('positive (+) terminal', 'terminal positivo (+)'), tr('negative (−) terminal', 'terminal negativo (−)')]; break;
+    case 'transistor': return [tr('emitter (E)', 'emisor (E)'), tr('base (B)', 'base (B)'), tr('collector (C)', 'colector (C)')];
+    case 'switch': return [tr('throw 1', 'contacto 1'), tr('common', 'común'), tr('throw 2', 'contacto 2')];
+    case 'potentiometer': return [tr('end 1', 'extremo 1'), tr('wiper', 'cursor'), tr('end 2', 'extremo 2')];
+    case 'rgb-led': return [tr('red anode', 'ánodo rojo'), tr('common cathode', 'cátodo común'), tr('green anode', 'ánodo verde'), tr('blue anode', 'ánodo azul')];
+    case 'battery': return [tr('positive (+) lead', 'cable positivo (+)'), tr('negative (−) lead', 'cable negativo (−)')];
+    case 'pump': return [tr('positive (+) lead', 'cable positivo (+)'), tr('negative (−) lead', 'cable negativo (−)')];
+    case 'soil-sensor': return ['VCC (+)', tr('ground (−)', 'tierra (−)'), tr('analog output (AOUT)', 'salida analógica (AOUT)')];
+    case 'mosfet': return [tr('gate (G)', 'compuerta (G)'), tr('drain (D)', 'drenador (D)'), tr('source (S)', 'surtidor (S)')];
+    case 'relay': return [tr('coil 1', 'bobina 1'), tr('coil 2', 'bobina 2'), tr('common (COM)', 'común (COM)'), tr('normally open (NO)', 'normalmente abierto (NO)'), tr('normally closed (NC)', 'normalmente cerrado (NC)')];
+    case 'buzzer': if (item.drive === 'active') return [tr('positive (+) terminal', 'terminal positivo (+)'), tr('negative (−) terminal', 'terminal negativo (−)')]; break;
+    case 'regulator': return [tr('input', 'entrada'), tr('ground', 'tierra'), tr('output', 'salida')];
     case 'timer': return ['1 GND', '2 TRIG', '3 OUT', '4 RESET', '5 CONT', '6 THRES', '7 DISCH', '8 VCC'];
     case 'op-amp': return ['1 OUT A', '2 IN− A', '3 IN+ A', '4 V−', '5 IN+ B', '6 IN− B', '7 OUT B', '8 V+'];
   }
-  return ['first terminal', 'second terminal'];
+  return [tr('first terminal', 'primer terminal'), tr('second terminal', 'segundo terminal')];
 }
 
 export function createPart(item: PlaceableItem, pins: readonly Contact[]): BoardPart | undefined {

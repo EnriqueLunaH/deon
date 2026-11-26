@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture } from '../diorama/model';
 import type { BreadboardLayout, SupplyLeads } from './breadboard';
+import { tr } from './locale';
 import type { SupplyReadback } from './power-supply';
 import { voltageKnobDegrees } from './voltage-knob';
 
@@ -95,7 +96,9 @@ export function addPowerSupplyToWorktable(table: THREE.Group) {
     ctx.fillRect(0, 0, 256, 120);
     ctx.fillStyle = power.mode === 'Off' ? '#9eaea3' : '#9fe9c3';
     ctx.font = '600 24px monospace';
-    ctx.fillText(power.shorted ? 'CC / SHORT' : power.mode.toUpperCase(), 14, 29);
+    const mode = power.shorted ? tr('CC / SHORT', 'CC / CORTO')
+      : power.mode === 'Off' ? tr('OFF', 'APAGADA') : power.mode;
+    ctx.fillText(mode, 14, 29);
     ctx.font = 'bold 30px monospace';
     ctx.fillText(`${power.voltage.toFixed(2)} V`, 14, 69);
     ctx.fillText(`${power.current.toFixed(1)} mA`, 14, 105);

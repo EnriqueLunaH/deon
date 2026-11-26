@@ -1,19 +1,19 @@
 import type { InventoryItem } from './inventory';
 
 export const inventoryCategories = [
-  { id: 'breadboard', label: 'Boards', title: 'Breadboards', tone: 'mist' },
-  { id: 'jumper', label: 'Wires', title: 'Wires', tone: 'celadon' },
-  { id: 'led', label: 'LEDs', title: 'LEDs', tone: 'coral' },
-  { id: 'resistor', label: 'Resistors', title: 'Resistors', tone: 'amber' },
-  { id: 'diode', label: 'Diodes', title: 'Diodes', tone: 'amber' },
-  { id: 'capacitor', label: 'Capacitors', title: 'Capacitors', tone: 'mist' },
-  { id: 'transistor', label: 'Transistors', title: 'Transistors & MOSFETs', tone: 'wisteria' },
-  { id: 'sensor', label: 'Sensors', title: 'Sensors', tone: 'celadon' },
-  { id: 'pushbutton', label: 'Switches', title: 'Switches & relays', tone: 'coral' },
-  { id: 'potentiometer', label: 'Pots', title: 'Potentiometers', tone: 'amber' },
-  { id: 'ic', label: 'ICs', title: 'Integrated circuits', tone: 'wisteria' },
-  { id: 'load', label: 'Loads', title: 'Buzzers & loads', tone: 'coral' },
-  { id: 'supply', label: 'Power', title: 'Power', tone: 'celadon' },
+  { id: 'breadboard', label: 'Boards', title: 'Breadboards', esLabel: 'Placas', esTitle: 'Protoboards', tone: 'mist' },
+  { id: 'jumper', label: 'Wires', title: 'Wires', esLabel: 'Cables', esTitle: 'Cables', tone: 'celadon' },
+  { id: 'led', label: 'LEDs', title: 'LEDs', esLabel: 'LEDs', esTitle: 'LEDs', tone: 'coral' },
+  { id: 'resistor', label: 'Resistors', title: 'Resistors', esLabel: 'Resistencias', esTitle: 'Resistencias', tone: 'amber' },
+  { id: 'diode', label: 'Diodes', title: 'Diodes', esLabel: 'Diodos', esTitle: 'Diodos', tone: 'amber' },
+  { id: 'capacitor', label: 'Capacitors', title: 'Capacitors', esLabel: 'Capacitores', esTitle: 'Capacitores', tone: 'mist' },
+  { id: 'transistor', label: 'Transistors', title: 'Transistors & MOSFETs', esLabel: 'Transistores', esTitle: 'Transistores y MOSFET', tone: 'wisteria' },
+  { id: 'sensor', label: 'Sensors', title: 'Sensors', esLabel: 'Sensores', esTitle: 'Sensores', tone: 'celadon' },
+  { id: 'pushbutton', label: 'Switches', title: 'Switches & relays', esLabel: 'Interruptores', esTitle: 'Interruptores y relevadores', tone: 'coral' },
+  { id: 'potentiometer', label: 'Pots', title: 'Potentiometers', esLabel: 'Potenciómetros', esTitle: 'Potenciómetros', tone: 'amber' },
+  { id: 'ic', label: 'ICs', title: 'Integrated circuits', esLabel: 'Integrados', esTitle: 'Circuitos integrados', tone: 'wisteria' },
+  { id: 'load', label: 'Loads', title: 'Buzzers & loads', esLabel: 'Cargas', esTitle: 'Zumbadores y cargas', tone: 'coral' },
+  { id: 'supply', label: 'Power', title: 'Power', esLabel: 'Alimentación', esTitle: 'Alimentación', tone: 'celadon' },
 ] as const;
 
 type CategoryId = typeof inventoryCategories[number]['id'];

@@ -1,13 +1,14 @@
-import { breadboardIds, breadboardLayouts, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
+import { breadboardIds, breadboardLayouts, contactLabel, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
 import { activeBuzzerHz, formatResistance, motorRpm, pumpFlow, relayThrow, sensorResistance } from './component-models';
 import { mountEnvironmentControls } from './environment-panel';
 import { itemKey, itemLabel, type InventoryItem, type PlaceableItem, type WorkbenchTool } from './inventory';
+import { tr } from './locale';
 import { advanceSupply, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
-import { mountSupplyControls, supplyTerminals } from './supply-panel';
+import { leadName, mountSupplyControls, supplyTerminals } from './supply-panel';
 import { mountTerminalDrag, type TerminalMove } from './terminal-drag';
 import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
 import { loadActiveBreadboard, loadWorkbench, saveActiveBreadboard, saveWorkbench } from './workbench-save';
@@ -20,11 +21,11 @@ type UndoAction =
   | { label: string; previous: SupplySettings; edit?: object };
 
 const settingLabels: Record<keyof SupplySettings, string> = {
-  enabled: 'output change',
-  voltage: 'voltage adjustment',
-  currentLimit: 'current limit adjustment',
+  enabled: tr('output change', 'cambio de salida'),
+  voltage: tr('voltage adjustment', 'ajuste de voltaje'),
+  currentLimit: tr('current limit adjustment', 'ajuste del límite de corriente'),
 };
-const selectionPrompt = 'Drag a terminal to move it, or select a component and choose Delete.';
+const selectionPrompt = tr('Drag a terminal to move it, or select a component and choose Delete.', 'Arrastra un terminal para moverlo, o selecciona un componente y elige Quitar.');
 const pickupCues: Partial<Record<WorkbenchTool['kind'], WorkbenchCue>> = {
   led: 'pickLed', jumper: 'pickJumper', supply: 'pickSupply',
 };
@@ -33,12 +34,12 @@ const placementCues: Partial<Record<PlaceableItem['kind'], WorkbenchCue>> = {
 };
 
 function describePart(part: BoardPart, placed = false): string {
-  const name = `${itemLabel(part)}${placed ? ' placed' : ''}`;
+  const name = tr(`${itemLabel(part)}${placed ? ' placed' : ''}`, `${placed ? 'Pieza colocada · ' : ''}${itemLabel(part)}`);
   const terminals = partContacts(part);
   const roles = terminalRoles(part);
-  return roles[0] === 'first terminal'
-    ? `${name} between ${terminals[0].label} and ${terminals[1].label}.`
-    : `${name} · ${terminals.map((contact, index) => `${roles[index]} at ${contact.label}`).join(' · ')}.`;
+  return roles[0] === tr('first terminal', 'primer terminal')
+    ? tr(`${name} between ${contactLabel(terminals[0])} and ${contactLabel(terminals[1])}.`, `${name} entre ${contactLabel(terminals[0])} y ${contactLabel(terminals[1])}.`)
+    : `${name} · ${terminals.map((contact, index) => tr(`${roles[index]} at ${contactLabel(contact)}`, `${roles[index]} en ${contactLabel(contact)}`)).join(' · ')}.`;
 }
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
@@ -96,17 +97,17 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const contactTooltip = mountContactTooltip(dialog, socketGrid, button => {
     const contact = contactsByButton.get(button);
     if (!contact) return;
-    const [name, railPosition] = contact.label.split(', ');
+    const [name, railPosition] = contactLabel(contact).split(', ');
     const [rows, column] = contact.strip.split('-');
-    const detail = railPosition ? railPosition.replace(/^contact/, 'Contact')
-      : `Strip ${rows[0]}${column}–${rows[rows.length - 1]}${column}`;
+    const detail = railPosition ? railPosition.replace(/^./, first => first.toUpperCase())
+      : tr(`Strip ${rows[0]}${column}–${rows[rows.length - 1]}${column}`, `Tira ${rows[0]}${column}–${rows[rows.length - 1]}${column}`);
     return { name, detail, occupant: occupied.get(contact) };
   }, () => terminalMove !== undefined);
 
   function buildBoard(): void {
     contactTooltip.dismiss();
     const { id, face: { width, height }, contactRows } = board.layout;
-    title.textContent = `${id}-point breadboard`;
+    title.textContent = tr(`${id}-point breadboard`, `Protoboard de ${id} puntos`);
     socketGrid.dataset.board = id;
     socketGrid.style.setProperty('--board-width', `${width}px`);
     socketGrid.style.setProperty('--board-ratio', `${width} / ${height}`);
@@ -147,7 +148,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   const problems = mountProblemsPanel(dialog, contacts => {
     markedContacts = new Set(contacts);
-    render(contacts.length ? 'Highlighted the contacts for this check.' : '');
+    render(contacts.length ? tr('Highlighted the contacts for this check.', 'Se resaltaron los contactos de esta comprobación.') : '');
     for (const [button, contact] of contactsByButton) {
       if (contact !== contacts[0]) continue;
       button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -218,13 +219,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const roles = terminalRoles(part);
       const name = itemLabel(part);
       partContacts(part).forEach((contact, index) => {
-        occupied.set(contact, roles[0] === 'first terminal' ? name : `${name} ${roles[index]}`);
+        occupied.set(contact, roles[0] === tr('first terminal', 'primer terminal') ? name : `${name} ${roles[index]}`);
         if (part.kind === 'resistor') resistorTerminals.add(contact);
       });
     }
     for (const terminal of supplyTerminals) {
       const lead = board.leads[terminal];
-      if (lead) occupied.set(lead, `${terminal} supply lead`);
+      if (lead) occupied.set(lead, tr(`${terminal} supply lead`, `Cable ${leadName(terminal)} de la fuente`));
     }
     const selectedPart = selectedTarget && 'part' in selectedTarget ? selectedTarget.part : undefined;
     const selectedContacts: readonly Contact[] = selectedPart ? partContacts(selectedPart)
@@ -254,7 +255,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         else button.removeAttribute('aria-keyshortcuts');
         if (selecting && installed) button.setAttribute('aria-pressed', String(selected));
         else button.removeAttribute('aria-pressed');
-        button.setAttribute('aria-label', installed ? `${contact.label}, ${installed}` : contact.label);
+        button.setAttribute('aria-label', installed ? `${contactLabel(contact)}, ${installed}` : contactLabel(contact));
       }
     }
     contactTooltip.refresh();
@@ -271,19 +272,19 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     partControl.hidden = !selectedPart || !isAdjustable(selectedPart) || terminalMove !== undefined;
     swap.hidden = selectedPart?.kind !== 'switch';
     wiper.parentElement!.hidden = selectedPart?.kind !== 'potentiometer';
-    if (selectedPart?.kind === 'switch') swap.textContent = `Switch position ${board.position(selectedPart) + 1}`;
+    if (selectedPart?.kind === 'switch') swap.textContent = tr(`Switch position ${board.position(selectedPart) + 1}`, `Posición del interruptor ${board.position(selectedPart) + 1}`);
     if (selectedPart?.kind === 'potentiometer') {
       wiper.value = wiperValue.value = String(Math.round(board.position(selectedPart) * 100));
       wiperValue.textContent = `${wiper.value}%`;
     }
     deleteButton.disabled = !selectedTarget || terminalMove !== undefined;
-    const deleteLabel = selectedPart ? `Delete ${itemLabel(selectedPart)}`
-      : selectedTarget && 'terminal' in selectedTarget ? `Disconnect ${selectedTarget.terminal} lead` : 'Delete';
+    const deleteLabel = selectedPart ? tr(`Delete ${itemLabel(selectedPart)}`, `Quitar ${itemLabel(selectedPart)}`)
+      : selectedTarget && 'terminal' in selectedTarget ? tr(`Disconnect ${selectedTarget.terminal} lead`, `Desconectar el cable ${leadName(selectedTarget.terminal)}`) : tr('Delete', 'Quitar');
     deleteButton.setAttribute('aria-label', deleteLabel);
     deleteButton.title = deleteLabel;
     const last = history[history.length - 1];
     undo.disabled = !last;
-    const undoLabel = last ? `Undo ${last.label}` : 'Undo';
+    const undoLabel = last ? tr(`Undo ${last.label}`, `Deshacer · ${last.label}`) : tr('Undo', 'Deshacer');
     undo.setAttribute('aria-label', undoLabel);
     undo.title = `${undoLabel} (Ctrl+Z / Cmd+Z)`;
     environment.render({
@@ -417,7 +418,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     revision++;
     markedContacts.clear();
     if (!saveWorkbench(board, settings)) {
-      const warning = 'This browser could not save the circuit.';
+      const warning = tr('This browser could not save the circuit.', 'El navegador no pudo guardar el circuito.');
       message = message ? `${message} ${warning}` : warning;
     }
     refreshCircuit(message, cue);
@@ -438,13 +439,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     clearSelection();
     selectedTerminal = nextTerminal;
     if (!selectedTerminal) {
-      render('Select an output lead to connect it.');
+      render(tr('Select an output lead to connect it.', 'Selecciona un cable de la fuente para conectarlo.'));
     } else {
       audio.play('pin');
       const existing = board.leads[terminal];
       render(existing
-        ? `Choose a free contact for the ${terminal} lead, or ${existing.label} to disconnect it.`
-        : `Choose a free contact for the ${terminal} lead.`);
+        ? tr(`Choose a free contact for the ${terminal} lead, or ${contactLabel(existing)} to disconnect it.`, `Elige un contacto libre para el cable ${leadName(terminal)} o ${contactLabel(existing)} para desconectarlo.`)
+        : tr(`Choose a free contact for the ${terminal} lead.`, `Elige un contacto libre para el cable ${leadName(terminal)}.`));
     }
   });
 
@@ -454,7 +455,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (previous === value) return;
     if (history[history.length - 1]?.edit !== edit) {
       history.push({
-        label: { lux: 'light adjustment', celsius: 'temperature adjustment', soilMoisture: 'soil moisture adjustment' }[key],
+        label: { lux: tr('light adjustment', 'ajuste de iluminación'), celsius: tr('temperature adjustment', 'ajuste de temperatura'), soilMoisture: tr('soil moisture adjustment', 'ajuste de humedad del suelo') }[key],
         edit,
         revert: () => {
           conditions[key] = previous;
@@ -473,20 +474,20 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         selectTarget({ terminal, contact });
       } else {
         selectedTarget = undefined;
-        render('Select an output lead first.');
+        render(tr('Select an output lead first.', 'Selecciona primero un cable de la fuente.'));
       }
       return;
     }
     const terminal = selectedTerminal;
     const disconnect = board.leads[terminal] === contact;
     if (!changeLead(terminal, disconnect ? undefined : contact)) {
-      render('Choose a free contact for the supply lead.');
+      render(tr('Choose a free contact for the supply lead.', 'Elige un contacto libre para el cable de la fuente.'));
       return;
     }
     selectedTerminal = undefined;
     selectedTarget = undefined;
     const cue = disconnect ? 'remove' : (board.leads.positive && board.leads.negative ? 'leadsReady' : 'lead');
-    commitCircuit(disconnect ? `Disconnected the ${terminal} lead.` : `Connected the ${terminal} lead to ${contact.label}.`, cue);
+    commitCircuit(disconnect ? tr(`Disconnected the ${terminal} lead.`, `Se desconectó el cable ${leadName(terminal)}.`) : tr(`Connected the ${terminal} lead to ${contactLabel(contact)}.`, `Se conectó el cable ${leadName(terminal)} a ${contactLabel(contact)}.`), cue);
   }
 
   function changeLead(terminal: SupplyTerminal, contact?: Contact): boolean {
@@ -494,7 +495,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (previous === contact || !board.connectLead(terminal, contact)) return false;
     const action = contact ? (previous ? 'moving' : 'connecting') : 'disconnecting';
     history.push({
-      label: `${action} the ${terminal} lead`,
+      label: tr(`${action} the ${terminal} lead`, `${action === 'moving' ? 'mover' : action === 'connecting' ? 'conectar' : 'desconectar'} el cable ${leadName(terminal)}`),
       revert: () => board.connectLead(terminal, previous),
     });
     return true;
@@ -520,7 +521,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     selectedTarget = { part: move.part };
     terminalMove = move;
     const source = partContacts(move.part)[move.terminal];
-    render(`Moving the terminal at ${source!.label}. Choose a free contact or press Escape to cancel.`);
+    render(tr(`Moving the terminal at ${contactLabel(source!)}. Choose a free contact or press Escape to cancel.`, `Estás moviendo el terminal de ${contactLabel(source!)}. Elige un contacto libre o presiona Escape para cancelar.`));
   }
 
   function finishTerminalMove(move: TerminalMove, destination?: Contact, keepPending = false): void {
@@ -528,25 +529,25 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const source = partContacts(part)[terminal]!;
     if (!destination || destination === source) {
       terminalMove = undefined;
-      render(`The terminal stayed at ${source.label}.`);
+      render(tr(`The terminal stayed at ${contactLabel(source)}.`, `El terminal quedó en ${contactLabel(source)}.`));
       return;
     }
     const replacement = withTerminal(part, terminal, destination);
     const issue = board.placementIssue(replacement, part);
     if (issue || !board.replacePart(part, replacement)) {
       if (!keepPending) terminalMove = undefined;
-      if (issue === 'occupied') render(`${destination.label} is occupied. Choose a free contact.`);
-      else if (issue === 'same-contact') render('Choose a different contact from the fixed terminal.');
-      else render(`${destination.label} is outside the reach of this terminal.`);
+      if (issue === 'occupied') render(tr(`${contactLabel(destination)} is occupied. Choose a free contact.`, `${contactLabel(destination)} está ocupado. Elige un contacto libre.`));
+      else if (issue === 'same-contact') render(tr('Choose a different contact from the fixed terminal.', 'Elige un contacto distinto al del terminal fijo.'));
+      else render(tr(`${contactLabel(destination)} is outside the reach of this terminal.`, `Este terminal no alcanza ${contactLabel(destination)}.`));
       return;
     }
     terminalMove = undefined;
     selectedTarget = { part: replacement };
     history.push({
-      label: `moving the terminal from ${source.label} to ${destination.label}`,
+      label: tr(`moving the terminal from ${contactLabel(source)} to ${contactLabel(destination)}`, `mover el terminal de ${contactLabel(source)} a ${contactLabel(destination)}`),
       revert: () => board.replacePart(replacement, part),
     });
-    commitCircuit(`Moved the ${itemLabel(part)} terminal from ${source.label} to ${destination.label}.`,
+    commitCircuit(tr(`Moved the ${itemLabel(part)} terminal from ${contactLabel(source)} to ${contactLabel(destination)}.`, `Terminal de ${itemLabel(part)} movido de ${contactLabel(source)} a ${contactLabel(destination)}.`),
       placementCues[part.kind] ?? 'seatPart');
     for (const [button, contact] of contactsByButton) {
       if (contact !== destination) continue;
@@ -563,10 +564,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       return;
     }
     const description = 'part' in target ? describePart(target.part)
-      : `The ${target.terminal} supply lead is connected to ${target.contact.label}.`;
-    const actions = 'part' in target && isDip8(target.part) ? 'Select Delete to remove the package.'
-      : 'part' in target ? 'Drag a terminal or press M on a focused terminal. Select Delete to remove it.'
-      : 'Select Delete to disconnect it.';
+      : tr(`The ${target.terminal} supply lead is connected to ${contactLabel(target.contact)}.`, `El cable ${leadName(target.terminal)} de la fuente está conectado a ${contactLabel(target.contact)}.`);
+    const actions = 'part' in target && isDip8(target.part) ? tr('Select Delete to remove the package.', 'Elige Quitar para retirar el integrado.')
+      : 'part' in target ? tr('Drag a terminal or press M on a focused terminal. Select Delete to remove it.', 'Arrastra un terminal o enfócalo y presiona M. Elige Quitar para retirar la pieza.')
+      : tr('Select Delete to disconnect it.', 'Elige Quitar para desconectarlo.');
     render(`${description} ${actions}`);
   }
 
@@ -590,14 +591,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const index = board.parts.indexOf(part);
       if (!board.removePart(part)) return;
       const name = itemLabel(part);
-      history.push({ label: `removing the ${name}`, revert: () => board.insertPart(part, index) });
-      message = `Removed the ${name}.`;
+      history.push({ label: tr(`removing the ${name}`, `quitar ${name}`), revert: () => board.insertPart(part, index) });
+      message = tr(`Removed the ${name}.`, `Se retiró la pieza ${name}.`);
     } else {
       if (board.leads[target.terminal] !== target.contact || !changeLead(target.terminal)) return;
-      message = `Disconnected the ${target.terminal} lead.`;
+      message = tr(`Disconnected the ${target.terminal} lead.`, `Se desconectó el cable ${leadName(target.terminal)}.`);
     }
     clearSelection();
-    commitCircuit(`${message} Use Undo to restore it.`, 'remove');
+    commitCircuit(tr(`${message} Use Undo to restore it.`, `${message} Usa Deshacer para restaurarlo.`), 'remove');
     if (restoreFocus) {
       for (const [button, contact] of contactsByButton) {
         if (contact !== focusContact) continue;
@@ -615,63 +616,63 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       Object.assign(settings, last.previous);
       supply.syncInputs();
     } else if (!last.revert()) {
-      render('Undo could not restore this change. Check the affected contacts.');
+      render(tr('Undo could not restore this change. Check the affected contacts.', 'No se pudo deshacer este cambio. Revisa los contactos afectados.'));
       return;
     }
     history.pop();
     clearSelection();
-    commitCircuit(`Undid ${last.label}.`, 'undo');
+    commitCircuit(tr(`Undid ${last.label}.`, `Se deshizo la acción «${last.label}».`), 'undo');
     if (undo.disabled && focusWasUndo) select.focus({ preventScroll: true });
   }
 
   function placementPrompt(item: PlaceableItem): string {
-    if (isDip8(item)) return 'Choose a highlighted pin 1 on row E or F to place the DIP-8 across the center gap.';
+    if (isDip8(item)) return tr('Choose a highlighted pin 1 on row E or F to place the DIP-8 across the center gap.', 'Elige un contacto resaltado en la fila E o F para colocar el pin 1 del DIP-8 y cruzar la ranura central.');
     const role = terminalRoles(item)[0];
-    return `Choose a free contact for the ${role} of the ${itemLabel(item)}.`;
+    return tr(`Choose a free contact for the ${role} of the ${itemLabel(item)}.`, `${itemLabel(item)} · Elige un contacto libre para ${role}.`);
   }
 
   function describeReading(contact: Contact): string {
     const voltage = power.nodeVoltages.get(contact.strip);
     let message = voltage === undefined || power.nodeReferences.get(contact.strip) !== 'supply'
-      ? `${contact.label} has no supply reference. Use V⎓ to measure across a floating circuit.`
-      : `${contact.label} is ${voltage.toFixed(3)} V relative to the negative output.`;
+      ? tr(`${contactLabel(contact)} has no supply reference. Use V⎓ to measure across a floating circuit.`, `${contactLabel(contact)} no comparte referencia con la fuente. Usa V⎓ para medir en un circuito flotante.`)
+      : tr(`${contactLabel(contact)} is ${voltage.toFixed(3)} V relative to the negative output.`, `${contactLabel(contact)} está a ${voltage.toFixed(3)} V respecto a la salida negativa.`);
     const part = board.partAt(contact);
     if (part && ('pins' in part || part.kind === 'transistor')) {
       const terminal = partContacts(part).indexOf(contact);
       const current = power.pinCurrents.get(part)?.[terminal] ?? 0;
-      message += ` ${current.toFixed(3)} mA into the ${terminalRoles(part)[terminal]} of the ${itemLabel(part)}.`;
-      if (part.kind === 'motor') message += ` Wheel speed ${motorRpm(board.state(part)).toFixed(0)} rpm.`;
-      if (part.kind === 'pump') message += ` Estimated flow ${pumpFlow(board.state(part)).toFixed(2)} L/min.`;
-      if (part.kind === 'relay') message += ` Contact COM–${relayThrow(board.state(part)) === 3 ? 'NO' : 'NC'} is closed.`;
+      message += tr(` ${current.toFixed(3)} mA into the ${terminalRoles(part)[terminal]} of the ${itemLabel(part)}.`, ` ${itemLabel(part)} · ${current.toFixed(3)} mA entran por ${terminalRoles(part)[terminal]}.`);
+      if (part.kind === 'motor') message += tr(` Wheel speed ${motorRpm(board.state(part)).toFixed(0)} rpm.`, ` Velocidad de la rueda de ${motorRpm(board.state(part)).toFixed(0)} rpm.`);
+      if (part.kind === 'pump') message += tr(` Estimated flow ${pumpFlow(board.state(part)).toFixed(2)} L/min.`, ` Caudal estimado de ${pumpFlow(board.state(part)).toFixed(2)} L/min.`);
+      if (part.kind === 'relay') message += tr(` Contact COM–${relayThrow(board.state(part)) === 3 ? 'NO' : 'NC'} is closed.`, ` El contacto COM–${relayThrow(board.state(part)) === 3 ? 'NO' : 'NC'} está cerrado.`);
       if (part.kind === 'soil-sensor') {
         const output = measureVoltage(board, power, part.pins[2], part.pins[1]);
-        if (output !== undefined) message += ` Analog output ${output.toFixed(3)} V relative to sensor ground.`;
+        if (output !== undefined) message += tr(` Analog output ${output.toFixed(3)} V relative to sensor ground.`, ` Salida analógica de ${output.toFixed(3)} V respecto a tierra del sensor.`);
       }
     } else if (part && part.kind !== 'jumper' && part.kind !== 'pushbutton') {
       const current = power.branchCurrents.get(part) ?? 0;
       const [a, b] = partContacts(part);
       const [from, to] = current < 0 ? [b, a] : [a, b];
-      message += ` ${Math.abs(current).toFixed(3)} mA through the ${itemLabel(part)}`;
-      if (current !== 0) message += ` from ${from.label} to ${to.label}`;
+      message += tr(` ${Math.abs(current).toFixed(3)} mA through the ${itemLabel(part)}`, ` ${itemLabel(part)} · Corriente de ${Math.abs(current).toFixed(3)} mA`);
+      if (current !== 0) message += tr(` from ${contactLabel(from)} to ${contactLabel(to)}`, ` de ${contactLabel(from)} a ${contactLabel(to)}`);
       message += '.';
-      if (part.kind === 'sensor') message += ` Sensor resistance ${formatResistance(sensorResistance(part.sensor, board.environment))}.`;
-      if (part.kind === 'capacitor') message += ` Capacitor voltage ${board.chargeVoltage(part).toFixed(3)} V.`;
+      if (part.kind === 'sensor') message += tr(` Sensor resistance ${formatResistance(sensorResistance(part.sensor, board.environment))}.`, ` Resistencia del sensor de ${formatResistance(sensorResistance(part.sensor, board.environment))}.`);
+      if (part.kind === 'capacitor') message += tr(` Capacitor voltage ${board.chargeVoltage(part).toFixed(3)} V.`, ` Voltaje del capacitor de ${board.chargeVoltage(part).toFixed(3)} V.`);
     }
     return message;
   }
 
   function describeProbePair(red: Contact, black: Contact): string {
     if (tool === 'probe') {
-      const result = board.connectedStrips(red).has(black.strip) ? 'Continuity' : 'No continuity';
-      return `${result} between ${red.label} and ${black.label}.`;
+      const result = board.connectedStrips(red).has(black.strip) ? tr('Continuity', 'Continuidad') : tr('No continuity', 'Sin continuidad');
+      return tr(`${result} between ${contactLabel(red)} and ${contactLabel(black)}.`, `${result} entre ${contactLabel(red)} y ${contactLabel(black)}.`);
     }
     const difference = measureVoltage(board, power, red, black);
     if (difference === undefined) {
-      return `No DC reading between red ${red.label} and black ${black.label}. The contacts need a shared voltage reference.`;
+      return tr(`No DC reading between red ${contactLabel(red)} and black ${contactLabel(black)}. The contacts need a shared voltage reference.`, `Sin lectura de CC entre la punta roja en ${contactLabel(red)} y la negra en ${contactLabel(black)}. Los contactos deben compartir una referencia de voltaje.`);
     }
     const magnitude = Math.abs(difference).toFixed(3);
     const sign = magnitude === '0.000' ? '' : difference < 0 ? '−' : '+';
-    return `${sign}${magnitude} V (red ${red.label} − black ${black.label}).`;
+    return tr(`${sign}${magnitude} V (red ${contactLabel(red)} − black ${contactLabel(black)}).`, `${sign}${magnitude} V (roja en ${contactLabel(red)} − negra en ${contactLabel(black)}).`);
   }
 
   function chooseContact(contact: Contact): void {
@@ -693,8 +694,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         first = contact;
         second = undefined;
         render(tool === 'voltage'
-          ? `Red probe (+) on ${contact.label}. Choose a contact for the black probe (−).`
-          : `First probe on ${contact.label}. Choose the second contact.`);
+          ? tr(`Red probe (+) on ${contactLabel(contact)}. Choose a contact for the black probe (−).`, `Punta roja (+) en ${contactLabel(contact)}. Elige un contacto para la punta negra (−).`)
+          : tr(`First probe on ${contactLabel(contact)}. Choose the second contact.`, `Primera punta en ${contactLabel(contact)}. Elige el segundo contacto.`));
       }
       return;
     }
@@ -714,28 +715,28 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const previous = picked.indexOf(contact);
     if (previous >= 0) {
       picked.length = previous;
-      render(previous ? `Choose a highlighted contact for the ${roles[previous]}.` : placementPrompt(equipped));
+      render(previous ? tr(`Choose a highlighted contact for the ${roles[previous]}.`, `Elige un contacto resaltado para ${roles[previous]}.`) : placementPrompt(equipped));
       return;
     }
     const pins = isDip8(equipped) ? dipFootprint(contact) : [...picked, contact];
     const role = roles[picked.length];
     if (!pins || !placementFits(equipped, pins, board.layout)) {
-      render(isDip8(equipped) ? placementPrompt(equipped) : `Choose a highlighted free contact for the ${role}.`);
+      render(isDip8(equipped) ? placementPrompt(equipped) : tr(`Choose a highlighted free contact for the ${role}.`, `Elige un contacto libre resaltado para ${role}.`));
       return;
     }
     if (pins.length < roles.length) {
       picked.push(contact);
       selectedTarget = undefined;
       audio.play('pin');
-      render(`${contact.label} selected for the ${role}. Choose a ${tool === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[picked.length]}.`);
+      render(tr(`${contactLabel(contact)} selected for the ${role}. Choose a ${tool === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[picked.length]}.`, `${contactLabel(contact)} seleccionado para ${role}. Elige un contacto ${tool === 'jumper' ? 'libre' : 'resaltado'} para ${roles[picked.length]}.`));
       return;
     }
     const part = createPart(equipped, pins);
     if (!part || !board.insertPart(part)) {
-      render(`Choose a free contact for the ${role}.`);
+      render(tr(`Choose a free contact for the ${role}.`, `Elige un contacto libre para ${role}.`));
       return;
     }
-    history.push({ label: `placing the ${itemLabel(part)}`, revert: () => board.removePart(part) });
+    history.push({ label: tr(`placing the ${itemLabel(part)}`, `colocar ${itemLabel(part)}`), revert: () => board.removePart(part) });
     picked.length = 0;
     commitCircuit(describePart(part, true), placementCues[part.kind] ?? 'seatPart');
   }
@@ -751,7 +752,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const previous = board.position(part);
     if (previous === position) return;
     if (!edit || history[history.length - 1]?.edit !== edit) {
-      history.push({ label: `adjusting the ${itemLabel(part)}`, edit, revert: () => {
+      history.push({ label: tr(`adjusting the ${itemLabel(part)}`, `ajustar ${itemLabel(part)}`), edit, revert: () => {
         board.setPosition(part, previous);
         return true;
       } });
@@ -774,11 +775,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     clearSelection();
     markedContacts.clear();
     supply.show(tool === 'supply');
-    if (tool === 'supply') render('Select an output lead to connect it.');
-    else if (tool === 'probe') render('Choose a contact for the first probe.');
-    else if (tool === 'voltage') render('Choose a contact for the red probe (+), then one for the black probe (−).');
-    else if (tool === 'dc') render('Select a contact to read voltage or the connected component’s current.');
-    else if (tool === 'problems') render('Select a diagnostic to highlight its contacts.');
+    if (tool === 'supply') render(tr('Select an output lead to connect it.', 'Selecciona un cable de la fuente para conectarlo.'));
+    else if (tool === 'probe') render(tr('Choose a contact for the first probe.', 'Elige un contacto para la primera punta.'));
+    else if (tool === 'voltage') render(tr('Choose a contact for the red probe (+), then one for the black probe (−).', 'Elige un contacto para la punta roja (+) y luego uno para la punta negra (−).'));
+    else if (tool === 'dc') render(tr('Select a contact to read voltage or the connected component’s current.', 'Selecciona un contacto para medir su voltaje o la corriente de la pieza conectada.'));
+    else if (tool === 'problems') render(tr('Select a diagnostic to highlight its contacts.', 'Selecciona un diagnóstico para resaltar sus contactos.'));
     else if (equipped.kind !== 'supply') render(placementPrompt(equipped));
     onEquipmentChange();
   }
@@ -833,7 +834,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (terminalMove) {
       terminalDrag.cancel();
       terminalMove = undefined;
-      render('Terminal move canceled.');
+      render(tr('Terminal move canceled.', 'Se canceló el movimiento del terminal.'));
       return;
     }
     setTool(tool);
@@ -862,7 +863,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       buildBoard();
       supply.syncInputs();
       const saved = saveActiveBreadboard(id);
-      refreshCircuit(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`, 'board');
+      refreshCircuit(tr(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`, `La protoboard de ${id} puntos está en la mesa.${saved ? '' : ' El navegador no pudo guardar la selección.'}`), 'board');
       onEquipmentChange();
     }
     if (dialog.open) focusSocket?.focus({ preventScroll: true });

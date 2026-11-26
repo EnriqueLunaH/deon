@@ -16,7 +16,10 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The game immediately shows the worktable.
+Open the URL printed by Vite and choose **Play in English** (United States) or
+**Jugar en español** (Mexico and Latin America). Either option takes you to
+the worktable. When you reload, the start screen focuses your last choice
+and lets you choose either language. Both languages use the same saved circuit.
 
 | Action | Control |
 | --- | --- |

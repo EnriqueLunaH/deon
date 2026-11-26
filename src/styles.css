@@ -24,17 +24,6 @@ main, #game {
 
 #game:active { cursor: grabbing; }
 
-#game-error {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: min(80%, 24rem);
-  margin: 0;
-  transform: translate(-50%, -50%);
-  color: #1e3a37;
-  text-align: center;
-}
-
 main:has(#breadboard-panel[open]) #use-breadboard {
   visibility: hidden;
 }

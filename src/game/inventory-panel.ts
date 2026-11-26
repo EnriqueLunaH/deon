@@ -1,6 +1,7 @@
 import { createInventoryArt } from './inventory-art';
 import { createCategoryMark, inventoryCategories, inventoryCategory } from './inventory-categories';
 import { inventoryGroups, inventoryItems, itemLabel, type InventoryItem } from './inventory';
+import { tr } from './locale';
 
 interface Tray {
   section: HTMLElement;
@@ -27,7 +28,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     const title = document.createElement('h3');
     title.id = `${section.id}-title`;
     title.tabIndex = -1;
-    title.textContent = category.title;
+    title.textContent = tr(category.title, category.esTitle);
     section.setAttribute('aria-labelledby', title.id);
     const items = document.createElement('div');
     items.className = 'inventory-rows';
@@ -39,7 +40,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     button.dataset.tone = category.tone;
     button.setAttribute('aria-controls', section.id);
     const label = document.createElement('span');
-    label.textContent = category.label;
+    label.textContent = tr(category.label, category.esLabel);
     button.append(createCategoryMark(category.id), label);
     index.append(button);
     return [category.id, { section, title, items, button }];
@@ -48,7 +49,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     const section = document.createElement('section');
     section.className = 'inventory-group';
     const title = document.createElement('h4');
-    title.textContent = group.name;
+    title.textContent = tr(group.name, group.es);
     const items = document.createElement('div');
     items.className = 'inventory-rows';
     section.append(title, items);
@@ -80,7 +81,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
   });
 
   function render(): void {
-    let equippedName = 'Choose a part';
+    let equippedName = tr('Choose a part', 'Elige una pieza');
     let equippedArt: HTMLCanvasElement | undefined;
     for (const { item, name, button, illustration } of entries) {
       const selected = isSelected(item);

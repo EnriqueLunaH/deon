@@ -1,14 +1,15 @@
 import type { BreadboardId } from './breadboard';
+import { tr } from './locale';
 
 export const partColors = {
-  red: { name: 'Red', hex: '#ef5754' },
-  blue: { name: 'Blue', hex: '#509af0' },
-  green: { name: 'Green', hex: '#45b774' },
-  yellow: { name: 'Yellow', hex: '#f1cb54' },
-  orange: { name: 'Orange', hex: '#f59648' },
-  purple: { name: 'Purple', hex: '#b77ae6' },
-  black: { name: 'Black', hex: '#30363e' },
-  white: { name: 'White', hex: '#f7f3e8' },
+  red: { name: 'Red', es: 'rojo', hex: '#ef5754' },
+  blue: { name: 'Blue', es: 'azul', hex: '#509af0' },
+  green: { name: 'Green', es: 'verde', hex: '#45b774' },
+  yellow: { name: 'Yellow', es: 'amarillo', hex: '#f1cb54' },
+  orange: { name: 'Orange', es: 'naranja', hex: '#f59648' },
+  purple: { name: 'Purple', es: 'morado', hex: '#b77ae6' },
+  black: { name: 'Black', es: 'negro', hex: '#30363e' },
+  white: { name: 'White', es: 'blanco', hex: '#f7f3e8' },
 } as const;
 
 export type PartColor = keyof typeof partColors;
@@ -101,30 +102,30 @@ export function capacitanceLabel(microfarads: number): string {
 
 export function itemLabel(item: InventoryItem): string {
   switch (item.kind) {
-    case 'breadboard': return `${item.model}-point breadboard`;
-    case 'supply': return 'Power supply';
-    case 'pushbutton': return 'Pushbutton';
-    case 'switch': return 'SPDT slide switch';
-    case 'potentiometer': return '10 kΩ linear potentiometer';
-    case 'resistor': return `${resistanceLabel(item.ohms)} resistor`;
-    case 'diode': return item.model ? 'NTE116 rectifier diode' : '1N4148 diode';
-    case 'capacitor': return `${capacitanceLabel(item.microfarads)} ${item.kit ?? 'electrolytic'} capacitor${item.kit ? '' : ' · ideal'}`;
-    case 'transistor': return `${item.model ?? '2N3904'} NPN transistor`;
-    case 'sensor': return item.sensor === 'light' ? 'LDR light sensor' : '10 kΩ NTC thermistor';
-    case 'soil-sensor': return item.technology === 'resistive' ? 'Resistive soil moisture sensor' : 'Capacitive soil moisture sensor';
-    case 'jumper': return item.dupont ? 'Dupont M–M jumper' : `${partColors[item.color].name} jumper`;
-    case 'led': return `${partColors[item.color].name} 5 mm LED`;
-    case 'rgb-led': return '5 mm RGB LED · common cathode';
-    case 'buzzer': return `5 V ${item.drive} buzzer`;
-    case 'lamp': return `${item.volts} V incandescent lamp`;
-    case 'motor': return '5 V TT gearmotor with wheel';
-    case 'pump': return '5 V submersible water pump';
-    case 'mosfet': return 'FQP30N06L N-channel MOSFET';
-    case 'relay': return '5 V SPDT relay (SRD-05VDC-SL-C)';
-    case 'battery': return item.pack === '9v' ? '9 V NiMH battery with snap adapter' : 'Rechargeable AA pair with holder';
-    case 'regulator': return 'LM7805 linear regulator';
-    case 'timer': return 'NE555 timer · DIP-8';
-    case 'op-amp': return 'LM358 dual op-amp · DIP-8';
+    case 'breadboard': return tr(`${item.model}-point breadboard`, `Protoboard de ${item.model} puntos`);
+    case 'supply': return tr('Power supply', 'Fuente de alimentación');
+    case 'pushbutton': return tr('Pushbutton', 'Pulsador');
+    case 'switch': return tr('SPDT slide switch', 'Interruptor deslizante SPDT');
+    case 'potentiometer': return tr('10 kΩ linear potentiometer', 'Potenciómetro lineal de 10 kΩ');
+    case 'resistor': return tr(`${resistanceLabel(item.ohms)} resistor`, `Resistencia de ${resistanceLabel(item.ohms)}`);
+    case 'diode': return item.model ? tr('NTE116 rectifier diode', 'Diodo rectificador NTE116') : tr('1N4148 diode', 'Diodo 1N4148');
+    case 'capacitor': return tr(`${capacitanceLabel(item.microfarads)} ${item.kit ?? 'electrolytic'} capacitor${item.kit ? '' : ' · ideal'}`, `Capacitor ${item.kit === 'ceramic' ? 'cerámico' : 'electrolítico'} de ${capacitanceLabel(item.microfarads)}${item.kit ? '' : ' · ideal'}`);
+    case 'transistor': return tr(`${item.model ?? '2N3904'} NPN transistor`, `Transistor NPN ${item.model ?? '2N3904'}`);
+    case 'sensor': return item.sensor === 'light' ? tr('LDR light sensor', 'Sensor de luz LDR') : tr('10 kΩ NTC thermistor', 'Termistor NTC de 10 kΩ');
+    case 'soil-sensor': return item.technology === 'resistive' ? tr('Resistive soil moisture sensor', 'Sensor resistivo de humedad del suelo') : tr('Capacitive soil moisture sensor', 'Sensor capacitivo de humedad del suelo');
+    case 'jumper': return item.dupont ? tr('Dupont M–M jumper', 'Cable Dupont M–M') : tr(`${partColors[item.color].name} jumper`, `Cable ${partColors[item.color].es}`);
+    case 'led': return tr(`${partColors[item.color].name} 5 mm LED`, `LED ${partColors[item.color].es} de 5 mm`);
+    case 'rgb-led': return tr('5 mm RGB LED · common cathode', 'LED RGB de 5 mm · cátodo común');
+    case 'buzzer': return tr(`5 V ${item.drive} buzzer`, `Zumbador ${item.drive === 'active' ? 'activo' : 'pasivo'} de 5 V`);
+    case 'lamp': return tr(`${item.volts} V incandescent lamp`, `Foco incandescente de ${item.volts} V`);
+    case 'motor': return tr('5 V TT gearmotor with wheel', 'Motorreductor TT de 5 V con rueda');
+    case 'pump': return tr('5 V submersible water pump', 'Bomba de agua sumergible de 5 V');
+    case 'mosfet': return tr('FQP30N06L N-channel MOSFET', 'MOSFET de canal N FQP30N06L');
+    case 'relay': return tr('5 V SPDT relay (SRD-05VDC-SL-C)', 'Relevador SPDT de 5 V (SRD-05VDC-SL-C)');
+    case 'battery': return item.pack === '9v' ? tr('9 V NiMH battery with snap adapter', 'Batería NiMH de 9 V con conector') : tr('Rechargeable AA pair with holder', 'Dos pilas AA recargables con portapilas');
+    case 'regulator': return tr('LM7805 linear regulator', 'Regulador lineal LM7805');
+    case 'timer': return tr('NE555 timer · DIP-8', 'Temporizador NE555 · DIP-8');
+    case 'op-amp': return tr('LM358 dual op-amp · DIP-8', 'Amplificador operacional doble LM358 · DIP-8');
   }
 }
 
@@ -147,6 +148,6 @@ export function itemKey(item: InventoryItem): string {
 }
 
 export const inventoryGroups = [
-  { name: 'Electrolytic capacitors', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'electrolytic' },
-  { name: 'Ceramic capacitors', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'ceramic' },
+  { name: 'Electrolytic capacitors', es: 'Capacitores electrolíticos', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'electrolytic' },
+  { name: 'Ceramic capacitors', es: 'Capacitores cerámicos', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'ceramic' },
 ];

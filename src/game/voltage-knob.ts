@@ -1,3 +1,5 @@
+import { tr } from './locale';
+
 export const voltageRange = { min: 0, max: 12, step: 0.1 };
 
 export function voltageKnobDegrees(voltage: number): number {
@@ -58,7 +60,7 @@ export function bindVoltageKnob(knob: HTMLElement, readVoltage: () => number, se
     render(voltage: number) {
       knob.style.setProperty('--knob-angle', `${voltageKnobDegrees(voltage)}deg`);
       knob.setAttribute('aria-valuenow', String(voltage));
-      knob.setAttribute('aria-valuetext', `${voltage} volts`);
+      knob.setAttribute('aria-valuetext', tr(`${voltage} volts`, `${voltage} voltios`));
     },
   };
 }

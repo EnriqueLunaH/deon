@@ -1,6 +1,7 @@
-import { partContacts, type Breadboard, type Contact, type Led, type Pushbutton } from './breadboard';
+import { contactLabel, partContacts, type Breadboard, type Contact, type Led, type Pushbutton } from './breadboard';
 import { checkCircuit, testPushbutton, type CircuitDiagnostic } from './circuit-diagnostics';
 import { itemLabel } from './inventory';
+import { tr } from './locale';
 import type { SupplyReadback, SupplySettings } from './power-supply';
 
 export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts: readonly Contact[]) => void) {
@@ -25,7 +26,8 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
     element.dataset.code = diagnostic.code;
     const label = document.createElement('span');
     label.className = 'diagnostic-code';
-    label.textContent = `${diagnostic.severity.toUpperCase()} ${diagnostic.code}`;
+    const spanishSeverity = { error: 'ERROR', warning: 'AVISO', info: 'INFO', pass: 'OK' };
+    label.textContent = `${tr(diagnostic.severity.toUpperCase(), spanishSeverity[diagnostic.severity])} ${diagnostic.code}`;
     const title = document.createElement('strong');
     title.textContent = diagnostic.title;
     const detail = document.createElement('span');
@@ -35,9 +37,9 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
       element.type = 'button';
       const contacts = document.createElement('span');
       contacts.className = 'diagnostic-contacts';
-      const names = diagnostic.contacts.slice(0, 4).map(contact => contact.label);
+      const names = diagnostic.contacts.slice(0, 4).map(contactLabel);
       const more = diagnostic.contacts.length - names.length;
-      contacts.textContent = names.join(' · ') + (more ? ` · +${more} more` : '');
+      contacts.textContent = names.join(' · ') + (more ? tr(` · +${more} more`, ` · +${more} más`) : '');
       element.append(contacts);
       element.addEventListener('click', () => locate(diagnostic.contacts));
     }
@@ -47,7 +49,7 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
   function options<T extends Pushbutton | Led>(element: HTMLSelectElement, parts: T[], previous: T | undefined): void {
     element.replaceChildren(...parts.map((part, index) => {
       const [first, second] = partContacts(part);
-      return new Option(`${itemLabel(part)} ${first.label}–${second.label}`, String(index));
+      return new Option(`${itemLabel(part)} ${contactLabel(first)}–${contactLabel(second)}`, String(index));
     }));
     if (previous) element.selectedIndex = Math.max(0, parts.indexOf(previous));
   }
@@ -93,8 +95,8 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
       const errors = issues.filter(issue => issue.severity === 'error').length;
       const warnings = issues.filter(issue => issue.severity === 'warning').length;
       summary.textContent = errors || warnings
-        ? `${errors} ${errors === 1 ? 'error' : 'errors'} · ${warnings} ${warnings === 1 ? 'warning' : 'warnings'}`
-        : 'No wiring problems found by these checks.';
+        ? `${errors} ${errors === 1 ? 'error' : tr('errors', 'errores')} · ${warnings} ${warnings === 1 ? tr('warning', 'aviso') : tr('warnings', 'avisos')}`
+        : tr('No wiring problems found by these checks.', 'Estas comprobaciones no detectaron problemas de conexión.');
       list.replaceChildren(...issues.map(row));
     },
   };
