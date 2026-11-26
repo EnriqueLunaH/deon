@@ -197,10 +197,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     if (motion.matches && !needsRender && !skyChanged && !lampsChanged &&
       lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
 
-    if (!motion.matches) {
-      elapsed += delta;
-      city.update(elapsed);
-    }
+    if (!motion.matches) elapsed += delta;
+    city.update(elapsed, camera.position);
     renderer.render(scene, camera);
     lastPosition.copy(camera.position);
     lastRotation.copy(camera.quaternion);

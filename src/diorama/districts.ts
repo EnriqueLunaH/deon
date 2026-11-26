@@ -248,5 +248,5 @@ export function createDistrict(column: number, row: number, lotSize: number) {
   courtyard(model, ground, obstacles, finish, key, random);
   ground.finish();
   model.finish();
-  return { group, obstacles, lamps };
+  return { group, obstacles, lamps, pavement };
 }

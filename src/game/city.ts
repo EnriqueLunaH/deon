@@ -6,6 +6,7 @@ import { createRoads } from '../diorama/roads';
 import { bench, cedar, contactShade, lantern, streetlamp, tileRoof, type StreetLamp } from '../diorama/streetscape';
 import { painted } from '../diorama/surfaces';
 import { flowers, scatteredLeaves, shrub, tree, type TreePalette } from '../diorama/vegetation';
+import { createDistrictLife, createParkLife, type LifeUpdate } from './city-life';
 import { createStreetLighting } from './street-lighting';
 import { createWorktable, tableSize } from './worktable';
 
@@ -186,8 +187,10 @@ export function createCity() {
   const group = new THREE.Group();
   const obstacles: Footprint[] = [];
   const lamps: StreetLamp[] = [];
+  const neighborhoods: LifeUpdate[] = [];
   const rail = parkCenter - blockSize / 2 - 2.85;
   createRoads(group, citySize, blockCount, roadWidth, rail, obstacles);
+  const streetObstacles = [...obstacles];
   for (let row = 0; row < blockCount; row++) {
     for (let column = 0; column < blockCount; column++) {
       if (row === parkBlock && column === parkBlock) continue;
@@ -196,6 +199,12 @@ export function createCity() {
       const z = firstBlockCenter + row * blockSize;
       district.group.position.set(x, 0, z);
       group.add(district.group);
+      const towardPark = Math.abs(parkBlock - column) > Math.abs(parkBlock - row)
+        ? (column < parkBlock ? 1 : 3) : (row < parkBlock ? 0 : 2);
+      const sidewalkObstacles = streetObstacles.filter(item => Math.abs(item.x - x) < (lotSize + item.width) / 2 + 1 &&
+        Math.abs(item.z - z) < (lotSize + item.depth) / 2 + 1).map(item => ({ ...item, x: item.x - x, z: item.z - z }));
+      neighborhoods.push(createDistrictLife(district.group, [...district.obstacles, ...sidewalkObstacles], lotSize, district.pavement,
+        towardPark, row * blockCount + column));
       for (const item of district.obstacles) obstacles.push({ ...item, x: item.x + x, z: item.z + z });
       for (const lamp of district.lamps) {
         lamp.position.add(district.group.position);
@@ -208,6 +217,7 @@ export function createCity() {
   group.add(parkGroup);
   const parkObstacles: Footprint[] = [];
   const worktable = park(parkGroup, parkObstacles, lamps);
+  neighborhoods.push(createParkLife(parkGroup, parkObstacles));
   for (const footprint of parkObstacles) {
     obstacles.push({ ...footprint, x: footprint.x + parkCenter, z: footprint.z + parkCenter });
   }
@@ -223,8 +233,9 @@ export function createCity() {
     obstacles,
     worktable,
     updateLighting: createStreetLighting(group, lamps),
-    update(time: number) {
+    update(time: number, camera: THREE.Vector3) {
       car.position.x = ((time * 8 + tramStartX + tramLimit) % (2 * tramLimit)) - tramLimit;
+      for (const update of neighborhoods) update(time, camera);
     },
   };
 }
