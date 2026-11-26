@@ -1,16 +1,15 @@
 import type { BoardPart, Breadboard, Capacitor, CircuitBranch, CircuitDevice, DynamicState } from './breadboard';
 import type { CircuitElement } from './circuit-solver';
-import type { PartColor } from './inventory';
+import type { PartColor, SoilSensorType } from './inventory';
 
 export const environmentRanges = {
   lux: { min: 1, max: 1000, initial: 10 },
   celsius: { min: 0, max: 80, initial: 25 },
+  soilMoisture: { min: 0, max: 100, initial: 35 },
 };
 
-export interface CircuitEnvironment {
-  lux: number;
-  celsius: number;
-}
+export type CircuitEnvironment = Record<keyof typeof environmentRanges, number>;
+export const environmentKeys = ['lux', 'celsius', 'soilMoisture'] as const;
 
 export function sensorResistance(sensor: 'light' | 'temperature', environment: CircuitEnvironment): number {
   if (sensor === 'light') return 10000 * (10 / environment.lux) ** 0.65;
@@ -46,11 +45,67 @@ function capacitance(part: BoardPart): { farads: number; series: number; leakage
 }
 
 const motor = { resistance: 4, inductance: 0.0005, mechanicalTime: 0.32, dragOhms: 33.5, rpmPerVolt: 250 / 5.36 };
+const pump = { resistance: 7.5, inductance: 0.001, mechanicalTime: 0.24, dragOhms: 14.7 };
+const relay = { coilOhms: 70, inductance: 0.22, contactOhms: 0.1, pickupVolts: 3.75, releaseVolts: 0.5 };
 const lampRatedAmps = 0.06;
 export const activeBuzzerHz = 3500;
 
 export function motorRpm(state: DynamicState): number {
   return state.value * motor.rpmPerVolt;
+}
+
+export function pumpFlow(state: DynamicState): number {
+  const ratedBackEmf = 5 * pump.dragOhms / (pump.resistance + pump.dragOhms);
+  return Math.max(0, Math.min(100 / 60, 1.5 * (state.value - 0.8) / (ratedBackEmf - 0.8)));
+}
+
+export function relayThrow(state: DynamicState): 3 | 4 {
+  return state.value === 1 ? 3 : 4;
+}
+
+function soilSensorElements(technology: SoilSensorType, moisture: number, input: number, ground: number,
+  output: number): CircuitElement[] {
+  const wetness = moisture / 100;
+  const capacitive = technology === 'capacitive';
+  const railLimit = capacitive ? 3.3 : 5;
+  const ratio = (capacitive ? 2.85 - 1.55 * wetness : 0.22 + 3.9 * wetness) / railLimit;
+  const slope = 1000 / (capacitive ? 330 : 470);
+  const drivers = [true, false].map<CircuitElement>(source => ({
+    from: source ? input : output, to: source ? output : ground, conductance: 0,
+    law(volts) {
+      const supply = volts[input] - volts[ground];
+      const drive = Math.max(0, Math.min(supply, railLimit));
+      const target = volts[ground] + ratio * drive;
+      const sign = source ? 1 : -1;
+      const current = sign * slope * (target - volts[output]);
+      if (current < 0 || (!source && current === 0)) return { current: 0, derivatives: [] };
+      const gain = supply > 0 && supply < railLimit ? ratio : 0;
+      return { current, derivatives: [[input, sign * slope * gain], [ground, sign * slope * (1 - gain)],
+        [output, -sign * slope]] };
+    },
+  }));
+  return [junction(input, ground, 0.65, capacitive ? 900 : 150), branch(output, ground, 10e6), ...drivers];
+}
+
+function mosfetChannel(gate: number, drain: number, source: number): CircuitElement {
+  const threshold = 1.75;
+  const beta = 1000 / (0.035 * (5 - threshold));
+  return {
+    from: drain, to: source, conductance: 0,
+    law(volts) {
+      const reversed = volts[drain] < volts[source];
+      const high = reversed ? source : drain;
+      const low = reversed ? drain : source;
+      const overdrive = volts[gate] - volts[low] - threshold;
+      if (overdrive <= 0) return { current: 0, derivatives: [] };
+      const voltage = Math.min(overdrive, volts[high] - volts[low]);
+      const gain = (reversed ? -1 : 1) * beta;
+      return {
+        current: gain * voltage * (overdrive - voltage / 2),
+        derivatives: [[gate, gain * voltage], [high, gain * (overdrive - voltage)], [low, -gain * overdrive]],
+      };
+    },
+  };
 }
 
 function passElement(input: number, ground: number, output: number, setpoint: number, dropout: number,
@@ -113,9 +168,10 @@ export function stampPart(part: ModeledPart, pins: readonly number[], board: Bre
 
   switch (part.kind) {
     case 'led': return [junction(a, b, kneeVoltage[part.color], 25)];
-    case 'diode': return [junction(a, b, 0.62, 1000 / 70)];
+    case 'diode': return [junction(a, b, 0.62, part.model === 'NTE116' ? 0.48 : 1000 / 70)];
     case 'resistor': return [branch(a, b, part.ohms)];
     case 'sensor': return [branch(a, b, sensorResistance(part.sensor, board.environment))];
+    case 'soil-sensor': return soilSensorElements(part.technology, board.environment.soilMoisture, a, b, c);
     case 'capacitor': return [];
     case 'transistor': {
       // Piecewise Ebers–Moll, with forward and reverse base transport.
@@ -131,6 +187,12 @@ export function stampPart(part: ModeledPart, pins: readonly number[], board: Bre
       ];
     }
     case 'switch': return [branch(b, board.position(part) === 0 ? a : c, 0.1)];
+    case 'mosfet': return [branch(a, c, 100e6), mosfetChannel(a, b, c), junction(c, b, 0.65, 0.08)];
+    case 'relay': {
+      const l = relay.inductance / seconds;
+      return [branch(a, b, relay.coilOhms + l, -l * state.current / 1000),
+        branch(c, pins[relayThrow(state)], relay.contactOhms)];
+    }
     case 'potentiometer': {
       const position = board.position(part);
       return [branch(a, b, Math.max(1, 10000 * position)), branch(b, c, Math.max(1, 10000 * (1 - position)))];
@@ -145,10 +207,12 @@ export function stampPart(part: ModeledPart, pins: readonly number[], board: Bre
       const ratedOhms = part.volts / lampRatedAmps;
       return [branch(a, b, ratedOhms * (0.1 + 0.9 * state.value))];
     }
-    case 'motor': {
-      const l = motor.inductance / seconds;
-      const ratio = seconds / motor.mechanicalTime;
-      return [branch(a, b, motor.resistance + l + motor.dragOhms * ratio / (1 + ratio),
+    case 'motor':
+    case 'pump': {
+      const drive = part.kind === 'motor' ? motor : pump;
+      const l = drive.inductance / seconds;
+      const ratio = seconds / drive.mechanicalTime;
+      return [branch(a, b, drive.resistance + l + drive.dragOhms * ratio / (1 + ratio),
         state.value / (1 + ratio) - l * state.current / 1000)];
     }
     case 'regulator': return [junction(a, b, 1, 1600), passElement(a, b, c, 5, 2, 0.12, 1500)];
@@ -186,9 +250,15 @@ export function dynamicState(part: ModeledPart, previous: DynamicState, terminal
   current: number, seconds: number): DynamicState | undefined {
   const cap = capacitance(part);
   if (cap) return { voltage: terminalVoltage - cap.series * current / 1000, current, value: 0 };
-  if (part.kind === 'motor') {
-    const ratio = seconds / motor.mechanicalTime;
-    return { voltage: terminalVoltage, current, value: (previous.value + ratio * motor.dragOhms * current / 1000) / (1 + ratio) };
+  if (part.kind === 'motor' || part.kind === 'pump') {
+    const drive = part.kind === 'motor' ? motor : pump;
+    const ratio = seconds / drive.mechanicalTime;
+    return { voltage: terminalVoltage, current, value: (previous.value + ratio * drive.dragOhms * current / 1000) / (1 + ratio) };
+  }
+  if (part.kind === 'relay') {
+    const threshold = previous.value === 1 ? relay.releaseVolts : relay.pickupVolts;
+    const value = Math.abs(current) * relay.coilOhms / 1000 >= threshold ? 1 : 0;
+    return { voltage: terminalVoltage, current, value };
   }
   if (part.kind === 'lamp') {
     const heat = Math.abs(terminalVoltage * current) / (1000 * part.volts * lampRatedAmps);

@@ -1,7 +1,7 @@
 import { breadboardIds, breadboardLayouts, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
-import { activeBuzzerHz, formatResistance, motorRpm, sensorResistance } from './component-models';
+import { activeBuzzerHz, formatResistance, motorRpm, pumpFlow, relayThrow, sensorResistance } from './component-models';
 import { mountEnvironmentControls } from './environment-panel';
 import { itemKey, itemLabel, type InventoryItem, type PlaceableItem, type WorkbenchTool } from './inventory';
 import { advanceSupply, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
@@ -286,12 +286,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const undoLabel = last ? `Undo ${last.label}` : 'Undo';
     undo.setAttribute('aria-label', undoLabel);
     undo.title = `${undoLabel} (Ctrl+Z / Cmd+Z)`;
-    environment.render(
-      (equipped.kind === 'sensor' && equipped.sensor === 'light') ||
+    environment.render({
+      lux: (equipped.kind === 'sensor' && equipped.sensor === 'light') ||
         board.parts.some(part => part.kind === 'sensor' && part.sensor === 'light'),
-      (equipped.kind === 'sensor' && equipped.sensor === 'temperature') ||
+      celsius: (equipped.kind === 'sensor' && equipped.sensor === 'temperature') ||
         board.parts.some(part => part.kind === 'sensor' && part.sensor === 'temperature'),
-    );
+      soilMoisture: equipped.kind === 'soil-sensor' || board.parts.some(part => part.kind === 'soil-sensor'),
+    });
     renderReadback(message);
   }
 
@@ -453,7 +454,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (previous === value) return;
     if (history[history.length - 1]?.edit !== edit) {
       history.push({
-        label: key === 'lux' ? 'light adjustment' : 'temperature adjustment',
+        label: { lux: 'light adjustment', celsius: 'temperature adjustment', soilMoisture: 'soil moisture adjustment' }[key],
         edit,
         revert: () => {
           conditions[key] = previous;
@@ -640,6 +641,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const current = power.pinCurrents.get(part)?.[terminal] ?? 0;
       message += ` ${current.toFixed(3)} mA into the ${terminalRoles(part)[terminal]} of the ${itemLabel(part)}.`;
       if (part.kind === 'motor') message += ` Wheel speed ${motorRpm(board.state(part)).toFixed(0)} rpm.`;
+      if (part.kind === 'pump') message += ` Estimated flow ${pumpFlow(board.state(part)).toFixed(2)} L/min.`;
+      if (part.kind === 'relay') message += ` Contact COM–${relayThrow(board.state(part)) === 3 ? 'NO' : 'NC'} is closed.`;
+      if (part.kind === 'soil-sensor') {
+        const output = measureVoltage(board, power, part.pins[2], part.pins[1]);
+        if (output !== undefined) message += ` Analog output ${output.toFixed(3)} V relative to sensor ground.`;
+      }
     } else if (part && part.kind !== 'jumper' && part.kind !== 'pushbutton') {
       const current = power.branchCurrents.get(part) ?? 0;
       const [a, b] = partContacts(part);

@@ -204,7 +204,10 @@ function paintItem(ctx: CanvasRenderingContext2D, item: InventoryItem): void {
       axial('#eed09e', '#9e7a54', [...bands, '#b28f40'], 34, 12);
       break;
     }
-    case 'diode': axial('#f1b472', '#a75f40', ['#393c35'], 24, 10); break;
+    case 'diode':
+      if (item.model) axial('#5b625b', '#262c29', ['#ccd3c9'], 32, 14);
+      else axial('#f1b472', '#a75f40', ['#393c35'], 24, 10);
+      break;
     case 'capacitor':
       pins(2);
       if (item.kit === 'ceramic') {
@@ -238,6 +241,19 @@ function paintItem(ctx: CanvasRenderingContext2D, item: InventoryItem): void {
       cylinder(7, 10.5, 13, charcoal);
       topText(item.model ? '2222A' : '3904', 0, 0, 20);
       break;
+    case 'mosfet':
+      pins(3, 7, 16);
+      block(-15, -18, 7, 30, 32, 4, steel);
+      cylinder(11, 3.8, 0, ['#61706b', '#61706b', '#61706b'], 0, -12);
+      block(-15, -6, 11, 30, 20, 7, charcoal);
+      topText('FQP', 0, 4, 18);
+      break;
+    case 'relay':
+      pins(5, 7, 22);
+      block(-20, -16, 6, 40, 32, 23, ['#719cc6', '#496f9c', '#35547d']);
+      line('#a4c4da', 1, [-15, -11, 29], [14, -11, 29]);
+      topText('5 V', 0, 2, 29);
+      break;
     case 'sensor':
       pins(2);
       if (item.sensor === 'light') {
@@ -247,6 +263,29 @@ function paintItem(ctx: CanvasRenderingContext2D, item: InventoryItem): void {
       } else {
         cylinder(6, 10.5, 10, blue);
       }
+      break;
+    case 'soil-sensor': {
+      pins(3, 5, 12);
+      if (item.technology === 'resistive') {
+        const green: Paint = ['#5d846b', '#416352', '#304c41'];
+        block(-10, -27, 3, 6, 31, 3, green);
+        block(4, -27, 3, 6, 31, 3, green);
+        for (const x of [-7, 7]) line('#debb78', 2.5, [x, -23, 6.2], [x, -3, 6.2]);
+        block(-10, -4, 3, 20, 9, 3, green);
+      } else {
+        block(-8, -31, 3, 16, 36, 4, charcoal);
+        line('#829594', 1.2, [-4, -28, 7.2], [-4, -9, 7.2], [4, -9, 7.2], [4, -28, 7.2]);
+        block(-6, -2, 7, 12, 5, 2, blue);
+      }
+      break;
+    }
+    case 'pump':
+      line('#b16c52', 2.4, [-5, 6, 9], [-14, 19, 2], [-23, 21, 2]);
+      line('#4a5654', 2.4, [2, 7, 9], [-7, 24, 2], [-16, 26, 2]);
+      block(-18, -13, 3, 36, 26, 17, ['#c5cfca', '#a1afad', '#778c8d']);
+      cylinder(20, 7.5, 10, steel, 9, -3);
+      cylinder(30, 4.1, 0, charcoal, 9, -3);
+      topText('5 V', -8, 1, 20);
       break;
     case 'timer': chip('NE555'); break;
     case 'op-amp': chip('LM358'); break;

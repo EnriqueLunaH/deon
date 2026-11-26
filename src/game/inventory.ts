@@ -21,6 +21,7 @@ const ceramicPicofarads = [10, 15, 22, 33, 47, 68, 100, 150, 220, 330, 470, 680,
 
 export type Resistance = typeof resistanceValues[number];
 export type SensorType = 'light' | 'temperature';
+export type SoilSensorType = 'resistive' | 'capacitive';
 export type DeviceItem =
   | { readonly kind: 'switch' }
   | { readonly kind: 'potentiometer' }
@@ -28,6 +29,10 @@ export type DeviceItem =
   | { readonly kind: 'buzzer'; readonly drive: 'active' | 'passive' }
   | { readonly kind: 'lamp'; readonly volts: 5 | 9 | 12 }
   | { readonly kind: 'motor' }
+  | { readonly kind: 'pump' }
+  | { readonly kind: 'soil-sensor'; readonly technology: SoilSensorType }
+  | { readonly kind: 'mosfet' }
+  | { readonly kind: 'relay' }
   | { readonly kind: 'battery'; readonly pack: '9v' | '2aa' }
   | { readonly kind: 'regulator' }
   | { readonly kind: 'op-amp' }
@@ -38,7 +43,7 @@ export type PlaceableItem =
   | { readonly kind: 'led'; readonly color: PartColor }
   | { readonly kind: 'resistor'; readonly ohms: Resistance }
   | { readonly kind: 'pushbutton' }
-  | { readonly kind: 'diode' }
+  | { readonly kind: 'diode'; readonly model?: 'NTE116' }
   | { readonly kind: 'capacitor'; readonly microfarads: number; readonly kit?: 'electrolytic' | 'ceramic' }
   | { readonly kind: 'transistor'; readonly model?: 'P2N2222A' }
   | { readonly kind: 'sensor'; readonly sensor: SensorType }
@@ -59,6 +64,7 @@ export const inventoryItems: readonly InventoryItem[] = [
   { kind: 'switch' },
   { kind: 'potentiometer' },
   { kind: 'diode' },
+  { kind: 'diode', model: 'NTE116' },
   ...legacyCapacitances.map(microfarads => ({ kind: 'capacitor' as const, microfarads })),
   ...electrolyticValues.map(microfarads => ({ kind: 'capacitor' as const, microfarads, kit: 'electrolytic' as const })),
   ...ceramicPicofarads.map(pf => ({ kind: 'capacitor' as const, microfarads: pf / 1e6, kit: 'ceramic' as const })),
@@ -66,10 +72,15 @@ export const inventoryItems: readonly InventoryItem[] = [
   { kind: 'transistor', model: 'P2N2222A' },
   { kind: 'sensor', sensor: 'light' },
   { kind: 'sensor', sensor: 'temperature' },
+  { kind: 'soil-sensor', technology: 'resistive' },
+  { kind: 'soil-sensor', technology: 'capacitive' },
+  { kind: 'mosfet' },
+  { kind: 'relay' },
   { kind: 'buzzer', drive: 'active' },
   { kind: 'buzzer', drive: 'passive' },
   ...([5, 9, 12] as const).map(volts => ({ kind: 'lamp' as const, volts })),
   { kind: 'motor' },
+  { kind: 'pump' },
   { kind: 'battery', pack: '9v' },
   { kind: 'battery', pack: '2aa' },
   { kind: 'regulator' },
@@ -96,16 +107,20 @@ export function itemLabel(item: InventoryItem): string {
     case 'switch': return 'SPDT slide switch';
     case 'potentiometer': return '10 kΩ linear potentiometer';
     case 'resistor': return `${resistanceLabel(item.ohms)} resistor`;
-    case 'diode': return '1N4148 diode';
+    case 'diode': return item.model ? 'NTE116 rectifier diode' : '1N4148 diode';
     case 'capacitor': return `${capacitanceLabel(item.microfarads)} ${item.kit ?? 'electrolytic'} capacitor${item.kit ? '' : ' · ideal'}`;
     case 'transistor': return `${item.model ?? '2N3904'} NPN transistor`;
     case 'sensor': return item.sensor === 'light' ? 'LDR light sensor' : '10 kΩ NTC thermistor';
+    case 'soil-sensor': return item.technology === 'resistive' ? 'Resistive soil moisture sensor' : 'Capacitive soil moisture sensor';
     case 'jumper': return item.dupont ? 'Dupont M–M jumper' : `${partColors[item.color].name} jumper`;
     case 'led': return `${partColors[item.color].name} 5 mm LED`;
     case 'rgb-led': return '5 mm RGB LED · common cathode';
     case 'buzzer': return `5 V ${item.drive} buzzer`;
     case 'lamp': return `${item.volts} V incandescent lamp`;
     case 'motor': return '5 V TT gearmotor with wheel';
+    case 'pump': return '5 V submersible water pump';
+    case 'mosfet': return 'FQP30N06L N-channel MOSFET';
+    case 'relay': return '5 V SPDT relay (SRD-05VDC-SL-C)';
     case 'battery': return item.pack === '9v' ? '9 V NiMH battery with snap adapter' : 'Rechargeable AA pair with holder';
     case 'regulator': return 'LM7805 linear regulator';
     case 'timer': return 'NE555 timer · DIP-8';
@@ -119,6 +134,8 @@ export function itemKey(item: InventoryItem): string {
     case 'resistor': return `resistor-${item.ohms}`;
     case 'capacitor': return `capacitor-${item.kit ? `${item.kit}-` : ''}${item.microfarads}`;
     case 'sensor': return `sensor-${item.sensor}`;
+    case 'soil-sensor': return `soil-sensor-${item.technology}`;
+    case 'diode': return item.model ? 'diode-nte116' : item.kind;
     case 'led': return `led-${item.color}`;
     case 'jumper': return item.dupont ? 'jumper-dupont' : `jumper-${item.color}`;
     case 'transistor': return item.model ?? item.kind;

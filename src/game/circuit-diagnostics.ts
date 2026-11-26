@@ -1,5 +1,5 @@
 import { Breadboard, isAdjustable, partContacts, type Contact, type Led, type Pushbutton } from './breadboard';
-import { capacitorRatedVoltage } from './component-models';
+import { capacitorRatedVoltage, relayThrow } from './component-models';
 import { itemLabel } from './inventory';
 import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
 
@@ -44,6 +44,12 @@ function wires(board: Breadboard, includePressed: boolean, includeSwitches = tru
     if (includeSwitches && part.kind === 'switch') {
       const from = part.pins[1];
       const to = part.pins[board.position(part) === 0 ? 0 : 2];
+      addEdge(graph, from, to);
+      addEdge(graph, to, from);
+    }
+    if (includeSwitches && part.kind === 'relay') {
+      const from = part.pins[2];
+      const to = part.pins[relayThrow(board.state(part))];
       addEdge(graph, from, to);
       addEdge(graph, to, from);
     }
@@ -93,7 +99,7 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
     issues.push({
       code: 'PWR001', severity: 'error', title: 'Supply leads are shorted',
       detail: fixedShort ? 'The positive and negative leads share a wired path. Separate the highlighted connections.'
-        : 'A closed switch joins the positive and negative leads. Check the highlighted path.',
+        : 'A closed switch or relay joins the positive and negative leads. Check the highlighted path.',
       contacts: short,
     });
   }
@@ -129,6 +135,7 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
         if (part.kind === 'op-amp' && !(index === 3 && other === 7)) return false;
         if (part.kind === 'rgb-led' && index !== 1 && other !== 1) return false;
         if (part.kind === 'potentiometer' && (index === 1 || other === 1)) return false;
+        if (part.kind === 'relay' && (index !== 0 || other !== 1)) return false;
         return nets.of(first) === nets.of(second);
       }).map(second => [first, second] as const));
     if (shared.length) {
@@ -144,6 +151,7 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
     const loose = ends.filter((contact, index) => {
       if (part.kind === 'timer' && index === 4) return false;
       if (part.kind === 'switch' && index === (board.position(part) === 0 ? 2 : 0)) return false;
+      if (part.kind === 'relay' && index >= 3) return false;
       if (part.kind === 'rgb-led' && index !== 1) return false;
       if (part.kind === 'op-amp' && index !== 3 && index !== 7) return false;
       return terminalCounts.get(nets.of(contact)) === 1;

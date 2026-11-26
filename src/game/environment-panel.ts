@@ -1,9 +1,9 @@
-import { environmentRanges, type CircuitEnvironment } from './component-models';
+import { environmentKeys, environmentRanges, type CircuitEnvironment } from './component-models';
 
 export function mountEnvironmentControls(dialog: HTMLDialogElement, getEnvironment: () => CircuitEnvironment,
   onChange: (key: keyof CircuitEnvironment, value: number, edit: object) => void) {
   const panel = dialog.querySelector<HTMLElement>('#sensor-environment')!;
-  const rows = (['lux', 'celsius'] as const).map(key => {
+  const rows = environmentKeys.map(key => {
     const row = panel.querySelector<HTMLElement>(`[data-environment="${key}"]`)!;
     const input = row.querySelector<HTMLInputElement>('input')!;
     const output = row.querySelector<HTMLOutputElement>('output')!;
@@ -22,15 +22,15 @@ export function mountEnvironmentControls(dialog: HTMLDialogElement, getEnvironme
     return { key, row, input, output };
   });
   return {
-    render(light: boolean, temperature: boolean) {
-      panel.hidden = !light && !temperature;
+    render(visible: Readonly<Record<keyof CircuitEnvironment, boolean>>) {
+      panel.hidden = !rows.some(({ key }) => visible[key]);
       const environment = getEnvironment();
       for (const { key, row, input, output } of rows) {
-        row.hidden = !(key === 'lux' ? light : temperature);
+        row.hidden = !visible[key];
         const value = environment[key];
         input.valueAsNumber = key === 'lux' ? Math.log10(value) : value;
         const label = key === 'lux' ? `${value < 10 ? value.toFixed(1) : Math.round(value)} lx`
-          : `${value} °C`;
+          : key === 'celsius' ? `${value} °C` : `${value}%`;
         if (output.value !== label) output.value = label;
         input.setAttribute('aria-valuetext', label);
       }

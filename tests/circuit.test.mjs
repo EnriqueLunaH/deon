@@ -9,7 +9,7 @@ const { Breadboard, createPart, dip8Pins } = await server.ssrLoadModule('/src/ga
 const { readSupply, measureVoltage, advanceSupply } = await server.ssrLoadModule('/src/game/power-supply.ts');
 const { inventoryGroups, inventoryItems, itemKey } = await server.ssrLoadModule('/src/game/inventory.ts');
 const { inventoryCategories, inventoryCategory } = await server.ssrLoadModule('/src/game/inventory-categories.ts');
-const { motorRpm } = await server.ssrLoadModule('/src/game/component-models.ts');
+const { motorRpm, pumpFlow } = await server.ssrLoadModule('/src/game/component-models.ts');
 const { loadWorkbench, saveWorkbench } = await server.ssrLoadModule('/src/game/workbench-save.ts');
 const { checkCircuit } = await server.ssrLoadModule('/src/game/circuit-diagnostics.ts');
 
@@ -209,6 +209,67 @@ test('NE555 drives a passive buzzer with a clean astable output', () => {
   }
 });
 
+test('soil moisture sensors have opposite analog responses and supply current', () => {
+  for (const [technology, dry, wet] of [['resistive', 0.22, 4.12], ['capacitive', 2.85, 1.30]]) {
+    const board = new Breadboard();
+    connectSupply(board, 'A1', 'A3');
+    const sensor = place(board, { kind: 'soil-sensor', technology }, 'B1', 'B3', 'B4');
+    for (const [moisture, expected] of [[0, dry], [100, wet]]) {
+      board.environment.soilMoisture = moisture;
+      const power = readSupply(board, on);
+      near(voltage(board, power, 'B4', 'A3'), expected);
+      assert.ok(power.pinCurrents.get(sensor)[0] > 0);
+    }
+  }
+});
+
+test('a logic-level MOSFET drives the water pump and the NTE116 carries flyback current', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'A1', 'A5');
+  const mosfet = place(board, { kind: 'mosfet' }, 'A3', 'A4', 'B5');
+  const pump = place(board, { kind: 'pump' }, 'B1', 'B4');
+  const flyback = place(board, { kind: 'diode', model: 'NTE116' }, 'C4', 'C1');
+  place(board, { kind: 'resistor', ohms: 10000 }, 'C3', 'C5');
+  const gate = place(board, { kind: 'pushbutton' }, 'D1', 'D3');
+  const idle = readSupply(board, on);
+  near(idle.pinCurrents.get(pump)[0], 0);
+  board.setPressed(gate, true);
+  const settled = simulate(board, on, 0.5);
+  near(settled.pinCurrents.get(pump)[0], 225, 6);
+  near(pumpFlow(board.state(pump)), 1.5, 0.06);
+  near(voltage(board, settled, 'A4', 'A5'), 0.008, 0.002);
+  assert.ok(Math.abs(settled.pinCurrents.get(mosfet)[0]) < 0.001);
+  board.setPressed(gate, false);
+  assert.ok(readSupply(board, on, 1e-5).branchCurrents.get(flyback) > 100);
+  simulate(board, on, 0.6);
+  near(pumpFlow(board.state(pump)), 0);
+});
+
+test('a 5 V relay transfers isolated contacts when its coil pulls in and drops out', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'A1', 'A5');
+  const relay = place(board, { kind: 'relay' }, 'B3', 'B5', 'B6', 'B7', 'B8');
+  const button = place(board, { kind: 'pushbutton' }, 'C1', 'C3');
+  place(board, { kind: 'diode', model: 'NTE116' }, 'D5', 'D3');
+  const source = place(board, { kind: 'battery', pack: '2aa' }, 'F6', 'F8');
+  wire(board, 'C6', 'G6');
+  wire(board, 'G8', 'E9');
+  place(board, { kind: 'resistor', ohms: 220 }, 'D7', 'D9');
+  const [coil, , common, normallyOpen, normallyClosed] = relay.pins;
+  assert.ok(board.connectedStrips(common).has(normallyClosed.strip));
+  near(readSupply(board, on).pinCurrents.get(source)[0], 0);
+  board.setPressed(button, true);
+  const energized = simulate(board, on, 0.04);
+  near(energized.pinCurrents.get(relay)[0], 5000 / 70, 0.1);
+  near(energized.pinCurrents.get(source)[0], -2400 / 220, 0.1);
+  assert.ok(board.connectedStrips(common).has(normallyOpen.strip));
+  assert.ok(!board.connectedStrips(common).has(coil.strip));
+  assert.ok(!board.connectedStrips(common).has(normallyClosed.strip));
+  board.setPressed(button, false);
+  simulate(board, on, 0.04);
+  assert.ok(board.connectedStrips(common).has(normallyClosed.strip));
+});
+
 test('loads a legacy save and round-trips a DIP-8 and adjustable part settings', () => {
   const board = new Breadboard();
   const records = new Map();
@@ -223,12 +284,16 @@ test('loads a legacy save and round-trips a DIP-8 and adjustable part settings',
     }));
     const restored = loadWorkbench(board.layout).board;
     assert.equal(restored.parts[0].microfarads, 100);
+    assert.equal(restored.environment.soilMoisture, 35);
     const pot = place(restored, { kind: 'potentiometer' }, 'B5', 'B6', 'B7');
     restored.setPosition(pot, 0.73);
     dip(restored, 'op-amp', 'F20');
+    place(restored, { kind: 'soil-sensor', technology: 'capacitive' }, 'A10', 'A11', 'A12');
+    restored.environment.soilMoisture = 72;
     assert.ok(saveWorkbench(restored, on));
     const loaded = loadWorkbench(board.layout).board;
-    assert.deepEqual(loaded.parts.map(part => part.kind), ['capacitor', 'potentiometer', 'op-amp']);
+    assert.deepEqual(loaded.parts.map(itemKey), ['capacitor-100', 'potentiometer', 'op-amp', 'soil-sensor-capacitive']);
+    assert.equal(loaded.environment.soilMoisture, 72);
     assert.equal(loaded.position(loaded.parts[1]), 0.73);
     assert.equal(loaded.parts[2].pins[0].label, 'F20');
     assert.equal(loaded.parts[2].pins[7].label, 'E20');

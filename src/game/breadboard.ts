@@ -1,4 +1,4 @@
-import { environmentRanges } from './component-models';
+import { environmentRanges, relayThrow } from './component-models';
 import type { DeviceItem, PartColor, Resistance, PlaceableItem } from './inventory';
 
 export interface Contact {
@@ -160,6 +160,10 @@ export function terminalRoles(item: PlaceableItem): readonly string[] {
     case 'potentiometer': return ['end 1', 'wiper', 'end 2'];
     case 'rgb-led': return ['red anode', 'common cathode', 'green anode', 'blue anode'];
     case 'battery': return ['positive (+) lead', 'negative (−) lead'];
+    case 'pump': return ['positive (+) lead', 'negative (−) lead'];
+    case 'soil-sensor': return ['VCC (+)', 'ground (−)', 'analog output (AOUT)'];
+    case 'mosfet': return ['gate (G)', 'drain (D)', 'source (S)'];
+    case 'relay': return ['coil 1', 'coil 2', 'common (COM)', 'normally open (NO)', 'normally closed (NC)'];
     case 'buzzer': if (item.drive === 'active') return ['positive (+) terminal', 'negative (−) terminal']; break;
     case 'regulator': return ['input', 'ground', 'output'];
     case 'timer': return ['1 GND', '2 TRIG', '3 OUT', '4 RESET', '5 CONT', '6 THRES', '7 DISCH', '8 VCC'];
@@ -209,7 +213,10 @@ export function placementFits(item: PlaceableItem, pins: readonly Contact[], lay
     case 'jumper':
     case 'battery':
     case 'motor':
+    case 'pump':
     case 'lamp': return true;
+    case 'soil-sensor':
+    case 'relay': return pins.every((pin, index) => pins.slice(index + 1).every(other => resistorFits(pin, other)));
     case 'timer':
     case 'op-amp': {
       const expected = dip8Pins(layout, first);
@@ -259,7 +266,10 @@ export class Breadboard {
   private pressedButtons = new Set<Pushbutton>();
   private dynamic = new WeakMap<BoardPart, DynamicState>();
   private positions = new WeakMap<AdjustablePart, number>();
-  readonly environment = { lux: environmentRanges.lux.initial, celsius: environmentRanges.celsius.initial };
+  readonly environment = {
+    lux: environmentRanges.lux.initial, celsius: environmentRanges.celsius.initial,
+    soilMoisture: environmentRanges.soilMoisture.initial,
+  };
 
   constructor(readonly layout = breadboardLayouts[defaultBreadboardId]) {}
 
@@ -362,6 +372,12 @@ export class Breadboard {
       if (includeSwitches && part.kind === 'switch') {
         const common = part.pins[1].strip;
         const active = part.pins[this.position(part) === 0 ? 0 : 2].strip;
+        link(common, active);
+        link(active, common);
+      }
+      if (includeSwitches && part.kind === 'relay') {
+        const common = part.pins[2].strip;
+        const active = part.pins[relayThrow(this.state(part))].strip;
         link(common, active);
         link(active, common);
       }

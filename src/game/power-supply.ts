@@ -88,7 +88,8 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   });
 
   const energized = stamps.filter(({ part }) => part.kind === 'capacitor' || part.kind === 'battery' ||
-    part.kind === 'motor' || (part.kind === 'buzzer' && part.drive === 'passive'));
+    part.kind === 'motor' || part.kind === 'pump' || part.kind === 'relay' ||
+    (part.kind === 'buzzer' && part.drive === 'passive'));
   const elements = stamps.flatMap(stamp => stamp.elements).filter(element => element.from !== element.to);
   const sourceNodes = settings.enabled ? [high, low] : [];
   const referenced = reachable(sourceNodes, topology);
@@ -236,11 +237,12 @@ export function advanceSupply(board: Breadboard, settings: SupplySettings, power
     for (const [part, state] of fine.next) {
       const other = coarse.next.get(part)!;
       const chargeError = Math.abs(state.voltage - other.voltage) / (0.002 + 0.002 * Math.abs(state.voltage));
-      const stateError = Math.abs(state.value - other.value) / (part.kind === 'timer' ? 0.5 : 0.002);
+      const edgeStep = part.kind === 'timer' ? 2e-6 : part.kind === 'relay' ? 2e-5 : undefined;
+      const stateError = Math.abs(state.value - other.value) / (edgeStep ? 0.5 : 0.002);
       error = Math.max(error, chargeError, stateError);
-      if (part.kind === 'timer' && state.value !== middle.next.get(part)?.value) {
+      if (edgeStep && state.value !== middle.next.get(part)?.value) {
         // Resolve the edge before the switched output feeds another component.
-        error = Math.max(error, seconds / 2e-6);
+        error = Math.max(error, seconds / edgeStep);
       }
     }
     if (error > 1 && seconds > minimumStep) {

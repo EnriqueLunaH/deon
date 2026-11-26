@@ -7,9 +7,9 @@ export const inventoryCategories = [
   { id: 'resistor', label: 'Resistors', title: 'Resistors', tone: 'amber' },
   { id: 'diode', label: 'Diodes', title: 'Diodes', tone: 'amber' },
   { id: 'capacitor', label: 'Capacitors', title: 'Capacitors', tone: 'mist' },
-  { id: 'transistor', label: 'Transistors', title: 'Transistors', tone: 'wisteria' },
+  { id: 'transistor', label: 'Transistors', title: 'Transistors & MOSFETs', tone: 'wisteria' },
   { id: 'sensor', label: 'Sensors', title: 'Sensors', tone: 'celadon' },
-  { id: 'pushbutton', label: 'Switches', title: 'Switches', tone: 'coral' },
+  { id: 'pushbutton', label: 'Switches', title: 'Switches & relays', tone: 'coral' },
   { id: 'potentiometer', label: 'Pots', title: 'Potentiometers', tone: 'amber' },
   { id: 'ic', label: 'ICs', title: 'Integrated circuits', tone: 'wisteria' },
   { id: 'load', label: 'Loads', title: 'Buzzers & loads', tone: 'coral' },
@@ -21,7 +21,8 @@ type CategoryItemKind = Exclude<InventoryItem['kind'], CategoryId>;
 
 const groupedKinds: Record<CategoryItemKind, CategoryId> = {
   'rgb-led': 'led', switch: 'pushbutton', regulator: 'ic', timer: 'ic', 'op-amp': 'ic',
-  battery: 'supply', lamp: 'load', motor: 'load', buzzer: 'load',
+  battery: 'supply', lamp: 'load', motor: 'load', buzzer: 'load', pump: 'load',
+  'soil-sensor': 'sensor', mosfet: 'transistor', relay: 'pushbutton',
 };
 
 export function inventoryCategory(item: InventoryItem): CategoryId {

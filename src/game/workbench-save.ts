@@ -1,5 +1,5 @@
 import { Breadboard, breadboardIds, createPart, defaultBreadboardId, isAdjustable, partContacts, type BoardPart, type BreadboardId, type BreadboardLayout, type Contact } from './breadboard';
-import { environmentRanges, type CircuitEnvironment } from './component-models';
+import { environmentKeys, environmentRanges, type CircuitEnvironment } from './component-models';
 import { inventoryItems, itemKey } from './inventory';
 import { currentLimitRange, defaultSupplySettings, type SupplySettings } from './power-supply';
 import { voltageRange } from './voltage-knob';
@@ -102,7 +102,7 @@ export function loadWorkbench(layout: BreadboardLayout): { board: Breadboard; se
   settings.currentLimit = currentLimit ?? settings.currentLimit;
   settings.enabled = supply?.enabled === true && voltage !== undefined && currentLimit !== undefined;
   const environment = record(saved.environment);
-  for (const key of ['lux', 'celsius'] as const) {
+  for (const key of environmentKeys) {
     const range = environmentRanges[key];
     board.environment[key] = validSetting(environment?.[key], range.min, range.max) ?? range.initial;
   }

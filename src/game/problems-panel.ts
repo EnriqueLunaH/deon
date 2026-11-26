@@ -64,7 +64,8 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
     if (!latest || !button || !led) return;
     if (!cachedTest || cachedTest.button !== button || cachedTest.led !== led ||
         latest.board.parts.some(part => part.kind === 'capacitor' || part.kind === 'timer' ||
-          part.kind === 'motor' || part.kind === 'lamp' || part.kind === 'buzzer')) {
+          part.kind === 'motor' || part.kind === 'lamp' || part.kind === 'buzzer' ||
+          part.kind === 'pump' || part.kind === 'relay')) {
       cachedTest = { button, led, diagnostic: testPushbutton(latest.board, latest.settings, button, led) };
     }
     result.replaceChildren(row(cachedTest.diagnostic));

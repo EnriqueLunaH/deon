@@ -1,5 +1,5 @@
 import { isDip8, partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type CircuitDevice, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
-import { motorRpm } from './component-models';
+import { motorRpm, pumpFlow, relayThrow } from './component-models';
 import { capacitanceLabel, partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
@@ -296,10 +296,10 @@ function drawPassive(ctx: CanvasRenderingContext2D, part: Diode | Capacitor | Se
   ctx.beginPath();
   if (part.kind === 'diode') {
     ctx.roundRect(-12, -4.5, 24, 9, 3);
-    finishBody(ctx, '#e69a4e', selected);
-    ctx.fillStyle = '#26332e';
+    finishBody(ctx, part.model ? '#353735' : '#e69a4e', selected);
+    ctx.fillStyle = part.model ? '#c6cac0' : '#26332e';
     ctx.fillRect(5, -4, 3.5, 8);
-    ctx.fillStyle = '#ffe0a5';
+    ctx.fillStyle = part.model ? '#81887c' : '#ffe0a5';
     ctx.fillRect(-8, -2.5, 9, 1.4);
   } else if (part.kind === 'capacitor') {
     if (part.kit === 'ceramic') {
@@ -377,6 +377,8 @@ type Device = Exclude<CircuitDevice, Transistor>;
 const deviceBodies: Record<Device['kind'], readonly [label: string, color: string]> = {
   'rgb-led': ['RGB', '#aabcb4'], switch: ['SPDT', '#30443d'], potentiometer: ['10 k', '#7d623c'],
   buzzer: ['5 V', '#303c39'], lamp: ['V', '#d9b469'], motor: ['1:48', '#e6ae45'],
+  pump: ['5 V', '#56696b'], 'soil-sensor': ['CAP', '#343d40'], mosfet: ['FQP', '#303a37'],
+  relay: ['NC', '#365f89'],
   battery: ['NiMH', '#674d38'], regulator: ['7805', '#35433f'], timer: ['NE555', '#35433f'], 'op-amp': ['LM358', '#35433f'],
 };
 
@@ -392,6 +394,7 @@ function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboa
   selected: boolean, time: number): void {
   const { x, y } = deviceCenter(part);
   const [label, color] = deviceBodies[part.kind];
+  const resistiveProbe = part.kind === 'soil-sensor' && part.technology === 'resistive';
   ctx.save();
   ctx.translate(x, y);
   ctx.beginPath();
@@ -413,7 +416,7 @@ function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboa
     const width = isDip8(part) ? 58 : 36;
     ctx.roundRect(-width / 2, -11, width, 22, 3);
   }
-  let fill = color;
+  let fill = resistiveProbe ? '#466b55' : color;
   if (part.kind === 'rgb-led') {
     const [red = 0, , green = 0, blue = 0] = power.pinCurrents.get(part) ?? [];
     const rgb = [red, green, blue].map(current => 30 + Math.round(Math.min(1, Math.max(0, current) / 12) * 225));
@@ -457,7 +460,20 @@ function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboa
     ctx.strokeStyle = '#a4aea3';
     ctx.stroke();
   }
-  const text = part.kind === 'lamp' ? `${part.volts} V` : label;
+  if (part.kind === 'mosfet' || part.kind === 'pump') {
+    ctx.beginPath();
+    if (part.kind === 'mosfet') ctx.roundRect(-11, -18, 22, 8, 2);
+    else ctx.roundRect(7, -17, 12, 10, 2);
+    finishBody(ctx, part.kind === 'mosfet' ? '#b4bcb6' : '#83969b', selected);
+    ctx.beginPath();
+    if (part.kind === 'mosfet') ctx.arc(0, -14, 2.4, 0, 2 * Math.PI);
+    else ctx.arc(12, -12, 2.4, 0, 2 * Math.PI);
+    ctx.fillStyle = part.kind === 'pump' && pumpFlow(board.state(part)) > 0.03 ? '#95e0f1' : '#303b39';
+    ctx.fill();
+  }
+  const text = part.kind === 'lamp' ? `${part.volts} V`
+    : part.kind === 'relay' && relayThrow(board.state(part)) === 3 ? 'NO'
+      : resistiveProbe ? 'RES' : label;
   bodyText(ctx, text, part.kind === 'lamp' || part.kind === 'motor' ? '#253832' : '#fff8e8', part.kind === 'motor' ? -5 : 0);
   ctx.restore();
 }
