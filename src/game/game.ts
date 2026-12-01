@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { canvasTexture } from '../diorama/model';
 import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
-import { createCity, parkTablePosition } from './city';
+import { createCity } from './city';
 import { createDayNight } from './day-night';
+import { mountFurniture, type Furniture } from './furniture';
 import { createInventoryArt } from './inventory-art';
 import type { PlaceableItem } from './inventory';
 import { mountInventoryMotion } from './inventory-motion';
@@ -19,7 +20,6 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.055, 245);
   const city = createCity();
-  const player = new Player(camera, canvas, city.obstacles);
   scene.add(city.group);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -28,14 +28,21 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const dayNight = createDayNight(scene, camera);
-
   let needsRender = true;
+  const furniture = mountFurniture(city, camera, shadows => {
+    needsRender = true;
+    if (shadows) {
+      dayNight.refreshShadows();
+      renderHeldItem();
+    }
+  });
+  const player = new Player(camera, canvas, furniture.obstacles, city.home.spawn, city.home.floorAt);
   const face = createFaceCanvas();
   const worldFace = createFaceCanvas();
   const worldContext = worldFace.getContext('2d')!;
   const boardTexture = canvasTexture(worldFace);
-  const updateBoardLayout = addBreadboardToWorktable(city.worktable, boardTexture);
-  const powerSupply = addPowerSupplyToWorktable(city.worktable);
+  const updateBoardLayout = addBreadboardToWorktable(furniture.table, boardTexture);
+  const powerSupply = addPowerSupplyToWorktable(furniture.table);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const workbenchLayout = dialog.querySelector<HTMLElement>('#workbench-layout')!;
@@ -55,7 +62,16 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   let repairCircuit: ({ kind: RepairKind } & Parameters<ReturnType<typeof mountBreadboardPanel>['enterRepair']>[0]) | undefined;
   let repairTestDeadline: number | undefined;
   let refreshInventory = () => {};
-  let displayedItem: PlaceableItem | undefined;
+  let selectedItem: PlaceableItem | undefined;
+  let displayedItem: PlaceableItem | Furniture | undefined;
+  function renderHeldItem(): void {
+    const item = furniture.carrying ?? selectedItem;
+    if (item === displayedItem) return;
+    displayedItem = item;
+    heldItem.hidden = !item;
+    if (item) heldItem.replaceChildren(createInventoryArt(typeof item === 'string' ? { kind: item } : item));
+    else heldItem.replaceChildren();
+  }
   const workbench = mountBreadboardPanel(dialog, face, (board, power, setVoltage) => {
     if (dialog.hasAttribute('data-repair')) return;
     if (updateBoardLayout(board.layout)) {
@@ -70,12 +86,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     boardTexture.needsUpdate = true;
     needsRender = true;
   }, item => {
-    if (item !== displayedItem) {
-      displayedItem = item;
-      heldItem.hidden = !item;
-      if (item) heldItem.replaceChildren(createInventoryArt(item));
-      else heldItem.replaceChildren();
-    }
+    selectedItem = item;
+    renderHeldItem();
     refreshInventory();
   }, () => {
     if (!wideWorkbench.matches && inventoryDialog.open && inventoryDialog.parentElement === workbenchLayout) {
@@ -88,8 +100,9 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
   }, item => !workbench.atRepair || item.kind !== 'breadboard' || workbench.layout.id === item.model, workbench.clearHand);
   refreshInventory = inventoryView.render;
-  const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
-    camera.position.z - parkTablePosition.z) <= 3.5;
+  const nearTable = furniture.nearTable;
+  const tryFurniture = () => !dialog.open && !inventoryDialog.open && furniture.interact();
+  document.querySelector('#furniture-action')!.addEventListener('click', tryFurniture);
   const pausePlayer = () => {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     player.setControlsEnabled(false);
@@ -241,6 +254,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       toggleInventory();
     } else if (key === 'm' && jobs.accept()) {
       event.preventDefault();
+    } else if (key === 'g' && tryFurniture()) {
+      event.preventDefault();
     } else if (key === 'e' && !(event.target instanceof HTMLInputElement)) {
       if (jobs.use()) event.preventDefault();
       else openBoard();
@@ -292,6 +307,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     workbench.advanceCircuit(time);
     testRepair(time);
     useBoard.toggleAttribute('hidden', !nearTable());
+    furniture.update(!dialog.open && !inventoryDialog.open);
     firstFrame ??= time;
     const worldTime = (time - firstFrame) / 1000;
     const jobsChanged = jobs.update(worldTime, delta, motion.matches);

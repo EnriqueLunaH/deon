@@ -7,8 +7,9 @@ import type { SupplyReadback } from './power-supply';
 import { voltageKnobDegrees } from './voltage-knob';
 
 export const tableSize = { width: 2.82, depth: 1.18, height: 0.99 };
+export const matSize = { width: 1.57, depth: 0.87, height: 0.006 };
 const boardDepthPosition = 0.23;
-const matHeight = tableSize.height + 0.002;
+const matHeight = tableSize.height + matSize.height + 0.002;
 
 export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Texture) {
   const board = new THREE.Group();
@@ -131,7 +132,7 @@ export function addPowerSupplyToWorktable(table: THREE.Group) {
   return { target: supply, update };
 }
 
-function addCuttingMat(group: THREE.Group): void {
+export function createCuttingMat(): THREE.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 800;
   canvas.height = 440;
@@ -154,16 +155,20 @@ function addCuttingMat(group: THREE.Group): void {
   }
   ctx.strokeStyle = '#9ebaac';
   ctx.strokeRect(20, 20, 760, 400);
-  const mat = new THREE.Mesh(new THREE.PlaneGeometry(1.57, 0.87),
+  for (const y of [5, 11, 428, 434]) {
+    ctx.fillStyle = '#8fafa0';
+    ctx.fillRect(0, y, 800, 3);
+  }
+  const mat = new THREE.Mesh(new THREE.PlaneGeometry(matSize.width, matSize.depth).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ map: canvasTexture(canvas), roughness: 0.92 }));
-  mat.rotation.x = -Math.PI / 2;
-  mat.position.set(0, matHeight, 0);
+  mat.name = 'Striped cutting mat';
   mat.receiveShadow = true;
-  group.add(mat);
+  return mat;
 }
 
 export function createWorktable(): THREE.Group {
   const group = new THREE.Group();
+  group.name = 'Movable worktable';
   const model = new Model(group);
   const { width, depth, height } = tableSize;
   const slab = new THREE.Mesh(new RoundedBoxGeometry(width, 0.093, depth, 3, 0.033),
@@ -188,6 +193,5 @@ export function createWorktable(): THREE.Group {
   }
   model.box(0x9e7754, 0, 0.94, depth / 2 + 0.003, width - 0.24, 0.013, 0.005);
   model.finish();
-  addCuttingMat(group);
   return group;
 }

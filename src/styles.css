@@ -45,11 +45,11 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) #held-item { visibility
   50% { transform: translateY(-0.36rem) rotate(-1.4deg); }
 }
 
-main:has(#breadboard-panel[open]) #use-breadboard {
+main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #furniture-action, #furniture-reticle) {
   visibility: hidden;
 }
 
-#use-breadboard {
+#use-breadboard, #furniture-action {
   position: fixed;
   inset: auto auto max(1rem, env(safe-area-inset-bottom)) 50%;
   transform: translateX(-50%);
@@ -60,6 +60,22 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   color: #fff;
   box-shadow: 0 3px 12px #152d2955;
   white-space: nowrap;
+}
+
+#furniture-action { inset-block-end: max(4.2rem, calc(env(safe-area-inset-bottom) + 3.2rem)); }
+main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem, env(safe-area-inset-bottom)); }
+#furniture-action[aria-disabled="true"] { background: #424a3e; cursor: default; }
+
+#furniture-reticle {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  width: 0.42rem;
+  height: 0.42rem;
+  transform: translate(-50%, -50%);
+  border: 1px solid #f7f6e7;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #15332ba0;
+  pointer-events: none;
 }
 
 #part-control:not([hidden]) { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.6rem; }
@@ -83,7 +99,7 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   cursor: pointer;
 }
 
-#use-breadboard kbd, #open-inventory kbd, #supply-toggle kbd {
+#use-breadboard kbd, #furniture-action kbd, #open-inventory kbd, #supply-toggle kbd {
   display: inline-block;
   margin-inline-start: 0.35rem;
   padding: 0.125rem 0.4rem;
@@ -93,7 +109,7 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   color: #fff;
 }
 
-#use-breadboard, .breadboard-header button, .breadboard-tools button, .supply-actions button {
+#use-breadboard, #furniture-action, .breadboard-header button, .breadboard-tools button, .supply-actions button {
   font: inherit;
   font-size: 0.875rem;
   font-weight: 650;

@@ -1,11 +1,7 @@
 import * as THREE from 'three';
-import { citySize, parkTablePosition, type Footprint } from './city';
+import { citySize, type Footprint } from './city';
 
-const spawn = new THREE.Vector3(
-  parkTablePosition.x,
-  parkTablePosition.y + 1.6,
-  parkTablePosition.z + 2.66,
-);
+export const eyeHeight = 1.6;
 const radius = 0.26;
 const moveKeys = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift']);
 
@@ -21,7 +17,8 @@ export class Player {
   private touchMovement = new THREE.Vector2();
 
   constructor(private camera: THREE.PerspectiveCamera, private canvas: HTMLCanvasElement,
-    private obstacles: readonly Footprint[]) {
+    private obstacles: readonly Footprint[], private spawn: THREE.Vector3,
+    private floorAt: (x: number, z: number, previous: number) => number) {
     camera.rotation.order = 'YXZ';
     this.reset();
     window.addEventListener('keydown', this.keyDown);
@@ -41,9 +38,9 @@ export class Player {
   }
 
   private reset(): void {
-    this.camera.position.copy(spawn);
-    this.yaw = 0.22;
-    this.pitch = -0.135;
+    this.camera.position.copy(this.spawn).y += eyeHeight;
+    this.yaw = 0;
+    this.pitch = -0.245;
     this.camera.rotation.set(this.pitch, this.yaw, 0);
     this.clearInput();
   }
@@ -115,12 +112,17 @@ export class Player {
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 
-  private moveAlong(axis: 'x' | 'z', from: number, offset: number, across: number): number {
-    if (!offset) return from;
+  private moveAlong(axis: 'x' | 'z', offset: number): void {
+    if (!offset) return;
+    const position = this.camera.position;
+    const feet = position.y - eyeHeight;
+    const from = position[axis];
+    const across = axis === 'x' ? position.z : position.x;
     const limit = citySize / 2 - radius;
     const direction = Math.sign(offset);
     let to = THREE.MathUtils.clamp(from + offset, -limit, limit);
     for (const obstacle of this.obstacles) {
+      if (feet >= (obstacle.top ?? Infinity) - 0.015 || feet + eyeHeight <= (obstacle.bottom ?? -Infinity)) continue;
       const acrossCenter = axis === 'x' ? obstacle.z : obstacle.x;
       const acrossHalf = (axis === 'x' ? obstacle.depth : obstacle.width) / 2 + radius;
       if (Math.abs(across - acrossCenter) >= acrossHalf) continue;
@@ -129,7 +131,10 @@ export class Player {
       const face = obstacle[axis] - direction * half;
       if ((face - from) * direction >= 0 && (to - face) * direction > 0) to = face;
     }
-    return to;
+    const floor = this.floorAt(axis === 'x' ? to : across, axis === 'z' ? to : across, feet);
+    if (Math.abs(floor - feet) > 0.31) return;
+    position[axis] = to;
+    position.y = floor + eyeHeight;
   }
 
   update(delta: number): void {
@@ -144,9 +149,10 @@ export class Player {
     const cos = Math.cos(this.yaw);
     const dx = (strafe * cos - forward * sin) * distance;
     const dz = (-strafe * sin - forward * cos) * distance;
-    const position = this.camera.position;
-
-    position.x = this.moveAlong('x', position.x, dx, position.z);
-    position.z = this.moveAlong('z', position.z, dz, position.x);
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.24));
+    for (let step = 0; step < steps; step++) {
+      this.moveAlong('x', dx / steps);
+      this.moveAlong('z', dz / steps);
+    }
   }
 }

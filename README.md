@@ -1,8 +1,8 @@
 # Deon
 
 Deon is a first-person game set in an original miniature city. The game opens
-at a worktable on the east lawn of the central park, just southeast of the
-city's midpoint. The surrounding streets, shops and blocks form a continuous
+inside a two-story house on the east side of the central park. The surrounding
+streets, shops and blocks form a continuous
 4 × 4 grid. The city measures approximately 356 × 356 meters at one meter per
 world unit.
 
@@ -18,7 +18,7 @@ npm run dev
 
 Open the URL printed by Vite and choose **Play in English** (United States) or
 **Jugar en español** (Mexico and Latin America). Either option takes you to
-the worktable. When you reload, the start screen focuses your last choice
+the downstairs workshop. When you reload, the start screen focuses your last choice
 and lets you choose either language. Both languages use the same saved circuit.
 
 | Action | Control |
@@ -27,10 +27,17 @@ and lets you choose either language. Both languages use the same saved circuit.
 | Run | Hold Shift while moving |
 | Look | Click the scene and move the mouse, or drag if pointer lock is unavailable |
 | Release the cursor | Escape |
-| Return to the table | R |
+| Return home | R |
 | Use the breadboard near the table | E or **Use breadboard** |
+| Pick up or place the table or mat | G or the on-screen action |
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
+
+Use the stairs to reach the loft and the open front door to go outside.
+Aim at the worktable or striped mat and use **G** to pick it up. Aim at
+clear, level space and use **G** again to place it. The mat can go back on
+the tabletop. The table carries the breadboard and power supply with it,
+and the browser remembers where the furniture was last placed.
 
 The workbench fits the board to the available width and height. Press **I**
 to open the parts case beside the board on wider screens or below it in
@@ -160,7 +167,9 @@ Check types with `npm exec -- tsc --noEmit`. Use `npm run build` to produce the
 static game in `dist/` and `npm run preview` to serve it locally.
 
 - `src/game/city.ts` builds the city blocks, park paths, and collision footprints.
+- `src/diorama/starter-home.ts` builds the starter house and its walkable floors.
 - `src/game/worktable.ts` builds the worktable, its cutting mat, and the breadboard prop.
+- `src/game/furniture.ts` handles aiming, placement, and saving furniture positions.
 - `src/game/breadboard.ts` defines the contact layout and electrical continuity.
 - `src/game/player.ts` handles first-person movement and the starting position.
 - `src/diorama/` contains the handcrafted shop geometry and instancing helpers.

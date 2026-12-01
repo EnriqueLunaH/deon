@@ -1,9 +1,11 @@
 import { breadboardLayouts } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace } from './breadboard-face';
+import type { Furniture } from './furniture';
 import { partColors, type InventoryItem } from './inventory';
 
 type Point = readonly [x: number, y: number, z: number];
 type Paint = readonly [top: string, left: string, right: string];
+type ItemArt = InventoryItem | { kind: Furniture };
 
 const charcoal: Paint = ['#535c54', '#333d39', '#242e2c'];
 const steel: Paint = ['#cfd6cb', '#9aa99d', '#7d9086'];
@@ -19,7 +21,7 @@ function project([x, y, z]: Point): [number, number] {
   return [centerX + (x - y) * angleX, centerY + (x + y) * angleY - z];
 }
 
-function paintItem(ctx: CanvasRenderingContext2D, item: InventoryItem): void {
+function paintItem(ctx: CanvasRenderingContext2D, item: ItemArt): void {
   function face(color: string, ...points: Point[]): void {
     ctx.beginPath();
     ctx.moveTo(...project(points[0]));
@@ -159,6 +161,26 @@ function paintItem(ctx: CanvasRenderingContext2D, item: InventoryItem): void {
   ctx.restore();
 
   switch (item.kind) {
+    case 'table': {
+      const metal: Paint = ['#537972', '#34534e', '#293e39'];
+      const cedar: Paint = ['#bc845b', '#925f45', '#724b38'];
+      for (const x of [-26, 22]) {
+        for (const y of [-10, 8]) block(x, y, 0, 4, 4, 19, metal);
+      }
+      block(-29, -13, 19, 58, 28, 4, cedar);
+      block(-4, -2, 23, 8, 3, 1.5, ['#ede9db', '#bbb9a8', '#a59e8d']);
+      block(7, -2, 23, 3, 3, 2.8, charcoal);
+      break;
+    }
+    case 'mat': {
+      block(-24, -13, 0, 48, 26, 1.1, ['#34675e', '#2c524c', '#24413a']);
+      for (let x = -20; x <= 20; x += 5) line('#588074', 0.55, [x, -11, 1.2], [x, 11, 1.2]);
+      for (const y of [-11, -9, -5, 0, 5, 9, 11]) {
+        line(Math.abs(y) >= 9 ? '#9ebeb0' : '#588074', Math.abs(y) >= 9 ? 0.9 : 0.55,
+          [-22, y, 1.2], [22, y, 1.2]);
+      }
+      break;
+    }
     case 'breadboard': boardPreview(); break;
     case 'jumper': {
       const colors = item.dupont ? ['#486a59', '#b14d3c', '#d9a052'] : [partColors[item.color].hex];
@@ -350,7 +372,7 @@ function paintItem(ctx: CanvasRenderingContext2D, item: InventoryItem): void {
   }
 }
 
-export function createInventoryArt(item: InventoryItem): HTMLCanvasElement {
+export function createInventoryArt(item: ItemArt): HTMLCanvasElement {
   const canvas = createFaceCanvas();
   canvas.className = 'inventory-art';
   canvas.width = 232;
