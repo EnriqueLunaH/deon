@@ -36,6 +36,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const powerSupply = addPowerSupplyToWorktable(city.worktable);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
+  const workbenchLayout = dialog.querySelector<HTMLElement>('#workbench-layout')!;
+  const wideWorkbench = window.matchMedia('(min-width: 70rem)');
   const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
   const inventoryMotion = mountInventoryMotion(inventoryDialog);
   const inventoryHome = inventoryDialog.parentElement!;
@@ -43,13 +45,15 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const repairStatus = repairPanel.querySelector<HTMLElement>('#repair-test-status')!;
   const repairTestButton = repairPanel.querySelector<HTMLButtonElement>('#repair-test-run')!;
+  const repairHint = repairPanel.querySelector<HTMLElement>('#repair-test-hint')!;
+  const repairHintToggle = repairPanel.querySelector<HTMLButtonElement>('#repair-hint-toggle')!;
   const closeBoardLabel = dialog.querySelector<HTMLElement>('#breadboard-close span')!;
   const defaultCloseLabel = closeBoardLabel.textContent;
   let repairCircuit: ({ kind: RepairKind } & Parameters<ReturnType<typeof mountBreadboardPanel>['enterRepair']>[0]) | undefined;
   let repairTestDeadline: number | undefined;
   let refreshInventory = () => {};
   const workbench = mountBreadboardPanel(dialog, face, (board, power, setVoltage) => {
-    if (!repairPanel.hidden) return;
+    if (dialog.hasAttribute('data-repair')) return;
     if (updateBoardLayout(board.layout)) {
       boardTexture.dispose();
       worldFace.width = face.width;
@@ -61,9 +65,13 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     powerSupply.update(power, board.leads, setVoltage, board.layout);
     boardTexture.needsUpdate = true;
     needsRender = true;
-  }, () => refreshInventory());
+  }, () => refreshInventory(), () => {
+    if (!wideWorkbench.matches && inventoryDialog.open && inventoryDialog.parentElement === workbenchLayout) {
+      inventoryMotion.finishClose();
+    }
+  });
   const inventoryView = mountInventoryPanel(inventoryDialog, workbench.isEquipped, item => {
-    const docked = dialog.open && inventoryDialog.parentElement === dialog;
+    const docked = dialog.open && inventoryDialog.parentElement === workbenchLayout;
     workbench.equip(item);
     if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
   }, item => !workbench.atRepair || item.kind !== 'breadboard' || workbench.layout.id === item.model);
@@ -84,10 +92,10 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       const details = repairDetails[kind];
       repairPanel.querySelector<HTMLElement>('#repair-test-name')!.textContent = tr(...details.name);
       repairPanel.querySelector<HTMLElement>('#repair-test-goal')!.textContent = tr(...details.goal);
-      repairPanel.querySelector<HTMLElement>('#repair-test-hint')!.textContent = tr(...details.hint);
-      repairPanel.querySelector('details')!.open = false;
+      repairHint.textContent = tr(...details.hint);
+      showRepairHint(false);
       repairStatus.textContent = '';
-      repairPanel.hidden = false;
+      dialog.dataset.repair = '';
       closeBoardLabel.textContent = tr('Back to the repair', 'Volver al encargo');
       workbench.enterRepair(repairCircuit);
       dialog.showModal();
@@ -95,6 +103,14 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       workbench.updateBuzzerAudio();
     },
   });
+
+  function showRepairHint(visible: boolean): void {
+    repairHint.hidden = !visible;
+    repairHintToggle.setAttribute('aria-expanded', String(visible));
+    repairStatus.hidden = visible;
+  }
+  repairHintToggle.addEventListener('click', () => showRepairHint(repairHint.hasAttribute('hidden')));
+
   function stopRepairTest(): void {
     repairTestDeadline = undefined;
     repairTestButton.disabled = false;
@@ -129,6 +145,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
 
   repairTestButton.addEventListener('click', () => {
     if (!repairCircuit || !workbench.atRepair) return;
+    showRepairHint(false);
     const time = performance.now();
     repairTestDeadline = time + 2400;
     repairTestButton.disabled = true;
@@ -145,12 +162,13 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   function showInventory(): void {
     if (dialog.open) {
       // A non-modal drawer inside the workbench keeps both panels interactive.
-      dialog.append(inventoryDialog);
+      workbenchLayout.append(inventoryDialog);
       inventoryDialog.show();
     } else {
       inventoryHome.append(inventoryDialog);
       inventoryDialog.showModal();
     }
+    inventoryView.fitPage();
   }
 
   const toggleInventory = () => {
@@ -170,7 +188,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   inventoryDialog.querySelector('#close-inventory')!.addEventListener('click', () => inventoryMotion.close());
   inventoryDialog.addEventListener('cancel', event => {
     event.preventDefault();
-    if (!inventoryView.closeDirectory(true)) inventoryMotion.close();
+    inventoryMotion.close();
   });
 
   const ray = new THREE.Raycaster();
@@ -205,7 +223,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const key = event.key.toLowerCase();
     if (key === 'escape' && inventoryDialog.open) {
       event.preventDefault();
-      if (!inventoryView.closeDirectory(true)) inventoryMotion.close();
+      inventoryMotion.close();
     } else if (key === 'i') {
       event.preventDefault();
       toggleInventory();
@@ -218,7 +236,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   });
   inventoryDialog.addEventListener('close', () => {
     if (inventoryDialog.open) return;
-    if (inventoryDialog.parentElement === dialog) inventoryHome.append(inventoryDialog);
+    if (inventoryDialog.parentElement === workbenchLayout) inventoryHome.append(inventoryDialog);
     if (!dialog.open) player.setControlsEnabled(true);
   });
   dialog.addEventListener('close', () => {
@@ -226,11 +244,11 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const wasRepair = workbench.atRepair;
     if (wasRepair) {
       stopRepairTest();
-      repairPanel.hidden = true;
+      delete dialog.dataset.repair;
       closeBoardLabel.textContent = defaultCloseLabel;
       workbench.leaveRepair();
     }
-    if (inventoryDialog.parentElement === dialog) inventoryMotion.finishClose();
+    if (inventoryDialog.parentElement === workbenchLayout) inventoryMotion.finishClose();
     if (inventoryDialog.open) return;
     player.setControlsEnabled(true);
     (wasRepair ? canvas : useBoard).focus({ preventScroll: true });

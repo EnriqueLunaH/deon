@@ -34,6 +34,7 @@ export function mountEnvironmentControls(dialog: HTMLDialogElement, getEnvironme
         if (output.value !== label) output.value = label;
         input.setAttribute('aria-valuetext', label);
       }
+      return !panel.hidden;
     },
   };
 }

@@ -147,6 +147,6 @@ export function itemKey(item: InventoryItem): string {
 }
 
 export const inventoryGroups = [
-  { name: 'Electrolytic capacitors', es: 'Capacitores electrolíticos', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'electrolytic' },
-  { name: 'Ceramic capacitors', es: 'Capacitores cerámicos', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'ceramic' },
+  { id: 'electrolytic', name: 'Electrolytic capacitors', es: 'Capacitores electrolíticos', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'electrolytic' },
+  { id: 'ceramic', name: 'Ceramic capacitors', es: 'Capacitores cerámicos', includes: (item: InventoryItem) => item.kind === 'capacitor' && item.kit === 'ceramic' },
 ];

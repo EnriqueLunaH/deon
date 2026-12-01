@@ -32,15 +32,14 @@ and lets you choose either language. Both languages use the same saved circuit.
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
-The inventory appears as a parts case. It opens beside the workbench on desktop
-and from the bottom on phones. The case contains jumpers, 5 mm LEDs, 220 Ω,
+The workbench fits the board to the available width and height. Press **I**
+to open the parts case beside the board on wider screens or below it in
+portrait. On compact screens the case shares space with the tool controls.
+The case contains jumpers, 5 mm LEDs, 220 Ω,
 330 Ω, 1 kΩ and 10 kΩ resistors, switches, diodes, capacitors, transistors,
 sensors, ICs, loads, batteries, breadboards, and the power supply.
-On desktop, open the breadboard and press **I** to use the inventory and
-the board side by side.
-Open **Categories** to jump to an illustrated section in the parts case.
-The category label follows the list as you scroll. Choose **Boards** and
-select a model to put it on the worktable.
+Choose a **Category** and use the page arrows to browse its parts.
+Choose **Breadboards** and select a model to put it on the worktable.
 
 - **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)
 - **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)

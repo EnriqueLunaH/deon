@@ -10,6 +10,7 @@
   --peach: #edaa7e;
   --clay: #a85043;
   position: fixed;
+  container: inventory / inline-size;
   z-index: 5;
   inset: var(--inventory-edge) var(--inventory-edge) var(--inventory-edge) auto;
   box-sizing: border-box;
@@ -35,7 +36,8 @@
 
 .inventory-notebook {
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -70,6 +72,7 @@
 
 .inventory-title-label {
   position: relative;
+  min-width: 0;
   padding: 0.39rem 0.7rem 0.45rem;
   transform: rotate(-2deg);
   border: 1.5px solid #a36949;
@@ -131,193 +134,82 @@
   font: 800 0.68rem/1 ui-monospace, monospace;
 }
 
-[data-tone="mist"] { --part-tint: #c6dce3; --part-line: #748e9d; }
-[data-tone="amber"] { --part-tint: #f3d598; --part-line: #a47b44; }
-[data-tone="coral"] { --part-tint: #efbeb0; --part-line: #a76c63; }
-[data-tone="wisteria"] { --part-tint: #e0cde4; --part-line: #957e9d; }
-[data-tone="celadon"] { --part-tint: #d2dfaf; --part-line: #839361; }
-
-.inventory-directory {
-  position: relative;
-  z-index: 2;
-  min-width: 0;
-  padding: 0.53rem 0.69rem 0.6rem;
-  border-bottom: 1px solid #d5ae76;
-  background: #f2d6a2;
-  box-shadow: inset 0 1px #fff1d0;
-}
-
-.inventory-directory summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 0.52rem;
+.inventory-directory, .inventory-pages {
+  display: flex;
   align-items: center;
-  gap: 0.42rem;
-  min-height: 2.30rem;
-  padding: 0.12rem 0.57rem;
-  border: 1.5px solid #a37a50;
-  border-radius: 0.43rem 0.52rem 0.49rem 0.39rem;
-  background: #fff3d6;
-  color: #674737;
-  box-shadow: 0 2px #af8255;
-  cursor: pointer;
-  list-style: none;
-  touch-action: manipulation;
-}
-
-.inventory-directory summary::-webkit-details-marker { display: none; }
-.inventory-directory summary:hover { background: #fff8e9; }
-
-.inventory-directory summary::after {
-  width: 0.37rem;
-  height: 0.37rem;
-  margin-top: -0.18rem;
-  transform: rotate(45deg);
-  border: solid #765141;
-  border-width: 0 2px 2px 0;
-  content: "";
-}
-
-.inventory-directory[open] summary::after { transform: translateY(0.18rem) rotate(225deg); }
-
-.inventory-directory summary span {
-  font-size: 0.69rem;
+  gap: 0.45rem;
+  padding: 0.32rem 0.55rem;
+  background: #f2d6a2;
+  font-size: 0.76rem;
   font-weight: 800;
 }
 
-.inventory-directory summary strong {
-  justify-self: end;
-  max-width: 100%;
-  padding: 0.19rem 0.41rem;
-  overflow: hidden;
-  border: 1px solid var(--part-line);
-  border-radius: 0.72rem;
-  background: var(--part-tint);
+.inventory-directory {
+  border-bottom: 1px solid #d5ae76;
+}
+
+.inventory-directory select, .inventory-pages button {
+  min-height: 1.95rem;
+  padding: 0.2rem 0.42rem;
+  border: 1px solid #a37a50;
+  border-radius: 0.35rem;
+  background: #fff3d6;
   color: var(--ink);
-  font-size: 0.73rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font: inherit;
 }
 
-.inventory-index {
-  position: absolute;
-  inset: calc(100% - 0.12rem) 0.69rem auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.32rem;
-  max-height: 47dvh;
-  padding: 0.54rem;
-  overflow: auto;
-  border: 2px solid #a2714c;
-  border-radius: 0.6rem;
-  background: #fff2d6;
-  box-shadow: 0 3px #a7754f, 0 0.43rem 0.73rem #5d3d345c, inset 0 1px #fffaf0;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-
-.inventory-directory:not([open]) .inventory-index { display: none; }
-
-.inventory-jump {
-  display: flex;
-  align-items: center;
-  gap: 0.36rem;
-  min-width: 0;
-  min-height: 2.16rem;
-  padding: 0.24rem 0.42rem;
-  border: 1px solid var(--part-line);
-  border-radius: 0.42rem;
-  background: var(--part-tint);
-  color: var(--ink);
-  box-shadow: inset 0 1px #fff8e9a6, 0 1px var(--part-line);
-  font: 800 0.72rem/1.1 "Trebuchet MS", system-ui, sans-serif;
-  text-align: start;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-}
-
-.inventory-jump:hover { background: color-mix(in srgb, var(--part-tint) 72%, #fffaf1); }
-
-.inventory-jump[aria-current="location"] {
-  box-shadow: inset 0 0 0 2px #fff8e3, 0 1px var(--part-line);
-}
-
-.inventory-mark {
-  flex: none;
-  width: 1.15rem;
-  height: auto;
-}
+.inventory-directory select { flex: 1; width: 0; min-width: 0; }
+.inventory-pages { justify-content: center; }
+.inventory-pages button { min-width: 2.4rem; font-size: 1rem; cursor: pointer; }
+.inventory-pages button:disabled { opacity: 0.5; cursor: default; }
+.inventory-pages output { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
 
 .inventory-ledger {
+  --inventory-columns: 1;
+  display: grid;
+  grid-template-columns: repeat(var(--inventory-columns), minmax(0, 1fr));
+  grid-auto-rows: 2.8rem;
+  gap: 0.3rem;
+  align-content: start;
   min-height: 0;
-  padding: 0.66rem 0.7rem 0.72rem 0.94rem;
-  overflow: auto;
-  background:
-    linear-gradient(90deg, #d3a16f3d 0 0.37rem, transparent 0.37rem),
-    repeating-linear-gradient(0deg, transparent 0 25px, #d7b5842e 25px 26px),
-    var(--paper);
-  box-shadow: inset 0.29rem 0 #ead0a2;
-  overscroll-behavior: contain;
-  scrollbar-color: #ba8c64 #f5e0b8;
-  scrollbar-width: thin;
+  padding: 0.38rem 0.5rem;
+  background: repeating-linear-gradient(0deg, transparent 0 25px, #d7b5842e 25px 26px), var(--paper);
 }
 
-.inventory-section + .inventory-section { margin-top: 0.95rem; }
-.inventory-section:last-child { min-height: 100%; }
-
-.inventory-section h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.37rem;
-  margin: 0 0 0.53rem;
-  color: var(--ink);
-  font-size: 0.98rem;
-  font-weight: 850;
-  letter-spacing: -0.015em;
+@container inventory (min-width: 26rem) {
+  .inventory-ledger { --inventory-columns: 2; }
 }
 
-.inventory-section h3::before {
-  flex: none;
-  width: 0.62rem;
-  height: 0.62rem;
-  border: 1px solid var(--part-line);
-  border-radius: 0.21rem;
-  background: var(--part-tint);
-  box-shadow: inset 0 1px #fff8e6, 0 1px var(--part-line);
-  content: "";
+@container inventory (min-width: 17rem) {
+  .inventory-notebook {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+  }
+
+  .inventory-cover, .inventory-ledger, .inventory-equipped { grid-column: 1 / -1; }
+  .inventory-pages {
+    grid-column: 2;
+    grid-row: 2;
+    border-bottom: 1px solid #d5ae76;
+    padding-inline: 0.34rem;
+    gap: 0.26rem;
+  }
+  .inventory-pages button { min-width: 1.72rem; }
 }
 
-.inventory-section h3::after {
-  flex: 1;
-  min-width: 0.5rem;
-  height: 0;
-  margin-left: 0.1rem;
-  border-top: 2px dotted #d2ab79;
-  content: "";
-}
-
-.inventory-rows { display: grid; gap: 0.38rem; }
-
-.inventory-group {
-  margin-top: 0.25rem;
-  padding: 0.51rem 0 0.18rem;
-  border-top: 1px dashed #c19a6b;
-}
-
-.inventory-group h4 {
-  margin: 0 0 0.44rem;
-  color: #74503e;
-  font-size: 0.77rem;
-  font-weight: 850;
+@container inventory (max-width: 16rem) {
+  .inventory-title-label { padding-inline: 0.36rem; }
+  #close-inventory kbd { display: none; }
 }
 
 .inventory-item {
   position: relative;
   display: grid;
-  grid-template-columns: clamp(4.25rem, 25%, 5.35rem) minmax(0, 1fr);
+  grid-template-columns: clamp(2.55rem, 23%, 4.4rem) minmax(0, 1fr);
   gap: 0.52rem;
   align-items: center;
   min-width: 0;
-  min-height: 3.45rem;
+  min-height: 0;
   padding: 0.22rem 0.48rem 0.23rem 0.25rem;
   border: 1.5px solid #c49869;
   border-radius: 0.47rem 0.68rem 0.59rem 0.55rem;
@@ -341,7 +233,8 @@
   display: grid;
   place-items: center;
   min-width: 0;
-  height: 2.88rem;
+  height: 100%;
+  max-height: 2.1rem;
   border: 1px solid #d9ba92;
   border-radius: 0.49rem 0.58rem 0.5rem 0.61rem;
   background: var(--art-paper);
@@ -357,14 +250,14 @@
 
 .inventory-name {
   color: var(--ink);
-  font-size: 0.86rem;
+  font-size: 0.79rem;
   font-weight: 850;
   line-height: 1.15;
   text-align: start;
   overflow-wrap: anywhere;
 }
 
-#inventory-panel :is(button, summary, h3):focus-visible {
+#inventory-panel :is(button, select):focus-visible {
   z-index: 1;
   outline: 2px solid #734332;
   outline-offset: 2px;
@@ -374,7 +267,7 @@
   display: flex;
   align-items: center;
   gap: 0.42rem;
-  min-height: 2.75rem;
+  min-height: 2rem;
   padding: 0.22rem 0.68rem 0.3rem;
   border-top: 1.5px solid #b48a55;
   background: #eac78e;
@@ -383,7 +276,7 @@
 
 .inventory-hand-art {
   flex: none;
-  width: 3.2rem;
+  width: 2.55rem;
   height: auto;
   border: 1px solid #839361;
   border-radius: 0.42rem;
@@ -407,36 +300,25 @@
   overflow-wrap: anywhere;
 }
 
-#breadboard-panel:has(> #inventory-panel[open]) {
-  --inventory-width: clamp(15rem, 34vw, 27rem);
-  inset: var(--inventory-edge) calc(var(--inventory-width) + 2 * var(--inventory-edge))
-    var(--inventory-edge) var(--inventory-edge);
-  width: min(72rem, calc(100% - var(--inventory-width) - 3 * var(--inventory-edge)));
-  max-height: calc(100dvh - 2 * var(--inventory-edge));
-  margin-inline-end: 0;
+#workbench-layout > #inventory-panel {
+  position: static;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.28rem;
+  box-shadow: none;
 }
 
-@media (max-width: 52rem) and (orientation: portrait), (max-width: 36rem) {
-  #breadboard-panel:has(> #inventory-panel[open]) {
-    --inventory-bottom: max(var(--inventory-edge), env(safe-area-inset-bottom));
-    --docked-inventory-height: clamp(min(15rem, 52dvh), 45dvh, 42rem);
-    inset: var(--inventory-edge) var(--inventory-edge)
-      calc(var(--inventory-bottom) + var(--docked-inventory-height) + var(--inventory-edge));
-    width: calc(100% - 2 * var(--inventory-edge));
-    max-height: calc(100dvh - var(--inventory-bottom) - var(--docked-inventory-height) - 2 * var(--inventory-edge));
-    margin-inline: 0;
+#workbench-layout .inventory-cover { padding: 0.32rem 0.55rem; }
+#workbench-layout .inventory-cover h2 { font-size: clamp(1.1rem, 2vw, 1.5rem); }
+
+@media (max-width: 46rem) and (orientation: portrait), (max-width: 32rem) {
+  #workbench-layout > #inventory-panel {
+    height: clamp(min(13rem, 49dvh), 43dvh, 23rem);
   }
 
-  #breadboard-panel > #inventory-panel {
-    inset: auto var(--inventory-edge) var(--inventory-bottom);
-    width: auto;
-    height: var(--docked-inventory-height);
-  }
-
-  #breadboard-panel .inventory-cover { padding-block: 0.58rem; }
-  #breadboard-panel .inventory-cover h2 { font-size: clamp(1.15rem, 2.6vw, 1.88rem); }
-  #breadboard-panel .inventory-directory { padding-block: 0.35rem; }
-  #breadboard-panel .inventory-equipped { min-height: 2rem; }
+  #workbench-layout .inventory-ledger { grid-auto-rows: 2.55rem; }
 }
 
 @media (max-width: 40rem) {

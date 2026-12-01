@@ -8,16 +8,24 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
   const panel = dialog.querySelector<HTMLElement>('#problems-panel')!;
   const summary = panel.querySelector<HTMLElement>('#problems-summary')!;
   const list = panel.querySelector<HTMLElement>('#problems-list')!;
+  const pages = panel.querySelector<HTMLElement>('#problems-pages')!;
+  const previous = panel.querySelector<HTMLButtonElement>('#problems-previous')!;
+  const next = panel.querySelector<HTMLButtonElement>('#problems-next')!;
+  const page = panel.querySelector<HTMLOutputElement>('#problems-page')!;
   const test = panel.querySelector<HTMLDetailsElement>('#problems-test')!;
   const switchSelect = panel.querySelector<HTMLSelectElement>('#problems-switch')!;
   const ledSelect = panel.querySelector<HTMLSelectElement>('#problems-led')!;
   const result = panel.querySelector<HTMLElement>('#problems-test-result')!;
+  const resultPanel = panel.querySelector<HTMLElement>('#problems-result-panel')!;
+  const runTest = panel.querySelector<HTMLButtonElement>('#problems-run-test')!;
   let switches: Pushbutton[] = [];
   let leds: Led[] = [];
   let latest: { board: Breadboard; settings: SupplySettings } | undefined;
   let lastRevision = -1;
   let lastReadback: SupplyReadback | undefined;
   let cachedTest: { button: Pushbutton; led: Led; diagnostic: CircuitDiagnostic } | undefined;
+  let issues: CircuitDiagnostic[] = [];
+  let issueIndex = 0;
 
   function row(diagnostic: CircuitDiagnostic): HTMLElement {
     const element = diagnostic.contacts.length ? document.createElement('button') : document.createElement('div');
@@ -54,13 +62,41 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
     if (previous) element.selectedIndex = Math.max(0, parts.indexOf(previous));
   }
 
+  function showIssue(): void {
+    const focused = document.activeElement;
+    const restoreRow = list.contains(focused);
+    const issue = issues[issueIndex];
+    const item = issue && row(issue);
+    list.replaceChildren(...(item ? [item] : []));
+    if (restoreRow && item instanceof HTMLButtonElement) item.focus({ preventScroll: true });
+    pages.hidden = issues.length <= 1;
+    previous.disabled = issueIndex === 0;
+    next.disabled = issueIndex >= issues.length - 1;
+    if (focused === previous && previous.disabled && !next.disabled) next.focus();
+    if (focused === next && next.disabled && !previous.disabled) previous.focus();
+    page.value = `${issueIndex + 1} / ${issues.length}`;
+  }
+  previous.addEventListener('click', () => {
+    if (issueIndex > 0) issueIndex--;
+    showIssue();
+  });
+  next.addEventListener('click', () => {
+    if (issueIndex < issues.length - 1) issueIndex++;
+    showIssue();
+  });
+
   for (const input of [switchSelect, ledSelect]) {
     input.addEventListener('change', () => {
       result.replaceChildren();
+      resultPanel.hidden = true;
       locate([]);
     });
   }
-  panel.querySelector('#problems-run-test')!.addEventListener('click', () => {
+  panel.querySelector('#problems-test-back')!.addEventListener('click', () => {
+    resultPanel.hidden = true;
+    runTest.focus({ preventScroll: true });
+  });
+  runTest.addEventListener('click', () => {
     const button = switches[switchSelect.selectedIndex];
     const led = leds[ledSelect.selectedIndex];
     if (!latest || !button || !led) return;
@@ -71,6 +107,8 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
       cachedTest = { button, led, diagnostic: testPushbutton(latest.board, latest.settings, button, led) };
     }
     result.replaceChildren(row(cachedTest.diagnostic));
+    resultPanel.hidden = false;
+    resultPanel.querySelector('button')?.focus({ preventScroll: true });
   });
 
   return {
@@ -81,6 +119,7 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
         lastRevision = revision;
         cachedTest = undefined;
         result.replaceChildren();
+        resultPanel.hidden = true;
         const previousSwitch = switches[switchSelect.selectedIndex];
         const previousLed = leds[ledSelect.selectedIndex];
         switches = board.parts.filter(part => part.kind === 'pushbutton');
@@ -91,13 +130,15 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
       }
       if (lastReadback === power) return;
       lastReadback = power;
-      const issues = checkCircuit(board, settings, power);
+      const previousIssue = issues[issueIndex];
+      issues = checkCircuit(board, settings, power);
+      issueIndex = Math.max(0, issues.findIndex(issue => issue.code === previousIssue?.code));
       const errors = issues.filter(issue => issue.severity === 'error').length;
       const warnings = issues.filter(issue => issue.severity === 'warning').length;
       summary.textContent = errors || warnings
         ? `${errors} ${errors === 1 ? 'error' : tr('errors', 'errores')} · ${warnings} ${warnings === 1 ? tr('warning', 'aviso') : tr('warnings', 'avisos')}`
         : tr('No wiring problems found by these checks.', 'Estas comprobaciones no detectaron problemas de conexión.');
-      list.replaceChildren(...issues.map(row));
+      showIssue();
     },
   };
 }

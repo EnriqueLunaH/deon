@@ -1,61 +1,25 @@
 import { createInventoryArt } from './inventory-art';
-import { createCategoryMark, inventoryCategories, inventoryCategory } from './inventory-categories';
+import { inventoryCategories, inventoryCategory } from './inventory-categories';
 import { inventoryGroups, inventoryItems, itemLabel, type InventoryItem } from './inventory';
 import { tr } from './locale';
-
-interface Tray {
-  section: HTMLElement;
-  title: HTMLHeadingElement;
-  items: HTMLDivElement;
-  button: HTMLButtonElement;
-}
 
 export function mountInventoryPanel(dialog: HTMLDialogElement,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void,
   isAvailable = (_item: InventoryItem) => true) {
   const ledger = dialog.querySelector<HTMLElement>('#inventory-items')!;
-  const directory = dialog.querySelector<HTMLDetailsElement>('.inventory-directory')!;
-  const directoryToggle = directory.querySelector<HTMLElement>('summary')!;
-  const categoryLabel = dialog.querySelector<HTMLElement>('#inventory-current-category')!;
-  const index = dialog.querySelector<HTMLElement>('.inventory-index')!;
+  const category = dialog.querySelector<HTMLSelectElement>('#inventory-category')!;
+  const previous = dialog.querySelector<HTMLButtonElement>('#inventory-previous')!;
+  const next = dialog.querySelector<HTMLButtonElement>('#inventory-next')!;
+  const page = dialog.querySelector<HTMLOutputElement>('#inventory-page')!;
   const equipped = dialog.querySelector<HTMLOutputElement>('#inventory-equipped-name')!;
   const handArt = dialog.querySelector<HTMLCanvasElement>('.inventory-hand-art')!;
   const handContext = handArt.getContext('2d')!;
-  const trays = new Map(inventoryCategories.map(category => {
-    const section = document.createElement('section');
-    section.className = 'inventory-section';
-    section.id = `inventory-${category.id}`;
-    section.dataset.tone = category.tone;
-    const title = document.createElement('h3');
-    title.id = `${section.id}-title`;
-    title.tabIndex = -1;
-    title.textContent = tr(category.title, category.esTitle);
-    section.setAttribute('aria-labelledby', title.id);
-    const items = document.createElement('div');
-    items.className = 'inventory-rows';
-    section.append(title, items);
-    ledger.append(section);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'inventory-jump';
-    button.dataset.tone = category.tone;
-    button.setAttribute('aria-controls', section.id);
-    const label = document.createElement('span');
-    label.textContent = tr(category.label, category.esLabel);
-    button.append(createCategoryMark(category.id), label);
-    index.append(button);
-    return [category.id, { section, title, items, button }];
-  }));
-  const groups = new Map(inventoryGroups.map(group => {
-    const section = document.createElement('section');
-    section.className = 'inventory-group';
-    const title = document.createElement('h4');
-    title.textContent = tr(group.name, group.es);
-    const items = document.createElement('div');
-    items.className = 'inventory-rows';
-    section.append(title, items);
-    return [group, { section, items }];
-  }));
+  for (const { id, title, esTitle } of inventoryCategories) {
+    category.add(new Option(tr(title, esTitle), id));
+    if (id === 'capacitor') {
+      for (const group of inventoryGroups) category.add(new Option(tr(group.name, group.es), group.id));
+    }
+  }
 
   const entries = inventoryItems.map(item => {
     const name = itemLabel(item);
@@ -73,12 +37,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     picture.className = 'inventory-picture';
     picture.append(illustration);
     button.append(picture, caption);
-    const tray = trays.get(inventoryCategory(item))!;
-    const definition = inventoryGroups.find(group => group.includes(item));
-    const group = definition && groups.get(definition);
-    if (group && !group.section.parentElement) tray.items.append(group.section);
-    (group?.items ?? tray.items).append(button);
-    return { item, name, button, illustration };
+    return { item, name, button, illustration, category: inventoryCategory(item) };
   });
 
   function render(): void {
@@ -93,59 +52,62 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
         equippedArt = illustration;
       }
     }
-    if (equipped.value !== equippedName) {
-      equipped.value = equippedName;
-      handArt.hidden = !equippedArt;
-      handContext.clearRect(0, 0, handArt.width, handArt.height);
-      if (equippedArt) handContext.drawImage(equippedArt, 0, 0, handArt.width, handArt.height);
+    if (equipped.value === equippedName) return;
+    equipped.value = equippedName;
+    handArt.hidden = !equippedArt;
+    handContext.clearRect(0, 0, handArt.width, handArt.height);
+    if (equippedArt) handContext.drawImage(equippedArt, 0, 0, handArt.width, handArt.height);
+  }
+
+  let firstItem = 0;
+  let pageSize = 1;
+  let visibleButtons: HTMLButtonElement[] = [];
+
+  function showPage(): void {
+    const group = inventoryGroups.find(entry => entry.id === category.value);
+    const entriesInCategory = group ? entries.filter(entry => group.includes(entry.item))
+      : entries.filter(entry => entry.category === category.value);
+    const pageCount = Math.max(1, Math.ceil(entriesInCategory.length / pageSize));
+    const currentPage = Math.min(pageCount - 1, Math.floor(firstItem / pageSize));
+    firstItem = currentPage * pageSize;
+    const buttons = entriesInCategory.slice(firstItem, firstItem + pageSize).map(entry => entry.button);
+    const focused = document.activeElement;
+    if (buttons.length !== visibleButtons.length || buttons.some((button, index) => button !== visibleButtons[index])) {
+      ledger.replaceChildren(...buttons);
+      visibleButtons = buttons;
+      if (focused instanceof HTMLButtonElement && buttons.includes(focused)) focused.focus({ preventScroll: true });
     }
+    previous.disabled = currentPage === 0;
+    next.disabled = currentPage === pageCount - 1;
+    if (focused === previous && previous.disabled && !next.disabled) next.focus();
+    if (focused === next && next.disabled && !previous.disabled) previous.focus();
+    page.value = `${currentPage + 1} / ${pageCount}`;
   }
 
-  let current: Tray | undefined;
-  function setCurrent(tray: Tray): void {
-    if (tray === current) return;
-    current?.button.removeAttribute('aria-current');
-    current = tray;
-    tray.button.setAttribute('aria-current', 'location');
-    categoryLabel.textContent = tray.title.textContent;
-    directory.dataset.tone = tray.section.dataset.tone;
+  function fitPage(): void {
+    if (!dialog.open || ledger.clientHeight === 0) return;
+    const style = getComputedStyle(ledger);
+    const gap = Number.parseFloat(style.rowGap);
+    const height = ledger.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom);
+    const rows = Math.max(1, Math.floor((height + gap) / (Number.parseFloat(style.gridAutoRows) + gap)));
+    pageSize = rows * Number.parseInt(style.getPropertyValue('--inventory-columns'), 10);
+    showPage();
   }
 
-  const first = trays.get('breadboard')!;
-  const guidePosition = () => ledger.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(ledger).paddingTop);
-  function syncCurrent(): void {
-    if (!dialog.open) return;
-    const guide = guidePosition() + 2;
-    let visible = first;
-    for (const tray of trays.values()) {
-      if (tray.section.getBoundingClientRect().top > guide) break;
-      visible = tray;
-    }
-    setCurrent(visible);
-  }
-
-  function closeDirectory(restoreFocus = false): boolean {
-    if (!directory.open) return false;
-    directory.open = false;
-    if (restoreFocus) directoryToggle.focus({ preventScroll: true });
-    return true;
-  }
-
-  setCurrent(first);
-  for (const tray of trays.values()) {
-    tray.button.addEventListener('click', event => {
-      ledger.scrollTop += tray.section.getBoundingClientRect().top - guidePosition();
-      setCurrent(tray);
-      closeDirectory(event.detail !== 0);
-      if (event.detail === 0) tray.title.focus({ preventScroll: true });
-    });
-  }
-  dialog.addEventListener('pointerdown', event => {
-    if (event.target instanceof Node && !directory.contains(event.target)) closeDirectory();
+  category.addEventListener('change', () => {
+    firstItem = 0;
+    showPage();
   });
-  dialog.addEventListener('close', () => { if (!dialog.open) closeDirectory(); });
-  ledger.addEventListener('scroll', syncCurrent, { passive: true });
-  new ResizeObserver(syncCurrent).observe(ledger);
+  previous.addEventListener('click', () => {
+    firstItem = Math.max(0, firstItem - pageSize);
+    showPage();
+  });
+  next.addEventListener('click', () => {
+    firstItem += pageSize;
+    showPage();
+  });
+  new ResizeObserver(fitPage).observe(ledger);
   render();
-  return { render, closeDirectory };
+  showPage();
+  return { render, fitPage };
 }

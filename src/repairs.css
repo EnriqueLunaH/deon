@@ -102,12 +102,12 @@
 }
 
 #repair-tracker { padding: 0.68rem; }
-.repair-tracker-heading, .repair-test-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.55rem; }
+.repair-tracker-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.55rem; }
 .repair-tracker-heading h2 { margin: 0.12rem 0 0; font-size: 0.95rem; font-weight: 750; }
 #repair-distance { color: #f5d494; font-size: 0.77rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #repair-map:not([hidden]) { display: block; width: 100%; height: auto; margin-top: 0.52rem; border: 1px solid #667c6c; border-radius: 0.31rem; }
 #repair-message { margin: 0.51rem 0 0; color: #e7eadb; font-size: 0.78rem; line-height: 1.35; }
-#repair-action, #repair-test-run {
+#repair-action, #repair-test-run, #repair-hint-toggle {
   min-height: 2.3rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid #e3bd83;
@@ -121,12 +121,13 @@
 #repair-action { margin-top: 0.63rem; width: 100%; }
 #repair-action:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; text-align: start; }
 #repair-action kbd { color: #473b2d; border-color: #ac9369; background: #f9dfac; }
-#repair-action:hover, #repair-test-run:hover { background: #f9deac; }
+#repair-action:hover, #repair-test-run:hover, #repair-hint-toggle:hover { background: #f9deac; }
 
-#repair-test { margin-bottom: 0.75rem; padding: 0.65rem 0.85rem; border: 1px solid #a9b79d; border-radius: 0.48rem; background: #e7eddb; }
-#repair-test p { margin: 0.25rem 0 0; font-size: 0.86rem; }
-#repair-test details { margin-top: 0.42rem; font-size: 0.85rem; }
-#repair-test summary { width: fit-content; cursor: pointer; }
+#repair-test { min-width: 0; font-size: 0.85rem; line-height: 1.35; }
+#repair-test p { margin: 0.2rem 0 0; font-size: 0.79rem; }
+.repair-test-actions { display: flex; flex-wrap: wrap; gap: 0.32rem; margin-top: 0.36rem; }
+#repair-test :is(#repair-test-run, #repair-hint-toggle) { min-height: 1.85rem; padding: 0.28rem 0.4rem; }
+#repair-hint-toggle[aria-expanded="true"] { background: #f9deac; }
 #repair-test-status:empty { display: none; }
 #repair-test-status { color: #7c3726; font-weight: 600; }
 #repair-test-status[data-testing] { color: #405d4e; }

@@ -14,7 +14,8 @@ import { mountTerminalDrag, type TerminalMove } from './terminal-drag';
 import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
 import { loadActiveBreadboard, loadWorkbench, saveActiveBreadboard, saveWorkbench } from './workbench-save';
 
-type Tool = PlaceableItem['kind'] | 'probe' | 'voltage' | 'dc' | 'problems';
+type Tool = PlaceableItem['kind'] | 'probe' | 'voltage' | 'dc';
+type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments' | 'repair';
 type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
 type UndoAction =
@@ -45,13 +46,13 @@ function describePart(part: BoardPart, placed = false): string {
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
   onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void,
-  onEquipmentChange: () => void) {
+  onEquipmentChange: () => void, onControlsRequested: () => void) {
   const workbenches = new Map(breadboardIds.map(id => {
     const workbench = loadWorkbench(breadboardLayouts[id]);
     return [id, { ...workbench, history: [] as UndoAction[] }];
   }));
   let { board, settings, history } = workbenches.get(loadActiveBreadboard())!;
-  let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped: PlaceableItem } | undefined;
+  let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped: PlaceableItem; controls: ControlsView } | undefined;
   let power = readSupply(board, settings);
   let litBoard: Breadboard | undefined;
   let litLeds = new Set<Led>();
@@ -73,6 +74,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const spectrumStatus = dialog.querySelector<HTMLElement>('#spectrum-status')!;
   const spectrumPeak = dialog.querySelector<HTMLElement>('#spectrum-peak')!;
   const problemsButton = dialog.querySelector<HTMLButtonElement>('#breadboard-problems')!;
+  const supplyToggle = dialog.querySelector<HTMLButtonElement>('#supply-toggle')!;
+  const consolePanel = dialog.querySelector<HTMLElement>('#workbench-console')!;
+  const toolsTab = dialog.querySelector<HTMLButtonElement>('#workbench-tools-tab')!;
+  const toolsPanel = dialog.querySelector<HTMLElement>('#workbench-tools')!;
+  const adjustmentsTab = dialog.querySelector<HTMLButtonElement>('#workbench-adjustments-tab')!;
+  const adjustmentsPanel = dialog.querySelector<HTMLElement>('#workbench-adjustments')!;
+  const repairTab = dialog.querySelector<HTMLButtonElement>('#workbench-repair-tab')!;
+  const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
@@ -82,6 +91,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const wiper = partControl.querySelector<HTMLInputElement>('input')!;
   const wiperValue = partControl.querySelector<HTMLOutputElement>('output')!;
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
+  const messageDetail = dialog.querySelector<HTMLElement>('#breadboard-message-detail')!;
+  const messagePanel = dialog.querySelector<HTMLDetailsElement>('.breadboard-message')!;
   const partsCanvas = createFaceCanvas();
   const partsContext = partsCanvas.getContext('2d')!;
   const spectrumCanvas = createFaceCanvas();
@@ -92,6 +103,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   socketGrid.append(face, partsCanvas, spectrumCanvas);
 
   let tool: Tool = 'jumper';
+  let controls: ControlsView = 'tools';
   let equipped: PlaceableItem = { kind: 'jumper', color: 'red' };
   let selecting = false;
   let markedContacts = new Set<Contact>();
@@ -121,7 +133,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const { id, face: { width, height }, contactRows } = board.layout;
     title.textContent = tr(`${id}-point breadboard`, `Protoboard de ${id} puntos`);
     socketGrid.dataset.board = id;
-    socketGrid.style.setProperty('--board-width', `${width}px`);
     socketGrid.style.setProperty('--board-ratio', `${width} / ${height}`);
     socketGrid.style.setProperty('--contact-width', `${1560 / width}%`);
     socketGrid.style.setProperty('--contact-height', `${1560 / height}%`);
@@ -160,11 +171,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const problems = mountProblemsPanel(dialog, contacts => {
     markedContacts = new Set(contacts);
     render(contacts.length ? tr('Highlighted the contacts for this check.', 'Se resaltaron los contactos de esta comprobación.') : '');
-    for (const [button, contact] of contactsByButton) {
-      if (contact !== contacts[0]) continue;
-      button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      break;
-    }
   });
   const pushbuttons = mountPushbuttonControls(socketGrid, () => selecting,
     pressed => refreshCircuit(undefined, pressed === undefined ? undefined : pressed ? 'switchDown' : 'switchUp'),
@@ -260,7 +266,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         button.classList.toggle('is-moving-terminal', contact === movingContact);
         button.classList.toggle('is-selected', selected);
         button.classList.toggle('is-resistor-terminal', resistorTerminals.has(contact));
-        button.classList.toggle('is-diagnostic-contact', tool === 'problems' && !selecting && markedContacts.has(contact));
+        button.classList.toggle('is-diagnostic-contact', controls === 'problems' && !selecting && markedContacts.has(contact));
         button.classList.toggle('is-red-probe', tool === 'voltage' && contact === first);
         button.classList.toggle('is-black-probe', tool === 'voltage' && contact === second);
         button.classList.toggle('is-selectable', selecting && !!installed);
@@ -279,7 +285,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     probe.setAttribute('aria-pressed', String(!selecting && tool === 'probe'));
     voltageProbe.setAttribute('aria-pressed', String(!selecting && tool === 'voltage'));
     dc.setAttribute('aria-pressed', String(!selecting && tool === 'dc'));
-    const showProblems = tool === 'problems' && !selecting;
+    const showProblems = controls === 'problems';
+    toolsTab.setAttribute('aria-pressed', String(controls === 'tools'));
+    toolsPanel.hidden = controls !== 'tools';
+    supply.showSettings(controls === 'supply');
     problemsButton.setAttribute('aria-pressed', String(showProblems));
     problems.show(showProblems);
     if (showProblems) problems.render(board, settings, power, revision);
@@ -302,14 +311,38 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const undoLabel = last ? tr(`Undo ${last.label}`, `Deshacer · ${last.label}`) : tr('Undo', 'Deshacer');
     undo.setAttribute('aria-label', undoLabel);
     undo.title = `${undoLabel} (Ctrl+Z / Cmd+Z)`;
-    environment.render({
+    const hasSensors = environment.render({
       lux: (equipped.kind === 'sensor' && equipped.sensor === 'light') ||
         board.parts.some(part => part.kind === 'sensor' && part.sensor === 'light'),
       celsius: [equipped, ...board.parts].some(part => part.kind === 'led' || part.kind === 'rgb-led' ||
         part.kind === 'diode' || part.kind === 'transistor' || (part.kind === 'sensor' && part.sensor === 'temperature')),
       soilMoisture: equipped.kind === 'soil-sensor' || board.parts.some(part => part.kind === 'soil-sensor'),
     });
+    adjustmentsTab.hidden = partControl.hidden && !hasSensors;
+    if (controls === 'adjustments' && adjustmentsTab.hidden) {
+      controls = 'tools';
+      toolsTab.setAttribute('aria-pressed', 'true');
+      toolsPanel.hidden = false;
+    }
+    adjustmentsTab.setAttribute('aria-pressed', String(controls === 'adjustments'));
+    adjustmentsPanel.hidden = controls !== 'adjustments';
+    repairTab.hidden = !practice;
+    repairTab.setAttribute('aria-pressed', String(controls === 'repair'));
+    repairPanel.hidden = controls !== 'repair';
     renderReadback(message);
+  }
+
+  function showControls(view: ControlsView, reveal = true): void {
+    if (reveal) onControlsRequested();
+    controls = view;
+    if (view !== 'supply' && cancelSupplyLead()) return;
+    render();
+  }
+
+  function toggleSupplySettings(): void {
+    const expanded = controls === 'supply' && consolePanel.getClientRects().length > 0;
+    showControls(expanded ? 'tools' : 'supply');
+    supplyToggle.focus({ preventScroll: true });
   }
 
   function renderReadback(message?: string, meter = true): void {
@@ -318,11 +351,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     drawBreadboardParts(partsContext, board, power, selectedPart);
     renderSpectrum(performance.now(), meter);
     supply.render(power, board.leads, selectedTerminal);
-    if (message !== undefined) status.textContent = message;
-    else if (meter && !selecting && first) {
-      const reading = tool === 'dc' ? describeReading(first)
+    if (message === undefined && meter && !selecting && first) {
+      message = tool === 'dc' ? describeReading(first)
         : second && (tool === 'probe' || tool === 'voltage') ? describeProbePair(first, second) : undefined;
-      if (reading !== undefined && reading !== status.textContent) status.textContent = reading;
+    }
+    if (message !== undefined && message !== status.textContent) {
+      status.textContent = message;
+      messageDetail.textContent = message;
     }
   }
 
@@ -460,7 +495,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const updateMeter = meterTime >= 0.1 || !power.transientActive;
     if (updateMeter) meterTime = 0;
     renderReadback(undefined, updateMeter);
-    if (tool === 'problems' && !selecting && (power.mode !== previousMode || !power.transientActive)) {
+    if (controls === 'problems' && (power.mode !== previousMode || !power.transientActive)) {
       problems.render(board, settings, power, revision);
     }
   }
@@ -499,7 +534,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       ? tr(`Choose a free contact for the ${terminal} lead, or ${contactLabel(existing)} to disconnect it.`, `Elige un contacto libre para el cable ${leadName(terminal)} o ${contactLabel(existing)} para desconectarlo.`)
       : tr(`Choose a free contact for the ${terminal} lead.`, `Elige un contacto libre para el cable ${leadName(terminal)}.`));
     focusSocket?.focus();
-  }, cancelSupplyLead);
+  });
 
   const environment = mountEnvironmentControls(dialog, () => board.environment, (key, value, edit) => {
     const conditions = board.environment;
@@ -732,7 +767,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       connectSupplyContact(selectedTerminal, contact);
       return;
     }
-    if (tool === 'problems') return;
     if (tool === 'probe' || tool === 'voltage') {
       if (first && !second) {
         second = contact;
@@ -820,7 +854,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       case 'probe': return tr('Choose a contact for the first probe.', 'Elige un contacto para la primera punta.');
       case 'voltage': return tr('Choose a contact for the red probe (+), then one for the black probe (−).', 'Elige un contacto para la punta roja (+) y luego uno para la punta negra (−).');
       case 'dc': return tr('Select a contact to read voltage or the connected component’s current.', 'Selecciona un contacto para medir su voltaje o la corriente de la pieza conectada.');
-      case 'problems': return tr('Select a diagnostic to highlight its contacts.', 'Selecciona un diagnóstico para resaltar sus contactos.');
       default: return placementPrompt(equipped);
     }
   }
@@ -843,7 +876,15 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     spectrum.setAttribute('aria-pressed', String(enabled));
     if (enabled) renderSpectrum(performance.now(), true);
   });
-  problemsButton.addEventListener('click', () => setTool(tool === 'problems' ? equipped.kind : 'problems'));
+  problemsButton.addEventListener('click', () => showControls('problems'));
+  toolsTab.addEventListener('click', () => showControls('tools'));
+  adjustmentsTab.addEventListener('click', () => showControls('adjustments'));
+  repairTab.addEventListener('click', () => showControls('repair'));
+  supplyToggle.addEventListener('click', toggleSupplySettings);
+  dialog.querySelector('#workbench-show-controls')!.addEventListener('click', () => {
+    showControls('tools');
+    toolsTab.focus({ preventScroll: true });
+  });
   select.addEventListener('click', () => {
     if (selecting) {
       setTool(tool);
@@ -867,7 +908,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const key = event.key.toLowerCase();
     if (key === 'p' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
       event.preventDefault();
-      supply.toggleSettings();
+      toggleSupplySettings();
     } else if (selecting && contact && key === 'm' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const move = moveAt(contact);
       if (move) {
@@ -888,6 +929,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
   });
   dialog.addEventListener('cancel', event => {
+    if (messagePanel.open) {
+      messagePanel.open = false;
+      event.preventDefault();
+      return;
+    }
     if (cancelSupplyLead()) {
       event.preventDefault();
       return;
@@ -905,7 +951,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   dialog.addEventListener('close', () => {
     pushbuttons.releaseAll();
     updateBuzzerAudio();
-    if (!dialog.open) cancelSupplyLead();
+    if (!dialog.open) {
+      messagePanel.open = false;
+      cancelSupplyLead();
+    }
     if (!dialog.open && selecting) setTool(tool);
     if (!dialog.open && voltmeter) {
       clearSelection();
@@ -948,6 +997,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   function focusPowerSupply(): void {
     audio.play('pickSupply');
+    showControls('supply');
     supply.focusVoltage();
   }
 
@@ -962,9 +1012,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     get atRepair() { return practice !== undefined; },
     enterRepair(circuit: { board: Breadboard; settings: SupplySettings; history: UndoAction[] }) {
       if (practice) return;
-      practice = { board, settings, history, equipped };
+      practice = { board, settings, history, equipped, controls };
       switchBoard(circuit);
       equipped = { kind: 'jumper', color: 'red' };
+      controls = 'repair';
       refreshCircuit();
       setTool(equipped.kind);
     },
@@ -972,6 +1023,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       if (!practice) return;
       switchBoard(practice);
       equipped = practice.equipped;
+      controls = practice.controls;
       practice = undefined;
       refreshCircuit();
       setTool(equipped.kind);
