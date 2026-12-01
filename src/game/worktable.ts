@@ -7,7 +7,11 @@ import type { SupplyReadback } from './power-supply';
 import { voltageKnobDegrees } from './voltage-knob';
 
 export const tableSize = { width: 2.82, depth: 1.18, height: 0.99 };
-export const matSize = { width: 1.57, depth: 0.87, height: 0.006 };
+const legX = tableSize.width / 2 - 0.195;
+const legZ = tableSize.depth / 2 - 0.155;
+const fastenerDiameter = 0.035;
+const matClearance = 0.045;
+export const matSize = { width: 2 * (legX - matClearance) - fastenerDiameter, depth: 0.87, height: 0.006 };
 const boardDepthPosition = 0.23;
 const matHeight = tableSize.height + matSize.height + 0.002;
 
@@ -135,30 +139,32 @@ export function addPowerSupplyToWorktable(table: THREE.Group) {
 
 export function createCuttingMat(): THREE.Mesh {
   const canvas = document.createElement('canvas');
-  canvas.width = 800;
+  const gridStep = 20;
   canvas.height = 440;
+  canvas.width = Math.round(canvas.height * matSize.width / matSize.depth / gridStep) * gridStep;
+  const { width, height } = canvas;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#2a514f';
-  ctx.fillRect(0, 0, 800, 440);
-  for (let x = 20; x <= 780; x += 20) {
+  ctx.fillRect(0, 0, width, height);
+  for (let x = gridStep; x < width; x += gridStep) {
     ctx.strokeStyle = x % 100 === 0 ? '#72958b' : '#50776e';
     ctx.beginPath();
-    ctx.moveTo(x, 20);
-    ctx.lineTo(x, 420);
+    ctx.moveTo(x, gridStep);
+    ctx.lineTo(x, height - gridStep);
     ctx.stroke();
   }
-  for (let y = 20; y <= 420; y += 20) {
+  for (let y = gridStep; y < height; y += gridStep) {
     ctx.strokeStyle = y % 100 === 0 ? '#72958b' : '#50776e';
     ctx.beginPath();
-    ctx.moveTo(20, y);
-    ctx.lineTo(780, y);
+    ctx.moveTo(gridStep, y);
+    ctx.lineTo(width - gridStep, y);
     ctx.stroke();
   }
   ctx.strokeStyle = '#9ebaac';
-  ctx.strokeRect(20, 20, 760, 400);
-  for (const y of [5, 11, 428, 434]) {
-    ctx.fillStyle = '#8fafa0';
-    ctx.fillRect(0, y, 800, 3);
+  ctx.strokeRect(gridStep, gridStep, width - 2 * gridStep, height - 2 * gridStep);
+  ctx.fillStyle = '#8fafa0';
+  for (const y of [5, 11, height - 12, height - 6]) {
+    ctx.fillRect(0, y, width, 3);
   }
   const mat = new THREE.Mesh(new THREE.PlaneGeometry(matSize.width, matSize.depth).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({ map: canvasTexture(canvas), roughness: 0.92 }));
@@ -179,13 +185,11 @@ export function createWorktable(): THREE.Group {
   group.add(slab);
 
   const metal = 0x344a46;
-  const legX = width / 2 - 0.195;
-  const legZ = depth / 2 - 0.155;
   for (const x of [-legX, legX]) {
     for (const z of [-legZ, legZ]) {
       model.box(metal, x, 0.46, z, 0.095, 0.92, 0.095);
       model.box(0x293933, x, 0.043, z, 0.14, 0.085, 0.14);
-      model.part('cylinder', 0xc19568, [x, height + 0.002, z], [0.035, 0.007, 0.035]);
+      model.part('cylinder', 0xc19568, [x, height + 0.002, z], [fastenerDiameter, 0.007, fastenerDiameter]);
     }
     model.box(metal, x, 0.25, 0, 0.065, 0.063, 2 * legZ + 0.02);
   }

@@ -2,6 +2,7 @@ import { breadboardLayouts } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace } from './breadboard-face';
 import type { Furniture } from './furniture';
 import { partColors, type InventoryItem } from './inventory';
+import { matSize } from './worktable';
 
 type Point = readonly [x: number, y: number, z: number];
 type Paint = readonly [top: string, left: string, right: string];
@@ -173,11 +174,13 @@ function paintItem(ctx: CanvasRenderingContext2D, item: ItemArt): void {
       break;
     }
     case 'mat': {
-      block(-24, -13, 0, 48, 26, 1.1, ['#34675e', '#2c524c', '#24413a']);
-      for (let x = -20; x <= 20; x += 5) line('#588074', 0.55, [x, -11, 1.2], [x, 11, 1.2]);
+      const halfWidth = 13 * matSize.width / matSize.depth;
+      block(-halfWidth, -13, 0, 2 * halfWidth, 26, 1.1, ['#34675e', '#2c524c', '#24413a']);
+      const gridEdge = Math.floor((halfWidth - 2) / 5) * 5;
+      for (let x = -gridEdge; x <= gridEdge; x += 5) line('#588074', 0.55, [x, -11, 1.2], [x, 11, 1.2]);
       for (const y of [-11, -9, -5, 0, 5, 9, 11]) {
         line(Math.abs(y) >= 9 ? '#9ebeb0' : '#588074', Math.abs(y) >= 9 ? 0.9 : 0.55,
-          [-22, y, 1.2], [22, y, 1.2]);
+          [-halfWidth + 2, y, 1.2], [halfWidth - 2, y, 1.2]);
       }
       break;
     }
