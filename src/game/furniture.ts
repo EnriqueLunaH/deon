@@ -37,7 +37,6 @@ function overlaps(a: Footprint, b: Footprint, padding = 0.04): boolean {
 export function mountFurniture(city: ReturnType<typeof createCity>, camera: THREE.PerspectiveCamera, changed: (shadows?: boolean) => void) {
   const action = document.querySelector<HTMLButtonElement>('#furniture-action')!;
   const caption = action.querySelector('span')!;
-  const reticle = document.querySelector<HTMLElement>('#furniture-reticle')!;
   const table = createWorktable();
   const mat = createCuttingMat();
   const half = city.map.size / 2;
@@ -185,7 +184,7 @@ export function mountFurniture(city: ReturnType<typeof createCity>, camera: THRE
     const item = available && (carrying ?? aimedItem());
     const placement = available && carrying ? candidate(carrying) : undefined;
     const name = item === 'table' ? tr('worktable', 'mesa') : tr('cutting mat', 'tapete');
-    action.hidden = reticle.hidden = !item;
+    action.hidden = !item;
     action.setAttribute('aria-disabled', String(placement?.valid === false));
     const label = placement
       ? placement.valid ? tr(`Place ${name}`, `Colocar ${name}`) : tr('Find a clear spot', 'Busca un espacio libre')

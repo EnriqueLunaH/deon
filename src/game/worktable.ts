@@ -28,7 +28,7 @@ export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Text
   table.add(board);
 
   let previousLayout: BreadboardLayout | undefined;
-  return (layout: BreadboardLayout) => {
+  function update(layout: BreadboardLayout): boolean {
     if (layout === previousLayout) return false;
     previousLayout = layout;
     const { width, depth, height } = layout.size;
@@ -39,7 +39,8 @@ export function addBreadboardToWorktable(table: THREE.Group, texture: THREE.Text
     face.geometry = new THREE.PlaneGeometry(width - 0.0024, depth - 0.0024);
     face.position.y = height + 0.0001;
     return true;
-  };
+  }
+  return { target: board, update };
 }
 
 export function addPowerSupplyToWorktable(table: THREE.Group) {

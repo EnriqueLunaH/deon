@@ -45,7 +45,7 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) #held-item { visibility
   50% { transform: translateY(-0.36rem) rotate(-1.4deg); }
 }
 
-main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #furniture-action, #furniture-reticle) {
+main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #furniture-action, #game-reticle) {
   visibility: hidden;
 }
 
@@ -66,9 +66,9 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #f
 main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem, env(safe-area-inset-bottom)); }
 #furniture-action[aria-disabled="true"] { background: #424a3e; cursor: default; }
 
-#furniture-reticle {
+#game-reticle {
   position: fixed;
-  inset: 50% auto auto 50%;
+  inset: 50dvh auto auto 50%;
   width: 0.42rem;
   height: 0.42rem;
   transform: translate(-50%, -50%);

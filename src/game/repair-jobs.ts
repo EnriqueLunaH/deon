@@ -16,8 +16,8 @@ interface Job {
 }
 
 export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THREE.PerspectiveCamera, {
-  available, releasePointer, openRepair,
-}: { available(): boolean; releasePointer(): void; openRepair(kind: RepairKind): void }) {
+  available, openRepair,
+}: { available(): boolean; openRepair(kind: RepairKind): void }) {
   const { bot, station, marker, group, device, operate } = createRepairProps(city.group);
   const navigator = createRepairNavigation(city.map.size, city.obstacles);
   const stops = navigator.stops(city.repairSites);
@@ -112,7 +112,6 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
       visited.add(site.id);
       lastKind = kind;
       lastSite = site.id;
-      releasePointer();
       renderStage();
       return;
     }
@@ -154,6 +153,10 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
   return {
     accept,
     use,
+    useAimed(ray: THREE.Raycaster): boolean {
+      const target = job?.stage === 'briefing' ? bot : job?.stage === 'device' ? station : undefined;
+      return Boolean(target && ray.intersectObject(target).length && use());
+    },
     finish() {
       if (job?.stage !== 'device') return;
       setStage('complete');
@@ -178,7 +181,6 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
       const { stop, kind } = job;
       const { position } = camera;
       if (job.stage === 'route' && distanceTo(position, stop.entrance) <= 2.3 && available()) {
-        releasePointer();
         setStage('briefing');
         changed = true;
       }

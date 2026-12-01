@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { citySize, type Footprint } from './city';
+import { requestGamePointer } from './pointer-lock';
 
 export const eyeHeight = 1.6;
 const radius = 0.26;
@@ -83,7 +84,7 @@ export class Player {
     this.lookPointer = event.pointerId;
     this.lookPosition.set(event.clientX, event.clientY);
     if (event.pointerType === 'mouse') {
-      void this.canvas.requestPointerLock?.()?.catch(() => undefined);
+      requestGamePointer(this.canvas);
     }
   };
 

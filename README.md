@@ -25,17 +25,22 @@ and lets you choose either language. Both languages use the same saved circuit.
 | --- | --- |
 | Walk | WASD or arrow keys |
 | Run | Hold Shift while moving |
-| Look | Click the scene and move the mouse, or drag if pointer lock is unavailable |
+| Look | Move the mouse after choosing a language, or drag if mouse capture is unavailable |
 | Release the cursor | Escape |
+| Use the object at the center reticle | Left-click while looking around with the mouse |
 | Return home | R |
 | Use the breadboard near the table | E or **Use breadboard** |
 | Pick up or place the table or mat | G or the on-screen action |
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
+The inventory and workbench release the mouse for their controls. Closing
+them restores mouse look if it was active. If you release the mouse with
+**Escape** in the city, click the scene to resume looking.
+
 Use the stairs to reach the loft and the open front door to go outside.
-Aim at the worktable or striped mat and use **G** to pick it up. Aim at
-clear, level space and use **G** again to place it. The mat can go back on
+Aim at the worktable or striped mat and click or press **G** to pick it up.
+Aim at clear, level space and repeat the action to place it. The mat can go back on
 the tabletop. The table carries the breadboard and power supply with it,
 and the browser remembers where the furniture was last placed.
 

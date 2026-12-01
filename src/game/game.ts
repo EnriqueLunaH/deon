@@ -11,6 +11,7 @@ import { mountInventoryMotion } from './inventory-motion';
 import { mountInventoryPanel } from './inventory-panel';
 import { tr } from './locale';
 import { Player } from './player';
+import { requestGamePointer } from './pointer-lock';
 import { checkRepair, createRepairCircuit, repairDetails, type RepairKind } from './repair-circuit';
 import { mountRepairJobs } from './repair-jobs';
 import { addBreadboardToWorktable, addPowerSupplyToWorktable } from './worktable';
@@ -41,7 +42,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const worldFace = createFaceCanvas();
   const worldContext = worldFace.getContext('2d')!;
   const boardTexture = canvasTexture(worldFace);
-  const updateBoardLayout = addBreadboardToWorktable(furniture.table, boardTexture);
+  const breadboardProp = addBreadboardToWorktable(furniture.table, boardTexture);
   const powerSupply = addPowerSupplyToWorktable(furniture.table);
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
@@ -74,7 +75,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   }
   const workbench = mountBreadboardPanel(dialog, face, (board, power, setVoltage) => {
     if (dialog.hasAttribute('data-repair')) return;
-    if (updateBoardLayout(board.layout)) {
+    if (breadboardProp.update(board.layout)) {
       boardTexture.dispose();
       worldFace.width = face.width;
       worldFace.height = face.height;
@@ -101,15 +102,28 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   }, item => !workbench.atRepair || item.kind !== 'breadboard' || workbench.layout.id === item.model, workbench.clearHand);
   refreshInventory = inventoryView.render;
   const nearTable = furniture.nearTable;
-  const tryFurniture = () => !dialog.open && !inventoryDialog.open && furniture.interact();
+  const playing = () => !dialog.open && !inventoryDialog.open;
+  const tryFurniture = () => playing() && furniture.interact();
   document.querySelector('#furniture-action')!.addEventListener('click', tryFurniture);
+  let resumeMouseLook = false;
   const pausePlayer = () => {
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    if (document.pointerLockElement === canvas) {
+      resumeMouseLook = true;
+      document.exitPointerLock();
+    }
     player.setControlsEnabled(false);
   };
+  const resumePlayer = () => {
+    if (!playing()) return;
+    player.setControlsEnabled(true);
+    canvas.focus({ preventScroll: true });
+    if (resumeMouseLook) {
+      resumeMouseLook = false;
+      requestGamePointer(canvas);
+    }
+  };
   const jobs = mountRepairJobs(city, camera, {
-    available: () => !dialog.open && !inventoryDialog.open,
-    releasePointer: () => { if (document.pointerLockElement === canvas) document.exitPointerLock(); },
+    available: playing,
     openRepair(kind) {
       if (dialog.open || inventoryDialog.open) return;
       pausePlayer();
@@ -216,32 +230,76 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     inventoryMotion.close();
   });
 
-  const ray = new THREE.Raycaster();
+  const ray = new THREE.Raycaster(undefined, undefined, 0, 4);
   const pointer = new THREE.Vector2();
-  let supplyPress: { pointerId: number; x: number; y: number } | undefined;
-  canvas.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !nearTable() || dialog.open || inventoryDialog.open || supplyPress) return;
+  type Hardware = 'board' | 'supply';
+  let worldPress: { pointerId: number; x: number; y: number; target: 'aim' | Hardware } | undefined;
+  document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement === canvas) {
-      pointer.set(0, 0);
-    } else {
-      const bounds = canvas.getBoundingClientRect();
-      pointer.set(2 * (event.clientX - bounds.left) / bounds.width - 1,
-        1 - 2 * (event.clientY - bounds.top) / bounds.height);
+      if (!playing()) pausePlayer();
+    } else if (worldPress?.target === 'aim') {
+      worldPress = undefined;
     }
+  });
+
+  function setRay(x: number, y: number): void {
+    pointer.set(x, y);
+    camera.updateMatrixWorld();
     ray.setFromCamera(pointer, camera);
-    if (!ray.intersectObject(powerSupply.target).length) return;
-    canvas.setPointerCapture(event.pointerId);
-    supplyPress = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+
+  function hardwareAtRay(): Hardware | undefined {
+    if (!nearTable()) return;
+    furniture.table.updateWorldMatrix(true, true);
+    const supply = ray.intersectObject(powerSupply.target)[0];
+    const board = ray.intersectObject(breadboardProp.target)[0];
+    if (supply && (!board || supply.distance < board.distance)) return 'supply';
+    if (board) return 'board';
+  }
+
+  function useAim(): void {
+    if (furniture.carrying) {
+      furniture.interact();
+      return;
+    }
+    setRay(0, 0);
+    const hardware = hardwareAtRay();
+    if (hardware) openBoard(hardware === 'supply');
+    else if (!jobs.useAimed(ray)) furniture.interact();
+  }
+
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || !playing() || worldPress) return;
+    const { pointerId, clientX: x, clientY: y } = event;
+    if (document.pointerLockElement === canvas) {
+      worldPress = { pointerId, x, y, target: 'aim' };
+      return;
+    }
+    const bounds = canvas.getBoundingClientRect();
+    setRay(2 * (x - bounds.left) / bounds.width - 1, 1 - 2 * (y - bounds.top) / bounds.height);
+    const target = hardwareAtRay();
+    if (!target) return;
+    canvas.setPointerCapture(pointerId);
+    worldPress = { pointerId, x, y, target };
     event.stopImmediatePropagation();
   }, { capture: true });
   canvas.addEventListener('pointerup', event => {
-    if (supplyPress?.pointerId !== event.pointerId) return;
-    const { x, y } = supplyPress;
-    supplyPress = undefined;
-    if (Math.hypot(event.clientX - x, event.clientY - y) <= 8) openBoard(true);
+    if (worldPress?.pointerId !== event.pointerId) return;
+    const { x, y, target } = worldPress;
+    worldPress = undefined;
+    if (!playing()) return;
+    if (target === 'aim') {
+      if (document.pointerLockElement === canvas) useAim();
+    } else if (Math.hypot(event.clientX - x, event.clientY - y) <= 8) openBoard(target === 'supply');
   });
-  canvas.addEventListener('lostpointercapture', event => {
-    if (supplyPress?.pointerId === event.pointerId) supplyPress = undefined;
+  const cancelPress = (event: PointerEvent) => {
+    if (worldPress?.pointerId === event.pointerId) worldPress = undefined;
+  };
+  canvas.addEventListener('lostpointercapture', cancelPress);
+  canvas.addEventListener('pointercancel', cancelPress);
+  window.addEventListener('blur', () => {
+    worldPress = undefined;
+    resumeMouseLook = false;
   });
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -264,7 +322,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   inventoryDialog.addEventListener('close', () => {
     if (inventoryDialog.open) return;
     if (inventoryDialog.parentElement === workbenchLayout) inventoryHome.append(inventoryDialog);
-    if (!dialog.open) player.setControlsEnabled(true);
+    resumePlayer();
   });
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
@@ -276,9 +334,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       workbench.leaveRepair();
     }
     if (inventoryDialog.parentElement === workbenchLayout) inventoryMotion.finishClose();
-    if (inventoryDialog.open) return;
-    player.setControlsEnabled(true);
-    (wasRepair ? canvas : useBoard).focus({ preventScroll: true });
+    resumePlayer();
   });
 
   const resize = () => {
