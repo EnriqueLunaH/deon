@@ -336,25 +336,19 @@ button.diagnostic-row:hover { background: #eef3ed; }
 }
 
 .breadboard-viewport {
-  overflow-x: auto;
   padding: 0.55rem;
   border-radius: 0.45rem;
   background: #2a514f;
-  scrollbar-color: #8daea2 #2a514f;
 }
 
 #breadboard-contacts {
   position: relative;
-  width: max(100%, var(--board-width));
+  width: min(100%, var(--board-width));
   aspect-ratio: var(--board-ratio);
+  margin-inline: auto;
   overflow: hidden;
   border-radius: 0.45rem;
   box-shadow: 0 3px 6px #0b252367;
-}
-
-#breadboard-contacts[data-board="400"] {
-  width: var(--board-width);
-  margin-inline: auto;
 }
 
 #breadboard-contacts canvas {

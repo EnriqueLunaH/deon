@@ -18,7 +18,8 @@ export function mountInventoryMotion(dialog: HTMLDialogElement) {
   }
 
   function play(opening: boolean, finish?: () => void): void {
-    const parked = { opacity: 0, transform: bottomSheet.matches ? 'translateY(22px)' : 'translateX(24px)' };
+    const offset = bottomSheet.matches ? 'translateY(22px)' : 'translateX(24px)';
+    const parked = { opacity: 0, transform: dialog.matches(':modal') ? offset : seated.transform };
     let from = opening ? parked : seated;
     if (active) {
       const { opacity, transform } = getComputedStyle(dialog);

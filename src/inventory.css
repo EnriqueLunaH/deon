@@ -407,18 +407,36 @@
   overflow-wrap: anywhere;
 }
 
-@media (min-width: 64rem) {
-  :root { --inventory-width: clamp(21rem, 28.5vw, 26rem); }
+#breadboard-panel:has(> #inventory-panel[open]) {
+  --inventory-width: clamp(15rem, 34vw, 27rem);
+  inset: var(--inventory-edge) calc(var(--inventory-width) + 2 * var(--inventory-edge))
+    var(--inventory-edge) var(--inventory-edge);
+  width: min(72rem, calc(100% - var(--inventory-width) - 3 * var(--inventory-edge)));
+  max-height: calc(100dvh - 2 * var(--inventory-edge));
+  margin-inline-end: 0;
+}
 
-  #breadboard-panel {
-    inset: 1rem auto 1rem max(1rem, calc((100% - 72rem) / 2));
+@media (max-width: 52rem) and (orientation: portrait), (max-width: 36rem) {
+  #breadboard-panel:has(> #inventory-panel[open]) {
+    --inventory-bottom: max(var(--inventory-edge), env(safe-area-inset-bottom));
+    --docked-inventory-height: clamp(min(15rem, 52dvh), 45dvh, 42rem);
+    inset: var(--inventory-edge) var(--inventory-edge)
+      calc(var(--inventory-bottom) + var(--docked-inventory-height) + var(--inventory-edge));
+    width: calc(100% - 2 * var(--inventory-edge));
+    max-height: calc(100dvh - var(--inventory-bottom) - var(--docked-inventory-height) - 2 * var(--inventory-edge));
     margin-inline: 0;
   }
 
-  #breadboard-panel:has(> #inventory-panel[open]:not([data-closing])) {
-    inset-inline-start: 1rem;
-    width: calc(100% - var(--inventory-width) - 2 * var(--inventory-edge) - 1rem);
+  #breadboard-panel > #inventory-panel {
+    inset: auto var(--inventory-edge) var(--inventory-bottom);
+    width: auto;
+    height: var(--docked-inventory-height);
   }
+
+  #breadboard-panel .inventory-cover { padding-block: 0.58rem; }
+  #breadboard-panel .inventory-cover h2 { font-size: clamp(1.15rem, 2.6vw, 1.88rem); }
+  #breadboard-panel .inventory-directory { padding-block: 0.35rem; }
+  #breadboard-panel .inventory-equipped { min-height: 2rem; }
 }
 
 @media (max-width: 40rem) {
@@ -437,12 +455,5 @@
 
   @starting-style {
     #inventory-panel::backdrop { background-color: transparent; }
-  }
-
-  @media (min-width: 64rem) {
-    #breadboard-panel[open] {
-      transition: inset-inline-start 215ms cubic-bezier(0.22, 0.78, 0.29, 1),
-        width 215ms cubic-bezier(0.22, 0.78, 0.29, 1);
-    }
   }
 }

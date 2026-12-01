@@ -28,7 +28,6 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, getL
   const ctx = overlay.getContext('2d')!;
   grid.append(overlay);
   let drag: Drag | undefined;
-  let frame = 0;
   let ignoreClick = false;
 
   function location(x: number, y: number) {
@@ -73,27 +72,12 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, getL
     ctx.stroke();
   }
 
-  function scrollAtEdge(): void {
-    if (!drag?.active) return;
-    const visible = viewport.getBoundingClientRect();
-    const { x, y } = drag;
-    if (x >= visible.left && x < visible.right && y >= visible.top && y < visible.bottom) {
-      const margin = 26;
-      const delta = Math.max(0, margin - (visible.right - x)) - Math.max(0, margin - (x - visible.left));
-      const before = viewport.scrollLeft;
-      viewport.scrollLeft += delta / 3;
-      if (viewport.scrollLeft !== before) preview(drag);
-    }
-    frame = requestAnimationFrame(scrollAtEdge);
-  }
-
   function cancel(): void {
     if (!drag) return;
     const { button, pointer, active } = drag;
     drag = undefined;
     if (active) ignoreClick = true;
     if (button.hasPointerCapture(pointer)) button.releasePointerCapture(pointer);
-    cancelAnimationFrame(frame);
     ctx.clearRect(0, 0, overlay.width, overlay.height);
   }
 
@@ -115,7 +99,6 @@ export function mountTerminalDrag(grid: HTMLElement, viewport: HTMLElement, getL
       if (Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 5) return;
       drag.active = true;
       handlers.start(drag.move);
-      frame = requestAnimationFrame(scrollAtEdge);
     }
     preview(drag);
   });

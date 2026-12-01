@@ -145,7 +145,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     socketGrid.append(fragment);
     focusSocket = sockets[0][0].button;
     focusSocket.tabIndex = 0;
-    viewport.scrollLeft = 0;
   }
 
   const problems = mountProblemsPanel(dialog, contacts => {

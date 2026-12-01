@@ -39,7 +39,6 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
   const inventoryMotion = mountInventoryMotion(inventoryDialog);
   const inventoryHome = inventoryDialog.parentElement!;
-  const dockInventory = window.matchMedia('(min-width: 64rem)');
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
   const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const repairStatus = repairPanel.querySelector<HTMLElement>('#repair-test-status')!;
@@ -144,7 +143,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   };
   useBoard.addEventListener('click', () => openBoard());
   function showInventory(): void {
-    if (dockInventory.matches && dialog.open) {
+    if (dialog.open) {
       // A non-modal drawer inside the workbench keeps both panels interactive.
       dialog.append(inventoryDialog);
       inventoryDialog.show();
@@ -172,15 +171,6 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   inventoryDialog.addEventListener('cancel', event => {
     event.preventDefault();
     if (!inventoryView.closeDirectory(true)) inventoryMotion.close();
-  });
-  dockInventory.addEventListener('change', () => {
-    if (!dialog.open || !inventoryDialog.open) return;
-    const focused = document.activeElement;
-    const closing = inventoryMotion.closing;
-    inventoryMotion.finishClose();
-    if (closing) return;
-    showInventory();
-    if (focused instanceof HTMLElement && inventoryDialog.contains(focused)) focused.focus({ preventScroll: true });
   });
 
   const ray = new THREE.Raycaster();
