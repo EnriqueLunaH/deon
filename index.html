@@ -208,28 +208,28 @@
         </div>
       </dialog>
       <dialog id="inventory-panel" aria-labelledby="inventory-title">
-        <div class="inventory-notebook">
-          <header class="inventory-cover">
-            <div class="inventory-title-label">
-              <h2 id="inventory-title"><span data-es="Inventario">Inventory</span></h2>
-            </div>
+        <div class="inventory-content">
+          <header class="inventory-header">
+            <h2 id="inventory-title"><span data-es="Inventario">Inventory</span></h2>
             <button id="close-inventory" type="button" aria-keyshortcuts="I Escape" autofocus><span data-es="Cerrar">Close</span> <kbd>I</kbd></button>
           </header>
-          <div class="inventory-directory">
-            <label for="inventory-category"><span data-es="Categoría">Category</span></label>
-            <select id="inventory-category" aria-controls="inventory-items"></select>
+          <div class="inventory-toolbar">
+            <div class="inventory-filter">
+              <label for="inventory-category" data-es="Categoría">Category</label>
+              <select id="inventory-category" aria-controls="inventory-items"></select>
+            </div>
+            <div class="inventory-pages" role="group" aria-label="Inventory pages" data-es-label="Páginas del inventario">
+              <button id="inventory-previous" type="button" aria-label="Previous page" aria-controls="inventory-items" data-es-label="Página anterior"><span class="inventory-chevron" aria-hidden="true"></span></button>
+              <output id="inventory-page" aria-live="polite"></output>
+              <button id="inventory-next" type="button" aria-label="Next page" aria-controls="inventory-items" data-es-label="Página siguiente"><span class="inventory-chevron" aria-hidden="true"></span></button>
+            </div>
           </div>
-          <div id="inventory-items" class="inventory-ledger" role="group" aria-label="Inventory items" data-es-label="Piezas del inventario"></div>
-          <div class="inventory-pages" role="group" aria-label="Inventory pages" data-es-label="Páginas del inventario">
-            <button id="inventory-previous" type="button" aria-label="Previous page" data-es-label="Página anterior">‹</button>
-            <output id="inventory-page" aria-live="polite"></output>
-            <button id="inventory-next" type="button" aria-label="Next page" data-es-label="Página siguiente">›</button>
-          </div>
+          <div id="inventory-items" class="inventory-grid" role="group" aria-label="Inventory items" data-es-label="Piezas del inventario"></div>
           <div class="inventory-equipped">
             <canvas class="inventory-hand-art" width="116" height="72" aria-hidden="true" hidden></canvas>
             <div class="inventory-held-label">
-              <span><span data-es="En mano">In hand</span></span>
-              <output id="inventory-equipped-name" aria-live="off"><span data-es="Mano vacía">Empty hand</span></output>
+              <span class="inventory-hand-caption" data-es="En mano">In hand</span>
+              <output id="inventory-equipped-name" data-es="Mano vacía">Empty hand</output>
             </div>
             <button id="inventory-clear-hand" type="button" hidden><span data-es="Vaciar mano">Put away</span></button>
           </div>
