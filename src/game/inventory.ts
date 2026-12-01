@@ -49,8 +49,7 @@ export type PlaceableItem =
   | { readonly kind: 'transistor'; readonly model?: 'P2N2222A' }
   | { readonly kind: 'sensor'; readonly sensor: SensorType }
   | DeviceItem;
-export type WorkbenchTool = PlaceableItem | { readonly kind: 'supply' };
-export type InventoryItem = WorkbenchTool | { readonly kind: 'breadboard'; readonly model: BreadboardId };
+export type InventoryItem = PlaceableItem | { readonly kind: 'supply' } | { readonly kind: 'breadboard'; readonly model: BreadboardId };
 
 export const inventoryItems: readonly InventoryItem[] = [
   { kind: 'breadboard', model: '400' },

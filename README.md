@@ -125,15 +125,19 @@ to turn an LED on while pressed, expand **Test an LED with a pushbutton**,
 choose the parts, and run the test. It simulates both switch positions
 using the configured supply setpoints and reports the LED current in each.
 
-Select **Power supply** in the inventory to use the regulated DC supply.
-Click or tap the supply in the scene to open its controls with the voltage
-knob focused. Drag the knob up or down, use the arrow keys for 0.1 V
+Press **E** at the worktable to open the breadboard. The power supply strip
+shows the output and how many leads are connected. Turn the output on
+or off there, or open **Power supply** (**P**) to set the voltage,
+current limit, and lead connections while keeping your current tool.
+Clicking the supply in the scene also opens the settings and focuses
+the voltage knob. Drag the knob up or down, use the arrow keys for 0.1 V
 steps, or use Page Up and Page Down for 1 V steps. You can also use the
 minus and plus buttons or enter the setpoint directly.
 
 Set the voltage (0–12 V) and current limit (1–1500 mA), select each output
 lead and place it in a free contact, then enable the output. To disconnect
-a lead, select it and choose its current contact again.
+a lead, select it and choose its current contact again. Press **Escape**
+to cancel a pending lead placement.
 
 The display shows the simulated terminal voltage and load current. In **CV**
 the voltage stays at its setpoint. In **CC** the supply lowers the voltage to

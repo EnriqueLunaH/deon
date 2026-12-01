@@ -11,8 +11,10 @@ export function leadName(terminal: SupplyTerminal): string {
 
 export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () => SupplySettings,
   onSettingsChange: (previous: SupplySettings, key: keyof SupplySettings, edit?: object) => void,
-  onLeadSelected: (terminal: SupplyTerminal) => void) {
+  onLeadSelected: (terminal: SupplyTerminal) => void, onCollapse: () => void) {
   const panel = dialog.querySelector<HTMLElement>('#supply-panel')!;
+  const toggle = panel.querySelector<HTMLButtonElement>('#supply-toggle')!;
+  const controls = panel.querySelector<HTMLElement>('#supply-settings')!;
   const voltage = panel.querySelector<HTMLInputElement>('#supply-set-voltage')!;
   const knob = panel.querySelector<HTMLElement>('#supply-voltage-knob')!;
   const current = panel.querySelector<HTMLInputElement>('#supply-set-current')!;
@@ -20,6 +22,7 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
   const volts = panel.querySelector<HTMLElement>('#supply-volts')!;
   const milliamps = panel.querySelector<HTMLElement>('#supply-milliamps')!;
   const mode = panel.querySelector<HTMLElement>('#supply-mode')!;
+  const connectionCount = panel.querySelector<HTMLElement>('#supply-connections')!;
   const leads = {
     positive: panel.querySelector<HTMLButtonElement>('#supply-positive')!,
     negative: panel.querySelector<HTMLButtonElement>('#supply-negative')!,
@@ -64,13 +67,27 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
   output.addEventListener('click', () => {
     setSetting('enabled', !getSettings().enabled);
   });
+
+  function setExpanded(expanded: boolean): void {
+    if (!expanded && controls.contains(document.activeElement)) toggle.focus();
+    controls.hidden = !expanded;
+    toggle.setAttribute('aria-expanded', String(expanded));
+    if (!expanded) onCollapse();
+  }
+  toggle.addEventListener('click', () => setExpanded(controls.hasAttribute('hidden')));
   for (const terminal of supplyTerminals) {
     leads[terminal].addEventListener('click', () => onLeadSelected(terminal));
   }
 
   return {
-    show(active: boolean) { panel.hidden = !active; },
-    focusVoltage() { knob.focus({ preventScroll: true }); },
+    toggleSettings() {
+      toggle.focus();
+      setExpanded(controls.hasAttribute('hidden'));
+    },
+    focusVoltage() {
+      setExpanded(true);
+      if (dialog.open) knob.focus();
+    },
     syncInputs() {
       const settings = getSettings();
       voltage.value = String(settings.voltage);
@@ -81,13 +98,18 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
       dial.render(settings.voltage);
       volts.textContent = readback.converged ? `${readback.voltage.toFixed(2)} V` : '— V';
       milliamps.textContent = readback.converged ? `${readback.current.toFixed(1)} mA` : '— mA';
-      mode.textContent = !readback.converged ? tr('No stable reading', 'Sin lectura estable')
+      const status = !readback.converged ? tr('No stable reading', 'Sin lectura estable')
         : readback.shorted ? tr('CC · Short', 'CC · Corto')
         : readback.mode === 'Off' ? tr('Off', 'Apagada')
         : readback.mode === 'EXT' ? tr('External voltage', 'Voltaje externo') : readback.mode;
+      if (mode.textContent !== status) mode.textContent = status;
       mode.dataset.mode = readback.mode;
-      output.setAttribute('aria-pressed', String(settings.enabled));
-      output.textContent = settings.enabled ? tr('Output on', 'Salida encendida') : tr('Output off', 'Salida apagada');
+      output.toggleAttribute('data-enabled', settings.enabled);
+      const action = settings.enabled ? tr('Turn off', 'Apagar') : tr('Turn on', 'Encender');
+      if (output.textContent !== action) output.textContent = action;
+      const connected = Number(!!connections.positive) + Number(!!connections.negative);
+      const countLabel = tr(`${connected}/2 leads`, `${connected}/2 cables`);
+      if (connectionCount.textContent !== countLabel) connectionCount.textContent = countLabel;
       for (const terminal of supplyTerminals) {
         const sign = terminal === 'positive' ? '+' : '−';
         const contact = connections[terminal];
