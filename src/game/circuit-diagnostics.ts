@@ -91,6 +91,12 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
   const issues: CircuitDiagnostic[] = [];
   const { positive, negative } = board.leads;
   if (board.parts.length === 0 && !positive && !negative) return issues;
+  if (!power.converged) {
+    issues.push({ code: 'SIM001', severity: 'error', contacts: [],
+      title: tr('No stable electrical solution', 'No hay una solución eléctrica estable'),
+      detail: tr('Check the wiring and component operating ranges before using these readings.',
+        'Revisa el cableado y los rangos de operación antes de usar estas lecturas.') });
+  }
   const fixedWires = wires(board, false, false);
   const fixedShort = positive && negative ? trace(fixedWires, positive, negative) : undefined;
   const activeShort = !fixedShort && positive && negative
@@ -171,9 +177,60 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
         issues.push({
           code: part.kind === 'led' ? 'LED001' : 'DIO001',
           severity: part.kind === 'led' ? 'warning' : 'info', title: tr(`${name} is reverse-biased`, `${name} tiene polarización inversa`),
-          detail: tr('Its cathode is at a higher voltage than its anode. The junction is blocking current.', 'El cátodo tiene mayor voltaje que el ánodo. La unión bloquea la corriente.'),
+          detail: tr('Its cathode is at a higher voltage than its anode. Current is limited to reverse leakage within the rating.',
+            'El cátodo tiene mayor voltaje que el ánodo. Dentro del voltaje admitido solo circula corriente de fuga.'),
           contacts: ends,
         });
+      }
+    }
+    if (part.kind === 'led') {
+      const forwardCurrent = power.branchCurrents.get(part) ?? 0;
+      const drop = measureVoltage(board, power, part.anode, part.cathode);
+      if (power.converged && (forwardCurrent > 20 || (drop !== undefined && drop < -5))) {
+        issues.push({ code: 'LED002', severity: 'warning', contacts: ends,
+          title: tr('LED exceeds its reference operating range', 'El LED supera su rango de referencia'),
+          detail: tr('Check the actual LED rating and use a series resistor. The reference range uses 20 mA forward and 5 V reverse.',
+            'Consulta la hoja de datos del LED y usa una resistencia en serie. El rango de referencia usa 20 mA en directa y 5 V en inversa.') });
+      }
+    }
+    const across = (first: number, second: number) => measureVoltage(board, power, ends[first], ends[second]);
+    if (part.kind === 'op-amp') {
+      const supply = across(7, 3);
+      const candidates = [1, 2, 4, 5].filter(pin => (terminalCounts.get(nets.of(ends[pin])) ?? 0) > 1);
+      const outside = supply !== undefined && supply >= 3 ? candidates.filter(pin => {
+        const input = across(pin, 3);
+        return input !== undefined && (input < -0.01 || input > supply - 1.49);
+      }) : [];
+      if (outside.length) {
+        issues.push({ code: 'OP001', severity: 'warning', contacts: [...outside.map(pin => ends[pin]), ends[3], ends[7]],
+          title: tr('LM358 input outside its common-mode range', 'Entrada del LM358 fuera del rango de modo común'),
+          detail: tr('Use inputs between V− and approximately V+ minus 1.5 V. Outside this range the hardware response can differ.',
+            'Usa entradas entre V− y aproximadamente V+ menos 1,5 V. Fuera de este rango el circuito físico se puede comportar distinto.') });
+      }
+    }
+    if (part.kind === 'regulator') {
+      const input = across(0, 1);
+      const reverse = across(2, 0);
+      if (reverse !== undefined && reverse > 0.3) {
+        issues.push({ code: 'REG002', severity: 'warning', contacts: [ends[0], ends[2]],
+          title: tr('LM7805 output is above its input', 'La salida del LM7805 supera su entrada'),
+          detail: tr('Check the reverse-discharge path. A charged output capacitor or another source can drive current into a real regulator.',
+            'Revisa la ruta de descarga inversa. Un capacitor cargado en la salida u otra fuente pueden inyectar corriente en el regulador físico.') });
+      } else if (input !== undefined && input > 0.01 && input < 7.5) {
+        issues.push({ code: 'REG001', severity: 'info', contacts: ends,
+          title: tr('LM7805 has limited input headroom', 'La entrada del LM7805 tiene poco margen'),
+          detail: tr('The specified 5 V regulation range starts at 7.5 V input. Verify the output under load.',
+            'El rango especificado para regular a 5 V empieza con 7,5 V en la entrada. Comprueba la salida con carga.') });
+      }
+    }
+    if (part.kind === 'soil-sensor') {
+      const supply = across(0, 1);
+      const maximum = part.technology === 'capacitive' ? 5.5 : 5;
+      if (supply !== undefined && Math.abs(supply) > 0.01 && (supply < 3.3 || supply > maximum)) {
+        issues.push({ code: 'SNS001', severity: 'warning', contacts: [ends[0], ends[1]],
+          title: tr('Soil sensor outside its supply range', 'Alimentación del sensor de suelo fuera de rango'),
+          detail: tr(`Use 3.3–${maximum} V between VCC and GND for this module.`,
+            `Usa de 3,3 a ${String(maximum).replace('.', ',')} V entre VCC y GND en este módulo.`) });
       }
     }
     if (part.kind === 'capacitor') {
@@ -203,6 +260,13 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
     issues.push({
       code: 'PWR004', severity: 'info', title: tr('Supply is limiting current', 'La fuente está limitando la corriente'),
       detail: tr(`The output is adjusting its voltage to stay within ${settings.currentLimit} mA.`, `La fuente ajusta su voltaje para mantenerse dentro del límite de ${settings.currentLimit} mA.`),
+      contacts: [positive, negative].filter(contact => contact !== undefined),
+    });
+  } else if (power.mode === 'EXT') {
+    issues.push({
+      code: 'PWR005', severity: 'warning', title: tr('External voltage on the supply leads', 'Voltaje externo en los cables de la fuente'),
+      detail: tr('The simulated source disconnects its driver. This circuit needs isolation or a supply rated to absorb reverse current.',
+        'La fuente simulada desconecta su salida. Este circuito necesita aislamiento o una fuente diseñada para absorber corriente inversa.'),
       contacts: [positive, negative].filter(contact => contact !== undefined),
     });
   }

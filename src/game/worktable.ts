@@ -96,12 +96,12 @@ export function addPowerSupplyToWorktable(table: THREE.Group) {
     ctx.fillRect(0, 0, 256, 120);
     ctx.fillStyle = power.mode === 'Off' ? '#9eaea3' : '#9fe9c3';
     ctx.font = '600 24px monospace';
-    const mode = power.shorted ? tr('CC / SHORT', 'CC / CORTO')
+    const mode = !power.converged ? tr('NO READ', 'SIN LECTURA') : power.shorted ? tr('CC / SHORT', 'CC / CORTO')
       : power.mode === 'Off' ? tr('OFF', 'APAGADA') : power.mode;
     ctx.fillText(mode, 14, 29);
     ctx.font = 'bold 30px monospace';
-    ctx.fillText(`${power.voltage.toFixed(2)} V`, 14, 69);
-    ctx.fillText(`${power.current.toFixed(1)} mA`, 14, 105);
+    ctx.fillText(power.converged ? `${power.voltage.toFixed(2)} V` : '— V', 14, 69);
+    ctx.fillText(power.converged ? `${power.current.toFixed(1)} mA` : '— mA', 14, 105);
     texture.needsUpdate = true;
     if (previousLeads === leads) return;
     previousLeads = leads;

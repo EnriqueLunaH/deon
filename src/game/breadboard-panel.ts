@@ -5,7 +5,7 @@ import { activeBuzzerHz, formatResistance, motorRpm, pumpFlow, relayThrow, senso
 import { mountEnvironmentControls } from './environment-panel';
 import { itemKey, itemLabel, type InventoryItem, type PlaceableItem, type WorkbenchTool } from './inventory';
 import { tr } from './locale';
-import { advanceSupply, measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { advanceSupply, measureVoltage, readSupply, type SupplyReadback, type SupplySettings, type VoltageProbe } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { leadName, mountSupplyControls, supplyTerminals } from './supply-panel';
@@ -87,6 +87,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let markedContacts = new Set<Contact>();
   let first: Contact | undefined;
   let second: Contact | undefined;
+  let voltmeter: VoltageProbe | undefined;
   const picked: Contact[] = [];
   let selectedTarget: RemovalTarget | undefined;
   let terminalMove: TerminalMove | undefined;
@@ -213,6 +214,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function render(message?: string): void {
+    const liveProbe = selectedVoltageProbe();
+    if (liveProbe?.red !== voltmeter?.red || liveProbe?.black !== voltmeter?.black) recalculateCircuit(liveProbe);
     const connected = tool === 'probe' && first ? board.connectedStrips(first) : undefined;
     occupied.clear();
     const resistorTerminals = new Set<Contact>();
@@ -291,8 +294,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     environment.render({
       lux: (equipped.kind === 'sensor' && equipped.sensor === 'light') ||
         board.parts.some(part => part.kind === 'sensor' && part.sensor === 'light'),
-      celsius: (equipped.kind === 'sensor' && equipped.sensor === 'temperature') ||
-        board.parts.some(part => part.kind === 'sensor' && part.sensor === 'temperature'),
+      celsius: [equipped, ...board.parts].some(part => part.kind === 'led' || part.kind === 'rgb-led' ||
+        part.kind === 'diode' || part.kind === 'transistor' || (part.kind === 'sensor' && part.sensor === 'temperature')),
       soilMoisture: equipped.kind === 'soil-sensor' || board.parts.some(part => part.kind === 'soil-sensor'),
     });
     renderReadback(message);
@@ -376,15 +379,24 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     audio.setTones(tones);
   }
 
-  function refreshCircuit(message?: string, cue?: WorkbenchCue): void {
+  function recalculateCircuit(probe?: VoltageProbe, cue?: WorkbenchCue): void {
+    voltmeter = probe;
     lastCircuitTime = performance.now();
     transientStep = 1e-6;
-    power = readSupply(board, settings);
+    power = readSupply(board, settings, undefined, voltmeter);
     piezo.clear();
     if (cue) audio.play(cue);
     updateBuzzerAudio();
     updateLedFeedback(cue ? 0.12 : 0);
     onCircuitChange(board, power, settings.voltage);
+  }
+
+  function selectedVoltageProbe(): VoltageProbe | undefined {
+    if (dialog.open && !selecting && tool === 'voltage' && first && second) return { red: first, black: second };
+  }
+
+  function refreshCircuit(message?: string, cue?: WorkbenchCue): void {
+    recalculateCircuit(selectedVoltageProbe(), cue);
     render(message);
   }
 
@@ -399,7 +411,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       return;
     }
     const previousMode = power.mode;
-    const result = advanceSupply(board, settings, power, Math.min(0.1, simulationTime), transientStep, trackBuzzerSignal, 12);
+    const result = advanceSupply(board, settings, power, Math.min(0.1, simulationTime), transientStep, trackBuzzerSignal, 12, voltmeter);
     transientStep = result.suggestedStep;
     power = result.power;
     updateBuzzerAudio();
@@ -633,6 +645,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function describeReading(contact: Contact): string {
+    if (!power.converged) return tr('No stable DC reading.', 'Sin lectura estable de CC.');
     const voltage = power.nodeVoltages.get(contact.strip);
     let message = voltage === undefined || power.nodeReferences.get(contact.strip) !== 'supply'
       ? tr(`${contactLabel(contact)} has no supply reference. Use V⎓ to measure across a floating circuit.`, `${contactLabel(contact)} no comparte referencia con la fuente. Usa V⎓ para medir en un circuito flotante.`)
@@ -667,13 +680,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const result = board.connectedStrips(red).has(black.strip) ? tr('Continuity', 'Continuidad') : tr('No continuity', 'Sin continuidad');
       return tr(`${result} between ${contactLabel(red)} and ${contactLabel(black)}.`, `${result} entre ${contactLabel(red)} y ${contactLabel(black)}.`);
     }
-    const difference = measureVoltage(board, power, red, black);
-    if (difference === undefined) {
-      return tr(`No DC reading between red ${contactLabel(red)} and black ${contactLabel(black)}. The contacts need a shared voltage reference.`, `Sin lectura de CC entre la punta roja en ${contactLabel(red)} y la negra en ${contactLabel(black)}. Los contactos deben compartir una referencia de voltaje.`);
-    }
+    const difference = measureVoltage(board, power, red, black) ?? 0;
+    if (!power.converged) return tr('No stable DC reading.', 'Sin lectura estable de CC.');
     const magnitude = Math.abs(difference).toFixed(3);
     const sign = magnitude === '0.000' ? '' : difference < 0 ? '−' : '+';
-    return tr(`${sign}${magnitude} V (red ${contactLabel(red)} − black ${contactLabel(black)}).`, `${sign}${magnitude} V (roja en ${contactLabel(red)} − negra en ${contactLabel(black)}).`);
+    return tr(`${sign}${magnitude} V (red ${contactLabel(red)} − black ${contactLabel(black)} · 10 MΩ).`, `${sign}${magnitude} V (roja en ${contactLabel(red)} − negra en ${contactLabel(black)} · 10 MΩ).`);
   }
 
   function chooseContact(contact: Contact): void {
@@ -844,6 +855,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     pushbuttons.releaseAll();
     updateBuzzerAudio();
     if (!dialog.open && selecting) setTool(tool);
+    if (!dialog.open && voltmeter) {
+      clearSelection();
+      setTool(tool);
+    }
   });
   dialog.querySelector<HTMLButtonElement>('#breadboard-close')!.addEventListener('click', () => dialog.close());
   buildBoard();

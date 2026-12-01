@@ -162,7 +162,11 @@ export function terminalRoles(item: PlaceableItem): readonly string[] {
     case 'led':
     case 'diode': return [tr('anode (+)', 'ánodo (+)'), tr('cathode (−)', 'cátodo (−)')];
     case 'capacitor': if (item.kit !== 'ceramic') return [tr('positive (+) terminal', 'terminal positivo (+)'), tr('negative (−) terminal', 'terminal negativo (−)')]; break;
-    case 'transistor': return [tr('emitter (E)', 'emisor (E)'), tr('base (B)', 'base (B)'), tr('collector (C)', 'colector (C)')];
+    case 'transistor': {
+      const [emitter, collector] = item.model === 'P2N2222A' ? [3, 1] : [1, 3];
+      return [tr(`emitter (E), pin ${emitter}`, `emisor (E), pin ${emitter}`), tr('base (B), pin 2', 'base (B), pin 2'),
+        tr(`collector (C), pin ${collector}`, `colector (C), pin ${collector}`)];
+    }
     case 'switch': return [tr('throw 1', 'contacto 1'), tr('common', 'común'), tr('throw 2', 'contacto 2')];
     case 'potentiometer': return [tr('end 1', 'extremo 1'), tr('wiper', 'cursor'), tr('end 2', 'extremo 2')];
     case 'rgb-led': return [tr('red anode', 'ánodo rojo'), tr('common cathode', 'cátodo común'), tr('green anode', 'ánodo verde'), tr('blue anode', 'ánodo azul')];
@@ -253,6 +257,7 @@ export interface DynamicState {
   voltage: number;
   current: number;
   value: number;
+  switchTime?: number; // seconds beyond the relay pickup or dropout threshold
 }
 export function ledFits(anode: Contact, cathode: Contact): boolean {
   return anode !== cathode && Math.hypot(anode.x - cathode.x, anode.y - cathode.y) <= 3 * pitch;

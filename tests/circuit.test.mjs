@@ -147,6 +147,7 @@ test('LM7805 regulates under load, drops out, and conserves current', () => {
     near(voltage(board, power, 'C3', 'A2'), output);
     near(power.pinCurrents.get(regulator).reduce((sum, current) => sum + current, 0), 0);
   }
+  near(readSupply(board, { ...on, voltage: 9 }).pinCurrents.get(regulator)[1], -6.5);
 });
 
 test('LM358 works with negative feedback on both channels', () => {
@@ -164,6 +165,25 @@ test('LM358 works with negative feedback on both channels', () => {
   near(voltage(board, power, 'G11', 'D13'), 4.5);
 });
 
+test('LM358 output slew and common-mode diagnostics reflect a 5 V bipolar amplifier', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'G10', 'D13');
+  dip(board, 'op-amp', 'E10');
+  wire(board, 'C11', 'C13');
+  place(board, { kind: 'resistor', ohms: 1000 }, 'A10', 'A13');
+  place(board, { kind: 'resistor', ohms: 1000 }, 'B12', 'B13');
+  wire(board, 'A12', 'G13');
+  place(board, { kind: 'resistor', ohms: 1000 }, 'I10', 'I13');
+  const firstStep = readSupply(board, on, 1e-6);
+  const voltageAfterOneMicrosecond = voltage(board, firstStep, 'A10', 'D13');
+  assert.ok(voltageAfterOneMicrosecond > 0.26 && voltageAfterOneMicrosecond <= 0.3);
+  const settled = simulate(board, on, 40e-6);
+  near(voltage(board, settled, 'A10', 'D13'), 3.4, 0.1);
+  assert.ok(!checkCircuit(board, on, settled).some(issue => issue.code === 'OP001'));
+  wire(board, 'H10', 'H13');
+  assert.ok(checkCircuit(board, on, readSupply(board, on)).some(issue => issue.code === 'OP001'));
+});
+
 test('batteries independently power a load with the modeled internal resistance', () => {
   for (const [pack, emf, resistance] of [['9v', 8.4, 1.1], ['2aa', 2.4, 0.16]]) {
     const board = new Breadboard();
@@ -172,6 +192,78 @@ test('batteries independently power a load with the modeled internal resistance'
     const power = readSupply(board, off);
     near(voltage(board, power, 'A1', 'A3'), emf * 220 / (220 + resistance));
     near(-power.pinCurrents.get(battery)[0], 1000 * emf / (220 + resistance));
+  }
+});
+
+test('external voltage leaves the protected bench source open and preserves battery load voltage', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'A1', 'A3');
+  const battery = place(board, { kind: 'battery', pack: '9v' }, 'B1', 'B3');
+  place(board, { kind: 'resistor', ohms: 1000 }, 'C1', 'C3');
+  for (const direction of [1, -1]) {
+    const power = readSupply(board, on);
+    assert.equal(power.mode, 'EXT');
+    assert.equal(power.current, 0);
+    near(power.voltage, direction * 8.4 * 1000 / 1001.1);
+    assert.ok(checkCircuit(board, on, power).some(issue => issue.code === 'PWR005'));
+    if (direction === 1) {
+      assert.ok(board.removePart(battery));
+      place(board, { kind: 'battery', pack: '9v' }, 'B3', 'B1');
+    }
+  }
+});
+
+test('a 10 MΩ voltmeter loads a high-impedance divider and consumes current across the rails', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'A1', 'A3');
+  // High-resistance reference fixture for the loading effect, rather than a kit part.
+  place(board, { kind: 'resistor', ohms: 1e6 }, 'B1', 'B2');
+  place(board, { kind: 'resistor', ohms: 1e6 }, 'C2', 'C3');
+  near(voltage(board, readSupply(board, on), 'A2', 'A3'), 2.5, 0.001);
+  const measured = readSupply(board, on, undefined, { red: contact(board, 'A2'), black: contact(board, 'D3') });
+  near(voltage(board, measured, 'A2', 'D3'), 5 / 2.1, 0.001);
+  const across = readSupply(board, on, undefined, { red: contact(board, 'A1'), black: contact(board, 'D3') });
+  near(across.current, 0.003, 0.00001);
+});
+
+test('1N4148 and red LED follow their 10 mA forward points and respond to temperature', () => {
+  for (const [item, forward, tempco] of [[{ kind: 'diode' }, 0.72, 0.002], [{ kind: 'led', color: 'red' }, 1.9, 0.0019]]) {
+    const board = new Breadboard();
+    connectSupply(board, 'A1', 'A3');
+    place(board, item, 'B1', 'B3');
+    const settings = { ...on, currentLimit: 10 };
+    board.environment.celsius = 25;
+    const room = readSupply(board, settings);
+    assert.equal(room.mode, 'CC');
+    near(room.voltage, forward, 0.025);
+    near(room.current, 10, 0.002);
+    board.environment.celsius = 65;
+    near(readSupply(board, settings).voltage - room.voltage, -40 * tempco, 0.002);
+  }
+  const reverse = new Breadboard();
+  connectSupply(reverse, 'A1', 'A3');
+  const part = place(reverse, { kind: 'diode' }, 'B3', 'B1');
+  const leakage = readSupply(reverse, { ...on, voltage: 12 }).branchCurrents.get(part);
+  assert.ok(leakage < 0 && -leakage < 25e-6);
+});
+
+test('both NPN transistors saturate as low-side switches and conserve terminal current', () => {
+  for (const model of [undefined, 'P2N2222A']) {
+    const board = new Breadboard();
+    connectSupply(board, 'A1', 'A5');
+    const transistor = place(board, { kind: 'transistor', model }, 'C5', 'C4', 'C3');
+    place(board, { kind: 'resistor', ohms: 220 }, 'B1', 'B3');
+    place(board, { kind: 'resistor', ohms: 1000 }, 'D7', 'D4');
+    const button = place(board, { kind: 'pushbutton' }, 'E7', 'E1');
+    near(voltage(board, readSupply(board, on), 'C3', 'A5'), 5, 0.001);
+    board.setPressed(button, true);
+    const power = readSupply(board, on);
+    const [emitter, base, collector] = power.pinCurrents.get(transistor);
+    assert.ok(collector > 20 && base > 4);
+    assert.ok(voltage(board, power, 'C3', 'A5') < 0.3);
+    const vbe = voltage(board, power, 'C4', 'A5');
+    assert.ok(vbe > 0.65 && vbe < 0.85);
+    near(emitter + base + collector, 0);
   }
 });
 
@@ -204,8 +296,10 @@ test('SPDT, potentiometer, and RGB respond to wiring and controls', () => {
   wire(board, 'D5', 'D4');
   place(board, { kind: 'resistor', ohms: 220 }, 'D1', 'D6');
   wire(board, 'E6', 'I24');
-  const [red, cathode, green, blue] = readSupply(board, on).pinCurrents.get(led);
-  near(red, 1000 * (5 - 1.75) / (220 + 22));
+  const power = readSupply(board, on);
+  const [red, cathode, green, blue] = power.pinCurrents.get(led);
+  assert.ok(red > 13 && red < 15);
+  near(red, 1000 * (5 - voltage(board, power, 'I24', 'I25')) / 220);
   near(red + cathode, 0);
   near(green + blue, 0);
 });
@@ -217,12 +311,23 @@ test('5 V motor spins and a hot lamp draws less current than a cold lamp', () =>
   const start = simulate(board, on, 0.006);
   const settled = simulate(board, on, 0.55);
   assert.ok(start.pinCurrents.get(motor)[0] > 700);
-  near(settled.pinCurrents.get(motor)[0], 5000 / 37.5, 0.25);
-  near(motorRpm(board.state(motor)), 208.3, 1);
+  near(settled.pinCurrents.get(motor)[0], 157, 3);
+  near(motorRpm(board.state(motor)), 204, 5);
   assert.ok(board.removePart(motor));
   const lamp = place(board, { kind: 'lamp', volts: 5 }, 'B1', 'B3');
   near(readSupply(board, on).pinCurrents.get(lamp)[0], 600);
   near(simulate(board, on, 0.8).pinCurrents.get(lamp)[0], 60, 0.5);
+});
+
+test('the unloaded TT motor matches the measured current and speed at 4.5 and 6 V', () => {
+  for (const [supply, current, rpm] of [[4.5, 155, 185], [6, 160, 250]]) {
+    const board = new Breadboard();
+    connectSupply(board, 'A1', 'A3');
+    const motor = place(board, { kind: 'motor' }, 'B1', 'B3');
+    const steady = simulate(board, { ...on, voltage: supply }, 0.6);
+    near(steady.pinCurrents.get(motor)[0], current, 3);
+    near(motorRpm(board.state(motor)), rpm, 5);
+  }
 });
 
 test('NE555 drives a passive buzzer with a clean astable output', () => {
@@ -250,6 +355,20 @@ test('NE555 drives a passive buzzer with a clean astable output', () => {
   for (let index = 2; index < rising.length; index++) {
     near(1 / (rising[index] - rising[index - 1]), expectedHz, 45);
   }
+});
+
+test('NE555 produces approximately 3.3 V when sourcing 100 mA from a 5 V supply', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'G10', 'D10');
+  const timer = dip(board, 'timer', 'E10');
+  wire(board, 'B11', 'B10');
+  wire(board, 'B13', 'J10');
+  // 33 Ω reproduces the datasheet point of about 100 mA at 3.3 V.
+  const load = place(board, { kind: 'resistor', ohms: 33 }, 'C12', 'C10');
+  const power = simulate(board, on, 30e-6);
+  near(voltage(board, power, 'C12', 'C10'), 3.3, 0.08);
+  near(power.branchCurrents.get(load), 100, 2);
+  near(power.pinCurrents.get(timer)[7] - power.branchCurrents.get(load), 2, 0.1);
 });
 
 test('soil moisture sensors have opposite analog responses and supply current', () => {
@@ -283,7 +402,12 @@ test('a logic-level MOSFET drives the water pump and the NTE116 carries flyback 
   near(voltage(board, settled, 'A4', 'A5'), 0.008, 0.002);
   assert.ok(Math.abs(settled.pinCurrents.get(mosfet)[0]) < 0.001);
   board.setPressed(gate, false);
-  assert.ok(readSupply(board, on, 1e-5).branchCurrents.get(flyback) > 100);
+  let flybackPeak = 0;
+  simulate(board, on, 0.0002, sample => {
+    assert.ok(sample.converged);
+    flybackPeak = Math.max(flybackPeak, sample.branchCurrents.get(flyback));
+  });
+  assert.ok(flybackPeak > 100);
   simulate(board, on, 0.6);
   near(pumpFlow(board.state(pump)), 0);
 });
@@ -302,7 +426,11 @@ test('a 5 V relay transfers isolated contacts when its coil pulls in and drops o
   assert.ok(board.connectedStrips(common).has(normallyClosed.strip));
   near(readSupply(board, on).pinCurrents.get(source)[0], 0);
   board.setPressed(button, true);
-  const energized = simulate(board, on, 0.04);
+  simulate(board, on, 0.006);
+  assert.ok(board.connectedStrips(common).has(normallyClosed.strip));
+  simulate(board, on, 0.004);
+  assert.ok(board.connectedStrips(common).has(normallyOpen.strip));
+  const energized = simulate(board, on, 0.03);
   near(energized.pinCurrents.get(relay)[0], 5000 / 70, 0.1);
   near(energized.pinCurrents.get(source)[0], -2400 / 220, 0.1);
   assert.ok(board.connectedStrips(common).has(normallyOpen.strip));

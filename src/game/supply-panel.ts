@@ -79,10 +79,12 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
     render(readback: SupplyReadback, connections: SupplyLeads, selected?: SupplyTerminal) {
       const settings = getSettings();
       dial.render(settings.voltage);
-      volts.textContent = `${readback.voltage.toFixed(2)} V`;
-      milliamps.textContent = `${readback.current.toFixed(1)} mA`;
-      mode.textContent = readback.shorted ? tr('CC · Short', 'CC · Corto')
-        : readback.mode === 'Off' ? tr('Off', 'Apagada') : readback.mode;
+      volts.textContent = readback.converged ? `${readback.voltage.toFixed(2)} V` : '— V';
+      milliamps.textContent = readback.converged ? `${readback.current.toFixed(1)} mA` : '— mA';
+      mode.textContent = !readback.converged ? tr('No stable reading', 'Sin lectura estable')
+        : readback.shorted ? tr('CC · Short', 'CC · Corto')
+        : readback.mode === 'Off' ? tr('Off', 'Apagada')
+        : readback.mode === 'EXT' ? tr('External voltage', 'Voltaje externo') : readback.mode;
       mode.dataset.mode = readback.mode;
       output.setAttribute('aria-pressed', String(settings.enabled));
       output.textContent = settings.enabled ? tr('Output on', 'Salida encendida') : tr('Output off', 'Salida apagada');

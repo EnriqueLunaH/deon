@@ -51,29 +51,31 @@ for the indicated terminals. Highlights show the contacts within reach. You can
 use the same component again wherever it fits on the board. Select a terminal
 of a placed part and choose **Delete** to remove it.
 
-- **1N4148 diode.** Place the anode first and the banded cathode second. The junction conducts forward and blocks in reverse. [Nexperia 1N4148 datasheet](https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf)
+- **1N4148 diode.** Place the anode first and the banded cathode second. The model includes a current-dependent forward drop, series resistance and reverse leakage. The temperature slider changes the silicon junction curves. The red LED uses a 1.9 V reference at 10 mA and 25 °C. [Nexperia 1N4148 datasheet](https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf) · [Kingbright WP7113ID datasheet](https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf)
 - **100 µF and 1000 µF capacitors.** Place the positive terminal before the striped negative terminal. Put 1000 µF in series with 1 kΩ for a one-second RC time constant. Use **V⎓** across the capacitor to watch it charge or discharge. [Texas Instruments on RC circuits](https://www.ti.com/content/dam/videos/external-videos/en-us/4/3816841626001/6119035031001.mp4/subassets/passive_components_and_circuits_2.pdf)
-- **2N3904 NPN transistor.** Place emitter, base and collector in that order. Connect the emitter to the negative rail, drive the base through a resistor, and connect the load from the positive rail to the collector. **DC readings** shows the current into each pin. [onsemi 2N3904 datasheet](https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf)
+- **2N3904 and P2N2222A NPN transistors.** Place emitter, base and collector in that order. For onsemi's TO-92 packages, physical pins 1–2–3 are E–B–C on the 2N3904 and C–B–E on the P2N2222A. **DC readings** shows the current into each pin. The junction model covers cutoff, forward-active operation and saturation. [onsemi 2N3904](https://www.onsemi.com/pdf/datasheet/2n3904-d.pdf) · [onsemi P2N2222A](https://www.onsemi.com/download/data-sheet/pdf/p2n2222a-d.pdf)
 - **LDR and 10 kΩ NTC thermistor.** Each works in either orientation. Use the **Sensor environment** sliders to change light or temperature, and a 10 kΩ resistor to build a divider. **DC readings** also shows the sensor resistance. [Adafruit photocell divider](https://learn.adafruit.com/photocells/using-a-photocell/) · [Vishay NTC thermistor datasheet](https://www.vishay.com/docs/29049/ntcle100.pdf)
 
 The electrolytic assortment contains 12 values from 1 to 1000 µF. The ceramic
 assortment contains 25 values from 10 pF to 100 nF, including 1, 10 and 100 nF.
 These models use nominal capacitance, estimated ESR and leakage, and an adaptive
-transient step. Ceramic parts accept either polarity. [Panasonic capacitor equivalent circuit](https://industrial.panasonic.com/ww/ds/ss/technical/lc3) · [KEMET radial ceramic capacitor datasheet](https://content.kemet.com/datasheets/KEM_C1050_GOLDMAX_X7R.pdf) · [onsemi P2N2222A datasheet](https://www.onsemi.com/pdf/datasheet/p2n2222a-d.pdf)
+transient step. Ceramic parts accept either polarity. The capacitance of a physical X7R part can change with DC bias. [Panasonic electrolytic specifications](https://industrial.panasonic.com/cdbs/www-data/pdf/RDE0000/ABA0000C810.pdf) · [Murata on ceramic capacitor DC bias](https://www.murata.com/support/faqs/capacitor/ceramiccapacitor/char/0005)
 
 - Select a placed **SPDT switch** to change its throw or a **10 kΩ linear potentiometer** to adjust the wiper. The **5 mm common-cathode RGB LED** exposes three independent anodes. [Bourns PTV09 datasheet](https://www.bourns.com/docs/product-datasheets/PTV09.pdf) · [SparkFun RGB LED pinout](https://www.sparkfun.com/led-rgb-clear-common-cathode.html)
-- Choose a highlighted pin 1 on row E or F to insert the **NE555** or **LM358** across the gap. The NE555 simulates trigger, threshold, control, reset and discharge. The LM358 models two DC amplifiers with finite gain, output swing and current limits. The **LM7805** models the available output voltage under load, including dropout. [TI NE555 datasheet](https://www.ti.com/lit/ds/symlink/ne555.pdf) · [TI LM358 datasheet](https://www.ti.com/lit/ds/symlink/lm358.pdf) · [TI LM7805 datasheet](https://www.ti.com/lit/ds/symlink/lm7800.pdf)
-- The **5 V active buzzer** sounds under DC. The **5 V passive buzzer** acts as a piezoelectric load and sounds when the input oscillates. Incandescent **5, 9 and 12 V lamps** draw more current when cold. The **5 V TT gearmotor** models winding inductance, back EMF and unloaded wheel speed. [Murata buzzer and sounder types](https://www.murata.com/en-sg/products/sound/library/basic/soundtype) · [Adafruit TT motor measurements](https://www.adafruit.com/product/3777)
+- Choose a highlighted pin 1 on row E or F to insert the **NE555** or **LM358** across the gap. The bipolar NE555 accounts for output voltage drop under load and draws different supply current in its high and low states. The LM358 uses a dominant-pole approximation with 0.7 MHz gain-bandwidth and a slew rate of 0.3 V/µs, plus output swing and current limits. The **LM7805** models dropout, ground current and a reverse-discharge path. Diagnostics flag LM358 inputs outside the common-mode range and an LM7805 output driven above its input. [TI NE555](https://www.ti.com/lit/ds/symlink/ne555.pdf) · [TI LM358](https://www.ti.com/lit/ds/symlink/lm358.pdf) · [TI LM7805](https://www.ti.com/lit/ds/symlink/lm340.pdf)
+- The **5 V active buzzer** sounds under DC. The **5 V passive buzzer** acts as a piezoelectric load and sounds when the input oscillates. Incandescent **5, 9 and 12 V lamps** draw more current when cold. The **5 V TT gearmotor** uses winding inductance, back EMF and friction. The unloaded steady-state model is fitted to supplier measurements at 4.5 V and 6 V. [Murata buzzer types](https://www.murata.com/en-sg/products/sound/library/basic/soundtype) · [Adafruit TT motor measurements](https://www.adafruit.com/product/3777)
 - Wire **VCC**, **GND**, and **AOUT** on either **soil moisture sensor**. Adjust **Soil moisture** in the breadboard panel and probe **AOUT** relative to **GND**. Output rises with moisture on the resistive probe and falls on the capacitive probe. The curves approximate uncalibrated modules. [DFRobot SEN0114](https://wiki.dfrobot.com/sen0114) · [DFRobot SEN0193](https://wiki.dfrobot.com/sen0193)
 - The **5 V submersible pump** models winding current, startup and back EMF. To start it from the bench supply, set 5 V and a current limit of about 800 mA. **DC readings** shows estimated flow with no lift or hose losses. Soil moisture is controlled by the slider. [DFRobot FIT0800 datasheet](https://www.mouser.com/pdfDocs/Product_Overview_DFRobot_FIT0800.pdf)
-- The **FQP30N06L N-channel MOSFET** exposes gate, drain and source and includes a body diode. The **5 V SPDT relay** has two coil pins and separate COM, NO and NC contacts. The coil's current determines when COM switches. Use the **NTE116 rectifier diode** for flyback across the pump or relay coil, with its banded cathode toward positive. [onsemi FQP30N06L datasheet](https://www.onsemi.com/pdf/datasheet/fqp30n06l-d.pdf) · [Songle SRD datasheet](https://msako.jp/res/SRD-05VDC-SL-C.pdf) · [NTE116 datasheet](https://www.alldatasheet.pl/html-pdf/9401/NTE/NTE116/37/1/NTE116.html)
+- The **FQP30N06L N-channel MOSFET** includes a body diode and nominal gate-source, gate-drain and drain-source capacitances. The **5 V SPDT relay** has coil inductance and a delay between meeting the current threshold and changing the COM contact. Use the **NTE116 rectifier diode** for flyback across the pump or relay coil, with its banded cathode toward positive. [onsemi FQP30N06L](https://www.onsemi.com/download/data-sheet/pdf/fqp30n06l-d.pdf) · [Songle SRD](https://docs.baud-dance.com/assets/files/%E7%BB%A7%E7%94%B5%E5%99%A8SRD-5VDC-SL-C-70ce928566405a30bf507703caa472bf.pdf) · [NTE116 datasheet](https://www.rxelectronics.cz/datasheet/35/nte116.pdf)
 - The **9 V rechargeable battery with snap adapter** uses 8.4 V nominal. The **two rechargeable AA cells with holder** use 2.4 V nominal in series. Both assemblies include internal resistance and can power a circuit while the bench supply is off. [Energizer 9 V NiMH datasheet](https://energizer.com/wp-content/uploads/2023/12/nh22-175.pdf) · [Energizer AA NiMH datasheet](https://energizer.com/wp-content/uploads/2025/02/nh15-2300.pdf)
 
-The models cover nominal DC and selected transient behavior. Battery state of
-charge, component failure, breadboard parasitics and LM358 frequency response
-are outside the current model. The workbench limits solver time per update, so
-fast oscillations can advance more slowly than wall clock time.
-Run `npm test` for the circuit regression checks.
+The models use reference values for nominal DC and selected transients. The
+comparison with a physical build depends on the component tolerances, the exact
+parts, the load and the test equipment. The present models omit battery aging
+and state of charge, parasitic breadboard contacts and wiring, and component
+damage. The solver validates Kirchhoff's current law before reporting a reading.
+Fast oscillations can advance more slowly than wall clock time. Run `npm test`
+for the reference circuits and regressions.
 Use **Select** to pick a component, jumper, or supply lead before choosing
 **Delete**. Click an empty area to clear the selection, or press Escape to
 exit Select. Delete and Backspace act on the selection in this mode and on
@@ -107,9 +109,10 @@ Hover over a contact or focus it with the keyboard to see its strip or rail
 and any attached component. Press Escape to dismiss the tooltip.
 
 In **V⎓**, select the red probe contact first and the black probe contact
-second. The reading is the red potential minus the black potential,
-using an ideal voltmeter. The continuity and voltage readings update as
-you hold and release a pushbutton.
+second. A 10 MΩ input connects the two probes and loads the circuit while
+they are attached. The reading is the red potential minus the black potential.
+The voltage reading and the continuity trace update as you hold and release
+a pushbutton. [Keysight on multimeter input impedance](https://www.keysight.com/blogs/en/tech/educ/2023/digital-multimeter)
 
 In **DC readings**, select a contact to read its voltage relative to the
 negative output and the current through the associated component. Use
@@ -135,6 +138,10 @@ a lead, select it and choose its current contact again.
 The display shows the simulated terminal voltage and load current. In **CV**
 the voltage stays at its setpoint. In **CC** the supply lowers the voltage to
 enforce the current limit. A direct short shows **CC · Short**.
+**External voltage** indicates that another source is driving the output.
+The simulated source disconnects its driver under that condition. A physical
+source needs its own reverse protection or current-sinking capability.
+[Keysight on reverse current in bench supplies](https://www.keysight.com/gq/en/assets/9018-01077/user-manuals/9018-01077.pdf)
 
 To test a red LED at the default 5 V and 10 mA limit, connect the positive
 lead to B1 and the negative lead to B3. Place a 330 Ω resistor from A1 to A2

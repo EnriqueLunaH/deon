@@ -9,10 +9,11 @@ export interface SupplySettings {
 }
 
 export interface SupplyReadback {
-  mode: 'Off' | 'CV' | 'CC';
+  mode: 'Off' | 'CV' | 'CC' | 'EXT';
   voltage: number;
   current: number; // mA
   shorted: boolean;
+  converged: boolean;
   nodeVoltages: ReadonlyMap<string, number>;
   nodeReferences: ReadonlyMap<string, 'supply' | number>;
   branchCurrents: ReadonlyMap<CircuitBranch, number>; // mA from first terminal to second
@@ -20,10 +21,14 @@ export interface SupplyReadback {
   transientActive: boolean;
 }
 
+export interface VoltageProbe { red: Contact; black: Contact }
+
 export const defaultSupplySettings: Readonly<SupplySettings> = { enabled: false, voltage: 5, currentLimit: 10 };
 export const currentLimitRange = { min: 1, max: 1500, step: 1 };
+const voltmeterOhms = 10e6;
 
 export function measureVoltage(board: Breadboard, readback: SupplyReadback, red: Contact, black: Contact): number | undefined {
+  if (!readback.converged) return;
   const redVoltage = readback.nodeVoltages.get(red.strip);
   const blackVoltage = readback.nodeVoltages.get(black.strip);
   if (redVoltage !== undefined && blackVoltage !== undefined &&
@@ -63,7 +68,8 @@ function reachable(roots: readonly number[], graph: Graph): Set<number> {
   return visited;
 }
 
-function solveStep(board: Breadboard, settings: SupplySettings, seconds: number, before?: States) {
+function solveStep(board: Breadboard, settings: SupplySettings, seconds: number, before?: States, probe?: VoltageProbe,
+  warm?: SupplyReadback) {
   const topology: Graph = new Map();
   const nodesByStrip = new Map<string, number>();
   let nodeCount = 0;
@@ -88,9 +94,18 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   });
 
   const energized = stamps.filter(({ part }) => part.kind === 'capacitor' || part.kind === 'battery' ||
-    part.kind === 'motor' || part.kind === 'pump' || part.kind === 'relay' ||
+    part.kind === 'motor' || part.kind === 'pump' || part.kind === 'relay' || part.kind === 'mosfet' ||
     (part.kind === 'buzzer' && part.drive === 'passive'));
   const elements = stamps.flatMap(stamp => stamp.elements).filter(element => element.from !== element.to);
+  let meterElement: CircuitElement | undefined;
+  if (probe) {
+    const from = nodeOf(probe.red), to = nodeOf(probe.black);
+    if (from !== to) {
+      meterElement = { from, to, conductance: 1000 / voltmeterOhms };
+      elements.push(meterElement);
+      link(topology, from, to);
+    }
+  }
   const sourceNodes = settings.enabled ? [high, low] : [];
   const referenced = reachable(sourceNodes, topology);
   const fixed = new Map<number, number>();
@@ -103,10 +118,18 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   for (let node = 0; node < nodeCount; node++) {
     if (!referenced.has(node)) fixed.set(node, 0);
   }
+  let initial: Float64Array | undefined;
+  if (warm?.converged) {
+    initial = new Float64Array(nodeCount);
+    for (const [strip, node] of nodesByStrip) initial[node] = warm.nodeVoltages.get(strip) ?? initial[node];
+  }
 
-  function measure(voltage: number, initial?: Float64Array) {
-    if (settings.enabled) fixed.set(high, voltage);
-    const potentials = solveCircuit(elements, nodeCount, fixed, initial);
+  function measure(setpoint: number | undefined, initial?: Float64Array) {
+    if (settings.enabled) {
+      if (setpoint === undefined) fixed.delete(high);
+      else fixed.set(high, setpoint);
+    }
+    const { potentials, converged } = solveCircuit(elements, nodeCount, fixed, initial);
     let current = 0;
     if (settings.enabled && high !== low) {
       for (const element of elements) {
@@ -114,28 +137,35 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
         if (element.to === high) current -= elementCurrent(element, potentials);
       }
     }
-    return { voltage, current: Math.max(0, current), potentials };
+    return { voltage: settings.enabled ? potentials[high] - potentials[low] : 0, current, potentials, converged };
   }
 
   const shorted = settings.enabled && high === low && settings.voltage > 0;
   const setpoint = settings.enabled && !shorted ? settings.voltage : 0;
   function limitedSample(initial?: Float64Array) {
     let sample = measure(setpoint, initial);
+    // This source has reverse protection. It cannot sink current to hold its setpoint.
+    if (sample.current < -currentFloor) return { mode: 'EXT' as const, sample: measure(undefined, sample.potentials) };
     if (!shorted && sample.current > settings.currentLimit + currentFloor) {
       let minimum = 0;
       let maximum = sample.voltage;
+      const atZero = measure(minimum, sample.potentials);
+      if (atZero.current > settings.currentLimit + currentFloor) {
+        return { mode: 'EXT' as const, sample: measure(undefined, atZero.potentials) };
+      }
       for (let step = 0; step < 22; step++) {
         const candidate = measure((minimum + maximum) / 2, sample.potentials);
         sample = candidate;
         if (candidate.current > settings.currentLimit) maximum = candidate.voltage;
         else minimum = candidate.voltage;
       }
-      return { limited: true, sample: measure(minimum, sample.potentials) };
+      return { mode: 'CC' as const, sample: measure(minimum, sample.potentials) };
     }
-    return { limited: shorted, sample };
+    return { mode: shorted ? 'CC' as const : 'CV' as const, sample };
   }
 
-  const { limited, sample } = limitedSample();
+  let { mode, sample } = limitedSample(initial);
+  if (initial && !sample.converged) ({ mode, sample } = limitedSample());
   const next = new Map<ModeledPart, DynamicState>();
   let switched = false;
   for (const { part, terminals, state } of stamps) {
@@ -148,9 +178,9 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   const branchCurrents = new Map<CircuitBranch, number>();
   const pinCurrents = new Map<CircuitDevice, readonly number[]>();
   const conducting: Graph = new Map();
+  if (meterElement) link(conducting, meterElement.from, meterElement.to);
   let transientActive = switched;
   for (const { part, terminals, state, elements } of stamps) {
-    const [first, second] = terminals;
     for (const element of elements) {
       if (element.from === element.to) continue;
       const current = elementCurrent(element, sample.potentials);
@@ -175,16 +205,16 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
     if ('pins' in part || part.kind === 'transistor') pinCurrents.set(part, entering);
     else branchCurrents.set(part, entering[0]);
 
-    const intervalVoltage = sample.potentials[first] - sample.potentials[second];
     const chargeElement = elements[0];
     if (!chargeElement) continue;
     const current = elementCurrent(chargeElement, sample.potentials);
-    const updated = dynamicState(part, state, intervalVoltage, current, seconds);
+    const updated = dynamicState(part, state, terminals, sample.potentials, current, seconds);
     if (updated) {
       next.set(part, updated);
       const scale = Math.min(1, seconds / previewSeconds);
       if (Math.abs(updated.voltage - state.voltage) > 1e-6 * scale ||
-          Math.abs(updated.value - state.value) > 1e-6 * scale || Math.abs(updated.current - state.current) > 1e-3 * scale) transientActive = true;
+          Math.abs(updated.value - state.value) > 1e-6 * scale || Math.abs(updated.current - state.current) > 1e-3 * scale ||
+          (updated.switchTime ?? 0) > 0) transientActive = true;
     }
   }
 
@@ -203,10 +233,12 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
     nodeVoltages.set(strip, sample.potentials[node] - sample.potentials[reference === 'supply' ? low : reference]);
   }
   const power: SupplyReadback = {
-    mode: !settings.enabled ? 'Off' : limited ? 'CC' : 'CV',
+    mode: settings.enabled ? mode : 'Off',
     voltage: sample.voltage,
-    current: shorted ? settings.currentLimit : sample.current,
-    shorted, nodeVoltages, nodeReferences, branchCurrents, pinCurrents, transientActive,
+    current: shorted ? settings.currentLimit : mode === 'EXT' ? 0 : Math.max(0, sample.current),
+    shorted, converged: sample.converged, nodeVoltages, nodeReferences,
+    branchCurrents: sample.converged ? branchCurrents : new Map(),
+    pinCurrents: sample.converged ? pinCurrents : new Map(), transientActive,
   };
   return { power, next };
 }
@@ -215,14 +247,15 @@ function acceptStep(board: Breadboard, states: States): void {
   for (const [part, state] of states) board.setState(part, state);
 }
 
-export function readSupply(board: Breadboard, settings: SupplySettings, elapsedSeconds?: number): SupplyReadback {
-  const step = solveStep(board, settings, elapsedSeconds ?? previewSeconds);
-  if (elapsedSeconds !== undefined) acceptStep(board, step.next);
+export function readSupply(board: Breadboard, settings: SupplySettings, elapsedSeconds?: number, probe?: VoltageProbe): SupplyReadback {
+  const step = solveStep(board, settings, elapsedSeconds ?? previewSeconds, undefined, probe);
+  if (elapsedSeconds !== undefined && step.power.converged) acceptStep(board, step.next);
   return step.power;
 }
 
 export function advanceSupply(board: Breadboard, settings: SupplySettings, power: SupplyReadback, duration: number,
-  suggestedStep: number, onStep: (sample: SupplyReadback, seconds: number) => void = () => {}, budgetMs = Infinity) {
+  suggestedStep: number, onStep: (sample: SupplyReadback, seconds: number) => void = () => {}, budgetMs = Infinity,
+  probe?: VoltageProbe) {
   let remaining = duration;
   const started = performance.now();
   // Compare one implicit step with two half steps, retaining the more
@@ -230,16 +263,25 @@ export function advanceSupply(board: Breadboard, settings: SupplySettings, power
   for (let attempt = 0; attempt < 96 && remaining > 0 && power.transientActive; attempt++) {
     if (attempt > 0 && performance.now() - started > budgetMs) break;
     const seconds = Math.min(remaining, suggestedStep);
-    const coarse = solveStep(board, settings, seconds);
-    const middle = solveStep(board, settings, seconds / 2);
-    const fine = solveStep(board, settings, seconds / 2, middle.next);
+    const coarse = solveStep(board, settings, seconds, undefined, probe, power);
+    const middle = solveStep(board, settings, seconds / 2, undefined, probe, power);
+    const fine = solveStep(board, settings, seconds / 2, middle.next, probe, middle.power);
+    if (!coarse.power.converged || !middle.power.converged || !fine.power.converged) {
+      if (seconds > minimumStep) {
+        suggestedStep = Math.max(minimumStep, seconds / 2);
+        continue;
+      }
+      power = { ...fine.power, converged: false, transientActive: false };
+      break;
+    }
     let error = 0;
     for (const [part, state] of fine.next) {
       const other = coarse.next.get(part)!;
       const chargeError = Math.abs(state.voltage - other.voltage) / (0.002 + 0.002 * Math.abs(state.voltage));
       const edgeStep = part.kind === 'timer' ? 2e-6 : part.kind === 'relay' ? 2e-5 : undefined;
       const stateError = Math.abs(state.value - other.value) / (edgeStep ? 0.5 : 0.002);
-      error = Math.max(error, chargeError, stateError);
+      const delayError = Math.abs((state.switchTime ?? 0) - (other.switchTime ?? 0)) / 50e-6;
+      error = Math.max(error, chargeError, stateError, delayError);
       if (edgeStep && state.value !== middle.next.get(part)?.value) {
         // Resolve the edge before the switched output feeds another component.
         error = Math.max(error, seconds / edgeStep);

@@ -123,6 +123,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     }
     repairStatus.textContent = result === 'off' ? tr('Turn on the power supply and try again.', 'Enciende la fuente y vuelve a probar.')
       : result === 'short' ? tr('Fix the short circuit before testing again.', 'Corrige el cortocircuito antes de volver a probar.')
+      : !power.converged ? tr('No stable reading. Check the wiring and try again.', 'Sin lectura estable. Revisa el cableado y vuelve a probar.')
+      : power.mode === 'EXT' ? tr('External voltage detected. Check the sources before testing again.', 'Hay voltaje externo. Revisa las fuentes antes de volver a probar.')
       : tr('The appliance still fails the test. Check the readings or open the hint.', 'El objeto aún falla la prueba. Revisa las mediciones o abre la pista.');
   }
 

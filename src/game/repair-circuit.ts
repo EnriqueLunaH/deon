@@ -53,6 +53,7 @@ export function createRepairCircuit(kind: RepairKind, layout: BreadboardLayout) 
 export function checkRepair(kind: RepairKind, board: Breadboard, power: SupplyReadback): 'off' | 'short' | 'fault' | 'pass' {
   if (power.mode === 'Off') return 'off';
   if (power.shorted) return 'short';
+  if (!power.converged || power.mode === 'EXT') return 'fault';
   const expected = itemKey(repairDetails[kind].item);
   for (const part of board.parts) {
     if (itemKey(part) !== expected) continue;

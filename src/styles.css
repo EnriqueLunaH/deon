@@ -160,7 +160,7 @@ main:has(#breadboard-panel[open]) #use-breadboard {
   color: #dfe8e3;
 }
 
-#supply-mode[data-mode="CC"] { color: #ffce83; }
+#supply-mode[data-mode="CC"], #supply-mode[data-mode="EXT"] { color: #ffce83; }
 
 .supply-controls { margin: 0.55rem 0; }
 

@@ -2,9 +2,9 @@ export interface CircuitElement {
   readonly from: number;
   readonly to: number;
   readonly conductance: number; // mA/V
-  readonly control?: readonly [number, number];
   readonly knee?: number;
   readonly historyVoltage?: number;
+  readonly continuation?: true;
   readonly law?: (potentials: Float64Array, smoothing: number) => {
     current: number;
     derivatives: readonly (readonly [node: number, slope: number])[];
@@ -18,9 +18,7 @@ export function elementCurrent(element: CircuitElement, potentials: Float64Array
 }
 
 function voltageAcross(element: CircuitElement, potentials: Float64Array): number {
-  const from = element.control?.[0] ?? element.from;
-  const to = element.control?.[1] ?? element.to;
-  return potentials[from] - potentials[to] - (element.knee ?? element.historyVoltage ?? 0);
+  return potentials[element.from] - potentials[element.to] - (element.knee ?? element.historyVoltage ?? 0);
 }
 
 function solveLinear(matrix: Float64Array[], rhs: Float64Array): Float64Array | undefined {
@@ -47,7 +45,7 @@ function solveLinear(matrix: Float64Array[], rhs: Float64Array): Float64Array | 
 }
 
 export function solveCircuit(elements: readonly CircuitElement[], nodeCount: number,
-  fixed: ReadonlyMap<number, number>, initial?: Float64Array): Float64Array {
+  fixed: ReadonlyMap<number, number>, initial?: Float64Array): { potentials: Float64Array; converged: boolean } {
   let voltages = initial?.slice() ?? new Float64Array(nodeCount);
   for (const [node, voltage] of fixed) voltages[node] = voltage;
   const unknown = new Int32Array(nodeCount).fill(-1);
@@ -55,7 +53,7 @@ export function solveCircuit(elements: readonly CircuitElement[], nodeCount: num
   for (let node = 0; node < nodeCount; node++) {
     if (!fixed.has(node)) unknown[node] = size++;
   }
-  if (!size) return voltages;
+  if (!size) return { potentials: voltages, converged: true };
 
   function evaluate(values: Float64Array, smoothing: number, jacobian?: Float64Array[]): Float64Array {
     const residual = new Float64Array(size);
@@ -91,12 +89,12 @@ export function solveCircuit(elements: readonly CircuitElement[], nodeCount: num
       if (from >= 0) residual[from] += current;
       if (to >= 0) residual[to] -= current;
       if (!jacobian) continue;
-      const controlFrom = unknown[element.control?.[0] ?? element.from];
-      const controlTo = unknown[element.control?.[1] ?? element.to];
-      if (from >= 0 && controlFrom >= 0) jacobian[from][controlFrom] += slope;
-      if (from >= 0 && controlTo >= 0) jacobian[from][controlTo] -= slope;
-      if (to >= 0 && controlFrom >= 0) jacobian[to][controlFrom] -= slope;
-      if (to >= 0 && controlTo >= 0) jacobian[to][controlTo] += slope;
+      if (from >= 0) jacobian[from][from] += slope;
+      if (to >= 0) jacobian[to][to] += slope;
+      if (from >= 0 && to >= 0) {
+        jacobian[from][to] -= slope;
+        jacobian[to][from] -= slope;
+      }
     }
     return residual;
   }
@@ -104,7 +102,7 @@ export function solveCircuit(elements: readonly CircuitElement[], nodeCount: num
   const norm = (values: Float64Array) => values.reduce((sum, value) => sum + value * value, 0);
   // Smooth the junction knees for the Newton iteration, then tighten the
   // approximation. Report currents from the piecewise model itself.
-  const stages = elements.some(element => element.knee !== undefined) ? [0.02, 0.001, 0.000001] : [0.000001];
+  const stages = elements.some(element => element.knee !== undefined || element.continuation) ? [0.02, 0.001, 0.000001] : [0.000001];
   for (const smoothing of stages) {
     for (let iteration = 0; iteration < 36; iteration++) {
       const jacobian = Array.from({ length: size }, () => new Float64Array(size));
@@ -124,5 +122,7 @@ export function solveCircuit(elements: readonly CircuitElement[], nodeCount: num
       if (!accepted) break;
     }
   }
-  return voltages;
+  // Verify the final operating point meets KCL, even if a Newton stage exited early.
+  const converged = evaluate(voltages, 1e-6).every(residual => Math.abs(residual) <= 1e-5);
+  return { potentials: voltages, converged };
 }
