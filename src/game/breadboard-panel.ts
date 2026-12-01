@@ -14,7 +14,7 @@ import { mountTerminalDrag, type TerminalMove } from './terminal-drag';
 import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
 import { loadActiveBreadboard, loadWorkbench, saveActiveBreadboard, saveWorkbench } from './workbench-save';
 
-type Tool = PlaceableItem['kind'] | 'probe' | 'voltage' | 'dc';
+type Tool = 'place' | 'probe' | 'voltage' | 'dc';
 type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments' | 'repair';
 type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
@@ -46,13 +46,13 @@ function describePart(part: BoardPart, placed = false): string {
 
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement,
   onCircuitChange: (board: Breadboard, power: SupplyReadback, setVoltage: number) => void,
-  onEquipmentChange: () => void, onControlsRequested: () => void) {
+  onEquipmentChange: (item?: PlaceableItem) => void, onControlsRequested: () => void) {
   const workbenches = new Map(breadboardIds.map(id => {
     const workbench = loadWorkbench(breadboardLayouts[id]);
     return [id, { ...workbench, history: [] as UndoAction[] }];
   }));
   let { board, settings, history } = workbenches.get(loadActiveBreadboard())!;
-  let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped: PlaceableItem; controls: ControlsView } | undefined;
+  let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped?: PlaceableItem; controls: ControlsView } | undefined;
   let power = readSupply(board, settings);
   let litBoard: Breadboard | undefined;
   let litLeds = new Set<Led>();
@@ -102,9 +102,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   spectrumCanvas.hidden = true;
   socketGrid.append(face, partsCanvas, spectrumCanvas);
 
-  let tool: Tool = 'jumper';
+  let tool: Tool = 'place';
   let controls: ControlsView = 'tools';
-  let equipped: PlaceableItem = { kind: 'jumper', color: 'red' };
+  let equipped: PlaceableItem | undefined;
   let selecting = false;
   let markedContacts = new Set<Contact>();
   let first: Contact | undefined;
@@ -257,7 +257,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
           picked.includes(contact) || selectedContacts.includes(contact);
         const installed = occupied.get(contact);
         button.classList.toggle('is-connected', connected?.has(contact.strip) ?? false);
-        const available = !installed && !selecting && !selectedTerminal && tool === equipped.kind && (isDip8(equipped)
+        const available = !installed && !selecting && !selectedTerminal && tool === 'place' && equipped && (isDip8(equipped)
           ? Boolean(dipFootprint(contact))
           : picked.length > 0 && equipped.kind !== 'jumper' && placementFits(equipped, [...picked, contact], board.layout));
         const moveAvailable = terminalMove && !installed && terminalMove.part.kind !== 'jumper' &&
@@ -311,12 +311,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const undoLabel = last ? tr(`Undo ${last.label}`, `Deshacer · ${last.label}`) : tr('Undo', 'Deshacer');
     undo.setAttribute('aria-label', undoLabel);
     undo.title = `${undoLabel} (Ctrl+Z / Cmd+Z)`;
+    const parts = equipped ? [...board.parts, equipped] : board.parts;
     const hasSensors = environment.render({
-      lux: (equipped.kind === 'sensor' && equipped.sensor === 'light') ||
-        board.parts.some(part => part.kind === 'sensor' && part.sensor === 'light'),
-      celsius: [equipped, ...board.parts].some(part => part.kind === 'led' || part.kind === 'rgb-led' ||
+      lux: parts.some(part => part.kind === 'sensor' && part.sensor === 'light'),
+      celsius: parts.some(part => part.kind === 'led' || part.kind === 'rgb-led' ||
         part.kind === 'diode' || part.kind === 'transistor' || (part.kind === 'sensor' && part.sensor === 'temperature')),
-      soilMoisture: equipped.kind === 'soil-sensor' || board.parts.some(part => part.kind === 'soil-sensor'),
+      soilMoisture: parts.some(part => part.kind === 'soil-sensor'),
     });
     adjustmentsTab.hidden = partControl.hidden && !hasSensors;
     if (controls === 'adjustments' && adjustmentsTab.hidden) {
@@ -643,7 +643,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     clearSelection();
     selectedTarget = target;
     if (!target) {
-      render(selectionPrompt);
+      render(selecting ? selectionPrompt : toolPrompt());
       return;
     }
     const description = 'part' in target ? describePart(target.part)
@@ -791,6 +791,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       selectTarget(target);
       return;
     }
+    if (!equipped) {
+      selectTarget(undefined);
+      return;
+    }
     const roles = terminalRoles(equipped);
     const previous = picked.indexOf(contact);
     if (previous >= 0) {
@@ -808,7 +812,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       picked.push(contact);
       selectedTarget = undefined;
       audio.play('pin');
-      render(tr(`${contactLabel(contact)} selected for the ${role}. Choose a ${tool === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[picked.length]}.`, `${contactLabel(contact)} seleccionado para ${role}. Elige un contacto ${tool === 'jumper' ? 'libre' : 'resaltado'} para ${roles[picked.length]}.`));
+      render(tr(`${contactLabel(contact)} selected for the ${role}. Choose a ${equipped.kind === 'jumper' ? 'free' : 'highlighted'} contact for the ${roles[picked.length]}.`, `${contactLabel(contact)} seleccionado para ${role}. Elige un contacto ${equipped.kind === 'jumper' ? 'libre' : 'resaltado'} para ${roles[picked.length]}.`));
       return;
     }
     const part = createPart(equipped, pins);
@@ -854,7 +858,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       case 'probe': return tr('Choose a contact for the first probe.', 'Elige un contacto para la primera punta.');
       case 'voltage': return tr('Choose a contact for the red probe (+), then one for the black probe (−).', 'Elige un contacto para la punta roja (+) y luego uno para la punta negra (−).');
       case 'dc': return tr('Select a contact to read voltage or the connected component’s current.', 'Selecciona un contacto para medir su voltaje o la corriente de la pieza conectada.');
-      default: return placementPrompt(equipped);
+      case 'place': return equipped ? placementPrompt(equipped)
+        : tr('Choose a part from the inventory (I).', 'Elige una pieza del inventario (I).');
     }
   }
 
@@ -864,7 +869,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     clearSelection();
     markedContacts.clear();
     render(toolPrompt());
-    onEquipmentChange();
+    onEquipmentChange(equipped);
   }
 
   probe.addEventListener('click', () => setTool('probe'));
@@ -965,7 +970,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   buildBoard();
   updateLedFeedback();
   onCircuitChange(board, power, settings.voltage);
-  setTool('jumper');
+  setTool('place');
 
   function switchBoard(next: { board: Breadboard; settings: SupplySettings; history: UndoAction[] }): void {
     pushbuttons.releaseAll();
@@ -984,7 +989,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       switchBoard(workbenches.get(id)!);
       const saved = saveActiveBreadboard(id);
       refreshCircuit(tr(`The ${id}-point breadboard is on the worktable.${saved ? '' : ' This browser could not save the selection.'}`, `La protoboard de ${id} puntos está en la mesa.${saved ? '' : ' El navegador no pudo guardar la selección.'}`), 'board');
-      onEquipmentChange();
+      onEquipmentChange(equipped);
     }
     if (dialog.open) focusSocket?.focus({ preventScroll: true });
   }
@@ -1014,10 +1019,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       if (practice) return;
       practice = { board, settings, history, equipped, controls };
       switchBoard(circuit);
-      equipped = { kind: 'jumper', color: 'red' };
       controls = 'repair';
       refreshCircuit();
-      setTool(equipped.kind);
+      setTool('place');
     },
     leaveRepair() {
       if (!practice) return;
@@ -1026,11 +1030,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       controls = practice.controls;
       practice = undefined;
       refreshCircuit();
-      setTool(equipped.kind);
+      setTool('place');
     },
     isEquipped(item: InventoryItem) {
       if (item.kind === 'breadboard') return board.layout.id === item.model;
-      return tool === item.kind && itemKey(item) === itemKey(equipped);
+      return equipped !== undefined && itemKey(item) === itemKey(equipped);
     },
     equip(item: InventoryItem) {
       if (item.kind === 'breadboard') {
@@ -1042,9 +1046,18 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         return;
       }
       equipped = item;
-      setTool(item.kind);
+      setTool('place');
       audio.play(pickupCues[item.kind] ?? 'pickPart');
       focusEquipment(item);
+    },
+    clearHand() {
+      if (!equipped) return;
+      equipped = undefined;
+      if (tool === 'place' && !selecting && !selectedTerminal) setTool('place');
+      else {
+        render();
+        onEquipmentChange(equipped);
+      }
     },
     focusPowerSupply,
   };

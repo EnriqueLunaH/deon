@@ -5,13 +5,14 @@ import { tr } from './locale';
 
 export function mountInventoryPanel(dialog: HTMLDialogElement,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void,
-  isAvailable = (_item: InventoryItem) => true) {
+  isAvailable: (item: InventoryItem) => boolean, clearHand: () => void) {
   const ledger = dialog.querySelector<HTMLElement>('#inventory-items')!;
   const category = dialog.querySelector<HTMLSelectElement>('#inventory-category')!;
   const previous = dialog.querySelector<HTMLButtonElement>('#inventory-previous')!;
   const next = dialog.querySelector<HTMLButtonElement>('#inventory-next')!;
   const page = dialog.querySelector<HTMLOutputElement>('#inventory-page')!;
   const equipped = dialog.querySelector<HTMLOutputElement>('#inventory-equipped-name')!;
+  const clearButton = dialog.querySelector<HTMLButtonElement>('#inventory-clear-hand')!;
   const handArt = dialog.querySelector<HTMLCanvasElement>('.inventory-hand-art')!;
   const handContext = handArt.getContext('2d')!;
   for (const { id, title, esTitle } of inventoryCategories) {
@@ -41,7 +42,7 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
   });
 
   function render(): void {
-    let equippedName = tr('Choose a part', 'Elige una pieza');
+    let equippedName = tr('Empty hand', 'Mano vacía');
     let equippedArt: HTMLCanvasElement | undefined;
     for (const { item, name, button, illustration } of entries) {
       const selected = isSelected(item);
@@ -52,8 +53,10 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
         equippedArt = illustration;
       }
     }
+    clearButton.hidden = !equippedArt;
     if (equipped.value === equippedName) return;
     equipped.value = equippedName;
+    equipped.title = equippedName;
     handArt.hidden = !equippedArt;
     handContext.clearRect(0, 0, handArt.width, handArt.height);
     if (equippedArt) handContext.drawImage(equippedArt, 0, 0, handArt.width, handArt.height);
@@ -97,6 +100,10 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
   category.addEventListener('change', () => {
     firstItem = 0;
     showPage();
+  });
+  clearButton.addEventListener('click', () => {
+    clearHand();
+    category.focus({ preventScroll: true });
   });
   previous.addEventListener('click', () => {
     firstItem = Math.max(0, firstItem - pageSize);

@@ -45,10 +45,11 @@ Choose **Breadboards** and select a model to put it on the worktable.
 - **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)
 - **840-point** has 64 columns and four 50-contact power rails, each split into two independent 25-contact halves. Bridge the halves with a jumper when you want power on both. [K&H RH-21](https://www.kandh.com.tw/uploadfiles/592/Products/Electronic-Training-Equipment-and-Breadboard-Accessories/Breadboard-Accessories-EN/_en_rh-series-kh-102_11501.pdf)
 
-Choose a component in the inventory to equip it, then select free contacts
-for the indicated terminals. Highlights show the contacts within reach. You can
-use the same component again wherever it fits on the board. Select a terminal
-of a placed part and choose **Delete** to remove it.
+You start with an empty hand. Equip a component in the inventory to see it
+in first person, or use **Put away** to empty your hand. At the workbench,
+select free contacts for the indicated terminals. Highlights show the contacts
+within reach. You can use the same component again wherever it fits on the
+board. Select a terminal of a placed part and choose **Delete** to remove it.
 
 - **1N4148 diode.** Place the anode first and the banded cathode second. The model includes a current-dependent forward drop, series resistance and reverse leakage. The temperature slider changes the silicon junction curves. The red LED uses a 1.9 V reference at 10 mA and 25 °C. [Nexperia 1N4148 datasheet](https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf) · [Kingbright WP7113ID datasheet](https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf)
 - **100 µF and 1000 µF capacitors.** Place the positive terminal before the striped negative terminal. Put 1000 µF in series with 1 kΩ for a one-second RC time constant. Use **V⎓** across the capacitor to watch it charge or discharge. [Texas Instruments on RC circuits](https://www.ti.com/content/dam/videos/external-videos/en-us/4/3816841626001/6119035031001.mp4/subassets/passive_components_and_circuits_2.pdf)

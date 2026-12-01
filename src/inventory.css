@@ -283,6 +283,19 @@
   background: var(--art-paper);
 }
 
+.inventory-held-label { min-width: 0; flex: 1; }
+
+#inventory-clear-hand {
+  flex: none;
+  min-height: 1.75rem;
+  padding: 0.2rem 0.36rem;
+  border: 1px solid #a37a50;
+  border-radius: 0.32rem;
+  background: #fff3d6;
+  color: var(--ink);
+  cursor: pointer;
+}
+
 .inventory-equipped span {
   display: block;
   color: #6b4a33;
@@ -298,6 +311,16 @@
   font-weight: 850;
   line-height: 1.17;
   overflow-wrap: anywhere;
+}
+
+@container inventory (max-width: 16rem) {
+  .inventory-hand-art { display: none; }
+  .inventory-held-label output {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
 
 #workbench-layout > #inventory-panel {

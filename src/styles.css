@@ -24,6 +24,27 @@ main, #game {
 
 #game:active { cursor: grabbing; }
 
+main:has(:is(#breadboard-panel, #inventory-panel)[open]) #held-item { visibility: hidden; }
+
+#held-item {
+  position: fixed;
+  inset: auto max(0.7rem, 3vw, env(safe-area-inset-right))
+    max(0.9rem, 3dvh, env(safe-area-inset-bottom)) auto;
+  width: clamp(8rem, 27vmin, 19rem);
+  pointer-events: none;
+  filter: drop-shadow(0 0.48rem 0.35rem #15221bb8);
+}
+
+#held-item canvas { display: block; width: 100%; height: auto; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #held-item:not([hidden]) { animation: held-item-float 2.8s ease-in-out infinite; }
+}
+
+@keyframes held-item-float {
+  50% { transform: translateY(-0.36rem) rotate(-1.4deg); }
+}
+
 main:has(#breadboard-panel[open]) #use-breadboard {
   visibility: hidden;
 }

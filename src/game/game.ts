@@ -4,6 +4,8 @@ import { createFaceCanvas, drawBreadboardParts } from './breadboard-face';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity, parkTablePosition } from './city';
 import { createDayNight } from './day-night';
+import { createInventoryArt } from './inventory-art';
+import type { PlaceableItem } from './inventory';
 import { mountInventoryMotion } from './inventory-motion';
 import { mountInventoryPanel } from './inventory-panel';
 import { tr } from './locale';
@@ -41,6 +43,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
   const inventoryMotion = mountInventoryMotion(inventoryDialog);
   const inventoryHome = inventoryDialog.parentElement!;
+  const heldItem = document.querySelector<HTMLElement>('#held-item')!;
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
   const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const repairStatus = repairPanel.querySelector<HTMLElement>('#repair-test-status')!;
@@ -52,6 +55,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   let repairCircuit: ({ kind: RepairKind } & Parameters<ReturnType<typeof mountBreadboardPanel>['enterRepair']>[0]) | undefined;
   let repairTestDeadline: number | undefined;
   let refreshInventory = () => {};
+  let displayedItem: PlaceableItem | undefined;
   const workbench = mountBreadboardPanel(dialog, face, (board, power, setVoltage) => {
     if (dialog.hasAttribute('data-repair')) return;
     if (updateBoardLayout(board.layout)) {
@@ -65,7 +69,15 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     powerSupply.update(power, board.leads, setVoltage, board.layout);
     boardTexture.needsUpdate = true;
     needsRender = true;
-  }, () => refreshInventory(), () => {
+  }, item => {
+    if (item !== displayedItem) {
+      displayedItem = item;
+      heldItem.hidden = !item;
+      if (item) heldItem.replaceChildren(createInventoryArt(item));
+      else heldItem.replaceChildren();
+    }
+    refreshInventory();
+  }, () => {
     if (!wideWorkbench.matches && inventoryDialog.open && inventoryDialog.parentElement === workbenchLayout) {
       inventoryMotion.finishClose();
     }
@@ -74,7 +86,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const docked = dialog.open && inventoryDialog.parentElement === workbenchLayout;
     workbench.equip(item);
     if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
-  }, item => !workbench.atRepair || item.kind !== 'breadboard' || workbench.layout.id === item.model);
+  }, item => !workbench.atRepair || item.kind !== 'breadboard' || workbench.layout.id === item.model, workbench.clearHand);
   refreshInventory = inventoryView.render;
   const nearTable = () => Math.hypot(camera.position.x - parkTablePosition.x,
     camera.position.z - parkTablePosition.z) <= 3.5;
