@@ -319,7 +319,7 @@ main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem,
   background: #e5ebe3;
 }
 
-.supply-toolbar, .supply-actions, .supply-readback, .supply-controls, .supply-leads {
+.supply-toolbar, .supply-actions, .supply-readback, .supply-controls:not([hidden]), .supply-leads:not([hidden]) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -327,6 +327,24 @@ main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem,
 }
 
 .supply-toolbar, .supply-actions { gap: 0.4rem; }
+
+.bench-selectors:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+  margin-block-end: 0.3rem;
+}
+
+.bench-selectors select {
+  min-width: 0;
+  width: 100%;
+  padding: 0.24rem;
+  border: 1px solid #a4b7aa;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: inherit;
+  font: 650 0.8rem system-ui, sans-serif;
+}
 
 #supply-toggle[aria-expanded="true"], #supply-output[data-enabled] {
   border-color: #2a514f;

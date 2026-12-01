@@ -24,15 +24,6 @@ export function loadActiveBreadboard(): BreadboardId {
   }
 }
 
-export function saveActiveBreadboard(id: BreadboardId): boolean {
-  try {
-    window.localStorage.setItem(activeBoardKey, id);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 interface SavedPart {
   item: string;
   pins: number[];
@@ -71,16 +62,22 @@ function validSetting(value: unknown, min: number, max: number): number | undefi
 }
 
 export function loadWorkbench(layout: BreadboardLayout): { board: Breadboard; settings: SupplySettings } {
-  const board = new Breadboard(layout);
-  const settings = { ...defaultSupplySettings };
-  let saved: Record<string, unknown> | undefined;
+  return restoreWorkbench(layout, legacyWorkbench(layout.id));
+}
+
+export function legacyWorkbench(id: BreadboardId): unknown {
   try {
-    const raw = window.localStorage.getItem(storageKey(layout.id));
-    if (raw !== null) saved = record(JSON.parse(raw));
+    return JSON.parse(window.localStorage.getItem(storageKey(id)) ?? 'null');
   } catch {
-    return { board, settings };
+    return null;
   }
-  if (saved?.version !== version) return { board, settings };
+}
+
+export function restoreWorkbench(layout: BreadboardLayout, value: unknown) {
+  const board = new Breadboard(layout);
+  const saved = record(value);
+  if (saved?.version !== version) return { board, settings: { ...defaultSupplySettings } };
+  const settings = restoreSupplySettings(saved.supply);
 
   if (Array.isArray(saved.parts)) {
     for (const value of saved.parts) {
@@ -94,13 +91,6 @@ export function loadWorkbench(layout: BreadboardLayout): { board: Breadboard; se
   const leads = record(saved.leads);
   board.connectLead('positive', contactAt(layout.contacts, leads?.positive));
   board.connectLead('negative', contactAt(layout.contacts, leads?.negative));
-
-  const supply = record(saved.supply);
-  const voltage = validSetting(supply?.voltage, voltageRange.min, voltageRange.max);
-  const currentLimit = validSetting(supply?.currentLimit, currentLimitRange.min, currentLimitRange.max);
-  settings.voltage = voltage ?? settings.voltage;
-  settings.currentLimit = currentLimit ?? settings.currentLimit;
-  settings.enabled = supply?.enabled === true && voltage !== undefined && currentLimit !== undefined;
   const environment = record(saved.environment);
   for (const key of environmentKeys) {
     const range = environmentRanges[key];
@@ -109,22 +99,38 @@ export function loadWorkbench(layout: BreadboardLayout): { board: Breadboard; se
   return { board, settings };
 }
 
-export function saveWorkbench(board: Breadboard, settings: SupplySettings): boolean {
+export function restoreSupplySettings(value: unknown): SupplySettings {
+  const settings = { ...defaultSupplySettings };
+  const supply = record(value);
+  const voltage = validSetting(supply?.voltage, voltageRange.min, voltageRange.max);
+  const currentLimit = validSetting(supply?.currentLimit, currentLimitRange.min, currentLimitRange.max);
+  settings.voltage = voltage ?? settings.voltage;
+  settings.currentLimit = currentLimit ?? settings.currentLimit;
+  settings.enabled = supply?.enabled === true && voltage !== undefined && currentLimit !== undefined;
+  return settings;
+}
+
+export function encodeWorkbench(board: Breadboard, settings: SupplySettings) {
   const contactIds = new Map(board.layout.contacts.map((contact, index) => [contact, index]));
   const parts: SavedPart[] = [];
   for (const part of board.parts) {
     const pins = partContacts(part).map(pin => contactIds.get(pin));
-    if (!pins.every((pin): pin is number => pin !== undefined)) return false;
+    if (!pins.every((pin): pin is number => pin !== undefined)) return;
     parts.push({ item: itemKey(part), pins, position: isAdjustable(part) ? board.position(part) : undefined });
   }
-  const { positive, negative } = board.leads;
+  const encodeLeads = ({ positive, negative }: Breadboard['leads']) => ({
+    positive: positive && contactIds.get(positive), negative: negative && contactIds.get(negative),
+  });
   const data: WorkbenchSave = {
     version, parts, supply: settings, environment: board.environment,
-    leads: {
-      positive: positive && contactIds.get(positive),
-      negative: negative && contactIds.get(negative),
-    },
+    leads: encodeLeads(board.leads),
   };
+  return data;
+}
+
+export function saveWorkbench(board: Breadboard, settings: SupplySettings): boolean {
+  const data = encodeWorkbench(board, settings);
+  if (!data) return false;
   try {
     window.localStorage.setItem(storageKey(board.layout.id), JSON.stringify(data));
     return true;

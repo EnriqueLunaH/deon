@@ -47,8 +47,8 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     for (const { item, name, button, illustration } of entries) {
       const selected = isSelected(item);
       button.disabled = !isAvailable(item);
-      if (item.kind !== 'supply') button.setAttribute('aria-pressed', String(selected));
-      if (selected && item.kind !== 'breadboard') {
+      button.setAttribute('aria-pressed', String(selected));
+      if (selected) {
         equippedName = name;
         equippedArt = illustration;
       }

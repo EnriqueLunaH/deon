@@ -12,6 +12,7 @@ const { inventoryGroups, inventoryItems, itemKey } = await server.ssrLoadModule(
 const { inventoryCategories, inventoryCategory } = await server.ssrLoadModule('/src/game/inventory-categories.ts');
 const { motorRpm, pumpFlow } = await server.ssrLoadModule('/src/game/component-models.ts');
 const { loadWorkbench, saveWorkbench } = await server.ssrLoadModule('/src/game/workbench-save.ts');
+const { createBenchLayout } = await server.ssrLoadModule('/src/game/bench-layout.ts');
 const { checkCircuit } = await server.ssrLoadModule('/src/game/circuit-diagnostics.ts');
 const { checkRepair, createRepairCircuit, repairKinds } = await server.ssrLoadModule('/src/game/repair-circuit.ts');
 const { createRepairNavigation } = await server.ssrLoadModule('/src/game/repair-navigation.ts');
@@ -241,6 +242,29 @@ test('batteries independently power a load with the modeled internal resistance'
     near(voltage(board, power, 'A1', 'A3'), emf * 220 / (220 + resistance));
     near(-power.pinCurrents.get(battery)[0], 1000 * emf / (220 + resistance));
   }
+});
+
+test('a battery linked from the mat powers the board through its leads', () => {
+  const board = new Breadboard();
+  const load = place(board, { kind: 'resistor', ohms: 220 }, 'B1', 'B3');
+  const settings = { ...on, voltage: 8.4, currentLimit: 1 };
+  const read = () => readSupply(board, settings, undefined, undefined, 1.1);
+  connectSupply(board, 'A1', 'A3');
+  let power = read();
+  const expected = 8400 / 221.1;
+  near(power.current, expected);
+  near(power.branchCurrents.get(load), expected);
+  near(voltage(board, power, 'A1', 'A3'), expected * 220 / 1000);
+  assert.ok(readConductorCurrents(board, power).conductors.some(edge => edge.milliamps > 1));
+
+  board.connectLead('negative');
+  power = read();
+  near(power.current, 0);
+  near(power.branchCurrents.get(load), 0);
+  board.connectLead('negative', contact(board, 'C1'));
+  power = read();
+  assert.equal(power.shorted, true);
+  near(power.current, 8400 / 1.1);
 });
 
 test('external voltage leaves the protected bench source open and preserves battery load voltage', () => {
@@ -540,6 +564,44 @@ test('saves and loads repeated components beyond the former stock limits', () =>
     const loaded = loadWorkbench(board.layout).board;
     assert.equal(loaded.parts.filter(part => part.kind === 'jumper').length, 65);
     assert.equal(loaded.parts.filter(part => part.kind === 'battery').length, 2);
+  } finally {
+    delete globalThis.window;
+  }
+});
+
+test('migrates a circuit and preserves exclusive source links for identical boards', () => {
+  const records = new Map();
+  globalThis.window = { localStorage: {
+    getItem: key => records.get(key) ?? null,
+    setItem: (key, value) => records.set(key, value),
+  } };
+  try {
+    const old = new Breadboard();
+    const resistor = { kind: 'resistor', ohms: 220 };
+    place(old, resistor, 'B1', 'B3');
+    connectSupply(old, 'A1', 'A3');
+    assert.ok(saveWorkbench(old, on));
+
+    const bench = createBenchLayout();
+    const first = bench.activeBoard;
+    const second = bench.add(first.item, { x: -0.5, z: 0.2 });
+    const battery = bench.add({ kind: 'battery', pack: '2aa' }, { x: -0.5, z: -0.2 });
+    assert.equal(first.board.parts.length, 1);
+    assert.equal(second.board.parts.length, 0);
+    assert.equal(bench.link(second, bench.sourceFor(first)), false);
+    assert.ok(bench.link(second, battery));
+    connectSupply(second.board, 'A2', 'A4');
+    bench.activate(second);
+
+    const restored = createBenchLayout();
+    assert.equal(restored.activeBoard.id, second.id);
+    assert.deepEqual(restored.boards.map(entry => entry.board.parts.length), [1, 0]);
+    assert.deepEqual(restored.boards.map(entry => entry.board.leads.positive.label), ['A1', 'A2']);
+    assert.equal(restored.link(restored.boards[0], restored.sources[1]), false);
+    assert.ok(restored.link(restored.boards[1]));
+    assert.deepEqual(Object.values(restored.boards[1].board.leads).filter(Boolean), []);
+    assert.ok(restored.link(restored.boards[0], restored.sources[1]));
+    assert.equal(restored.boardFor(restored.sources[1]), restored.boards[0]);
   } finally {
     delete globalThis.window;
   }

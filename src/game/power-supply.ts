@@ -69,7 +69,7 @@ function reachable(roots: readonly number[], graph: Graph): Set<number> {
 }
 
 function solveStep(board: Breadboard, settings: SupplySettings, seconds: number, before?: States, probe?: VoltageProbe,
-  warm?: SupplyReadback) {
+  warm?: SupplyReadback, batteryOhms?: number) {
   const topology: Graph = new Map();
   const nodesByStrip = new Map<string, number>();
   let nodeCount = 0;
@@ -97,6 +97,12 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
     part.kind === 'motor' || part.kind === 'pump' || part.kind === 'relay' || part.kind === 'mosfet' ||
     (part.kind === 'buzzer' && part.drive === 'passive'));
   const elements = stamps.flatMap(stamp => stamp.elements).filter(element => element.from !== element.to);
+  const battery = settings.enabled && batteryOhms !== undefined
+    ? { from: high, to: low, conductance: 1000 / batteryOhms, historyVoltage: settings.voltage } : undefined;
+  if (battery && high !== low) {
+    elements.push(battery);
+    link(topology, high, low);
+  }
   let meterElement: CircuitElement | undefined;
   if (probe) {
     const from = nodeOf(probe.red), to = nodeOf(probe.black);
@@ -125,13 +131,15 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   }
 
   function measure(setpoint: number | undefined, initial?: Float64Array) {
-    if (settings.enabled) {
+    if (settings.enabled && !battery) {
       if (setpoint === undefined) fixed.delete(high);
       else fixed.set(high, setpoint);
     }
+    if (battery && high !== low) fixed.delete(high);
     const { potentials, converged } = solveCircuit(elements, nodeCount, fixed, initial);
     let current = 0;
-    if (settings.enabled && high !== low) {
+    if (battery) current = -elementCurrent(battery, potentials);
+    else if (settings.enabled && high !== low) {
       for (const element of elements) {
         if (element.from === high) current += elementCurrent(element, potentials);
         if (element.to === high) current -= elementCurrent(element, potentials);
@@ -144,6 +152,7 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   const setpoint = settings.enabled && !shorted ? settings.voltage : 0;
   function limitedSample(initial?: Float64Array) {
     let sample = measure(setpoint, initial);
+    if (battery) return { mode: 'CV' as const, sample };
     // This source has reverse protection. It cannot sink current to hold its setpoint.
     if (sample.current < -currentFloor) return { mode: 'EXT' as const, sample: measure(undefined, sample.potentials) };
     if (!shorted && sample.current > settings.currentLimit + currentFloor) {
@@ -235,7 +244,7 @@ function solveStep(board: Breadboard, settings: SupplySettings, seconds: number,
   const power: SupplyReadback = {
     mode: settings.enabled ? mode : 'Off',
     voltage: sample.voltage,
-    current: shorted ? settings.currentLimit : mode === 'EXT' ? 0 : Math.max(0, sample.current),
+    current: battery ? sample.current : shorted ? settings.currentLimit : mode === 'EXT' ? 0 : Math.max(0, sample.current),
     shorted, converged: sample.converged, nodeVoltages, nodeReferences,
     branchCurrents: sample.converged ? branchCurrents : new Map(),
     pinCurrents: sample.converged ? pinCurrents : new Map(), transientActive,
@@ -247,15 +256,16 @@ function acceptStep(board: Breadboard, states: States): void {
   for (const [part, state] of states) board.setState(part, state);
 }
 
-export function readSupply(board: Breadboard, settings: SupplySettings, elapsedSeconds?: number, probe?: VoltageProbe): SupplyReadback {
-  const step = solveStep(board, settings, elapsedSeconds ?? previewSeconds, undefined, probe);
+export function readSupply(board: Breadboard, settings: SupplySettings, elapsedSeconds?: number, probe?: VoltageProbe,
+  batteryOhms?: number): SupplyReadback {
+  const step = solveStep(board, settings, elapsedSeconds ?? previewSeconds, undefined, probe, undefined, batteryOhms);
   if (elapsedSeconds !== undefined && step.power.converged) acceptStep(board, step.next);
   return step.power;
 }
 
 export function advanceSupply(board: Breadboard, settings: SupplySettings, power: SupplyReadback, duration: number,
   suggestedStep: number, onStep: (sample: SupplyReadback, seconds: number) => void = () => {}, budgetMs = Infinity,
-  probe?: VoltageProbe) {
+  probe?: VoltageProbe, batteryOhms?: number) {
   let remaining = duration;
   const started = performance.now();
   // Compare one implicit step with two half steps, retaining the more
@@ -263,9 +273,9 @@ export function advanceSupply(board: Breadboard, settings: SupplySettings, power
   for (let attempt = 0; attempt < 96 && remaining > 0 && power.transientActive; attempt++) {
     if (attempt > 0 && performance.now() - started > budgetMs) break;
     const seconds = Math.min(remaining, suggestedStep);
-    const coarse = solveStep(board, settings, seconds, undefined, probe, power);
-    const middle = solveStep(board, settings, seconds / 2, undefined, probe, power);
-    const fine = solveStep(board, settings, seconds / 2, middle.next, probe, middle.power);
+    const coarse = solveStep(board, settings, seconds, undefined, probe, power, batteryOhms);
+    const middle = solveStep(board, settings, seconds / 2, undefined, probe, power, batteryOhms);
+    const fine = solveStep(board, settings, seconds / 2, middle.next, probe, middle.power, batteryOhms);
     if (!coarse.power.converged || !middle.power.converged || !fine.power.converged) {
       if (seconds > minimumStep) {
         suggestedStep = Math.max(minimumStep, seconds / 2);

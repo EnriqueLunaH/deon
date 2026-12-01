@@ -29,8 +29,9 @@ and lets you choose either language. Both languages use the same saved circuit.
 | Release the cursor | Escape |
 | Use the object at the center reticle | Left-click while looking around with the mouse |
 | Return home | R |
-| Use the breadboard near the table | E or **Use breadboard** |
-| Pick up or place the table or mat | G or the on-screen action |
+| Open the breadboard at the reticle, or resume the last board near the mat | E or **Use breadboard** |
+| Pick up or place the table, mat, or equipment | G or the on-screen action |
+| Cancel equipment placement | Q |
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
 
@@ -41,8 +42,8 @@ them restores mouse look if it was active. If you release the mouse with
 Use the stairs to reach the loft and the open front door to go outside.
 Aim at the worktable or striped mat and click or press **G** to pick it up.
 Aim at clear, level space and repeat the action to place it. The mat can go back on
-the tabletop. The table carries the breadboard and power supply with it,
-and the browser remembers where the furniture was last placed.
+the tabletop. The mat carries the equipment and wiring when it moves.
+The browser remembers where you left the furniture.
 
 The workbench fits the board to the available width and height. Press **I**
 to open the parts case beside the board on wider screens or below it in
@@ -51,7 +52,10 @@ The case contains jumpers, 5 mm LEDs, 220 Ω,
 330 Ω, 1 kΩ and 10 kΩ resistors, switches, diodes, capacitors, transistors,
 sensors, ICs, loads, batteries, breadboards, and the power supply.
 Choose a **Category** and use the page arrows to browse its parts.
-Choose **Breadboards** and select a model to put it on the worktable.
+Choose a model under **Breadboards**, or a supply or battery under **Power**.
+Aim at the mat. A green footprint shows where the equipment fits, and a red
+footprint marks an overlap or an edge. Press **G** or click to place it.
+You can place more than one copy of the same model.
 
 - **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)
 - **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)
@@ -79,7 +83,7 @@ transient step. Ceramic parts accept either polarity. The capacitance of a physi
 - Wire **VCC**, **GND**, and **AOUT** on either **soil moisture sensor**. Adjust **Soil moisture** in the breadboard panel and probe **AOUT** relative to **GND**. Output rises with moisture on the resistive probe and falls on the capacitive probe. The curves approximate uncalibrated modules. [DFRobot SEN0114](https://wiki.dfrobot.com/sen0114) · [DFRobot SEN0193](https://wiki.dfrobot.com/sen0193)
 - The **5 V submersible pump** models winding current, startup and back EMF. To start it from the bench supply, set 5 V and a current limit of about 800 mA. **DC readings** shows estimated flow with no lift or hose losses. Soil moisture is controlled by the slider. [DFRobot FIT0800 datasheet](https://www.mouser.com/pdfDocs/Product_Overview_DFRobot_FIT0800.pdf)
 - The **FQP30N06L N-channel MOSFET** includes a body diode and nominal gate-source, gate-drain and drain-source capacitances. The **5 V SPDT relay** has coil inductance and a delay between meeting the current threshold and changing the COM contact. Use the **NTE116 rectifier diode** for flyback across the pump or relay coil, with its banded cathode toward positive. [onsemi FQP30N06L](https://www.onsemi.com/download/data-sheet/pdf/fqp30n06l-d.pdf) · [Songle SRD](https://docs.baud-dance.com/assets/files/%E7%BB%A7%E7%94%B5%E5%99%A8SRD-5VDC-SL-C-70ce928566405a30bf507703caa472bf.pdf) · [NTE116 datasheet](https://www.rxelectronics.cz/datasheet/35/nte116.pdf)
-- The **9 V rechargeable battery with snap adapter** uses 8.4 V nominal. The **two rechargeable AA cells with holder** use 2.4 V nominal in series. Both assemblies include internal resistance and can power a circuit while the bench supply is off. [Energizer 9 V NiMH datasheet](https://energizer.com/wp-content/uploads/2023/12/nh22-175.pdf) · [Energizer AA NiMH datasheet](https://energizer.com/wp-content/uploads/2025/02/nh15-2300.pdf)
+- The **9 V rechargeable battery with snap adapter** uses 8.4 V nominal. The **two rechargeable AA cells with holder** use 2.4 V nominal in series. Both assemblies include internal resistance. Place one on the mat and link it as the board's power source. [Energizer 9 V NiMH datasheet](https://energizer.com/wp-content/uploads/2023/12/nh22-175.pdf) · [Energizer AA NiMH datasheet](https://energizer.com/wp-content/uploads/2025/02/nh15-2300.pdf)
 
 The models use reference values for nominal DC and selected transients. The
 comparison with a physical build depends on the component tolerances, the exact
@@ -103,8 +107,8 @@ Use **Undo** (Ctrl+Z or Cmd+Z) in the breadboard panel to step back through
 placements, removals, lead changes, and supply or sensor adjustments. A drag
 or a numeric edit is undone in one step.
 
-The browser automatically saves the active breadboard and each model's circuit,
-supply lead connections, supply settings, and sensor environment. Reload the
+The browser automatically saves the mat layout, the active breadboard, each
+board's circuit and sensor environment, and each source's settings and leads. Reload the
 game at the same address in the same browser to resume. Capacitors start
 discharged, momentary pushbuttons start released, and Undo starts a new
 history after a reload.
@@ -137,12 +141,16 @@ to turn an LED on while pressed, expand **Test an LED with a pushbutton**,
 choose the parts, and run the test. It simulates both switch positions
 using the configured supply setpoints and reports the LED current in each.
 
-Press **E** at the worktable to open the breadboard. The power supply strip
-shows the output and how many leads are connected. Turn the output on
-or off there, or open **Power supply** (**P**) to set the voltage,
-current limit, and lead connections while keeping your current tool.
-Clicking the supply in the scene also opens the settings and focuses
-the voltage knob. Drag the knob up or down, use the arrow keys for 0.1 V
+Aim at a board and press **E** or click to work on it. The board selector lets
+you switch plates from inside the editor. Choose a placed supply or battery in
+the source selector, then choose a contact for each lead. A board has one linked
+source and that source is reserved for that board. Choose **No linked source**
+to disconnect both leads and free it for another board.
+
+The power strip shows the output and how many leads are connected. Turn a bench
+supply on or off there, or open **Power source** (**P**) to set voltage, current
+limit, and lead connections. Clicking a linked supply in the room opens its
+board and focuses the voltage knob. Drag the knob up or down, or use the arrow keys for 0.1 V
 steps, or use Page Up and Page Down for 1 V steps. You can also use the
 minus and plus buttons or enter the setpoint directly.
 

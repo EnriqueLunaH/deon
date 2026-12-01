@@ -273,7 +273,8 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
   return issues;
 }
 
-export function testPushbutton(board: Breadboard, settings: SupplySettings, button: Pushbutton, led: Led): CircuitDiagnostic {
+export function testPushbutton(board: Breadboard, settings: SupplySettings, button: Pushbutton, led: Led,
+  batteryOhms?: number): CircuitDiagnostic {
   const { positive, negative } = board.leads;
   const contacts = [...partContacts(button), ...partContacts(led)];
   if (!positive || !negative || settings.voltage <= 0) {
@@ -293,9 +294,9 @@ export function testPushbutton(board: Breadboard, settings: SupplySettings, butt
   copy.connectLead('positive', positive);
   copy.connectLead('negative', negative);
   const testSettings = { ...settings, enabled: true };
-  const released = readSupply(copy, testSettings);
+  const released = readSupply(copy, testSettings, undefined, undefined, batteryOhms);
   copy.setPressed(button, true);
-  const pressed = readSupply(copy, testSettings);
+  const pressed = readSupply(copy, testSettings, undefined, undefined, batteryOhms);
   if (released.shorted || pressed.shorted) {
     if (released.shorted) copy.setPressed(button, false);
     return {

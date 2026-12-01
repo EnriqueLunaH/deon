@@ -236,12 +236,9 @@ export function mountFurniture(city: ReturnType<typeof createCity>, camera: THRE
   }
 
   return {
-    table, obstacles, update, interact,
+    table, mat, obstacles, update, interact,
+    canReachMat: (point: THREE.Vector3) => mat.visible && (mat.parent !== table || table.visible) &&
+      camera.position.distanceTo(point) <= pickupRange && !blocked(camera.position, point),
     get carrying() { return carrying; },
-    nearTable() {
-      return table.visible && Math.abs(camera.position.y - eyeHeight - tablePose.y) < 0.45 &&
-        Math.hypot(camera.position.x - tablePose.x, camera.position.z - tablePose.z) <= 3.5 &&
-        !blocked(camera.position, target.set(tablePose.x, tablePose.y + tableSize.height, tablePose.z));
-    },
   };
 }

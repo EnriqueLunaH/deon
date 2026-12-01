@@ -18,6 +18,9 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
   const voltage = controls.querySelector<HTMLInputElement>('#supply-set-voltage')!;
   const knob = controls.querySelector<HTMLElement>('#supply-voltage-knob')!;
   const current = controls.querySelector<HTMLInputElement>('#supply-set-current')!;
+  const adjustments = controls.querySelector<HTMLElement>('.supply-controls')!;
+  const voltageHelp = controls.querySelector<HTMLElement>('#supply-voltage-help')!;
+  const leadControls = controls.querySelector<HTMLElement>('.supply-leads')!;
   const output = panel.querySelector<HTMLButtonElement>('#supply-output')!;
   const volts = panel.querySelector<HTMLElement>('#supply-volts')!;
   const milliamps = panel.querySelector<HTMLElement>('#supply-milliamps')!;
@@ -83,13 +86,17 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
       voltage.value = String(settings.voltage);
       current.value = String(settings.currentLimit);
     },
-    render(readback: SupplyReadback, connections: SupplyLeads, selected?: SupplyTerminal) {
+    render(readback: SupplyReadback, connections: SupplyLeads, selected: SupplyTerminal | undefined,
+      hasSource: boolean, battery: boolean) {
       const settings = getSettings();
+      output.hidden = adjustments.hidden = voltageHelp.hidden = !hasSource || battery;
+      leadControls.hidden = !hasSource;
+      toggle.disabled = !hasSource;
       dial.render(settings.voltage);
       volts.textContent = readback.converged ? `${readback.voltage.toFixed(2)} V` : '— V';
       milliamps.textContent = readback.converged ? `${readback.current.toFixed(1)} mA` : '— mA';
       const status = !readback.converged ? tr('No stable reading', 'Sin lectura estable')
-        : readback.shorted ? tr('CC · Short', 'CC · Corto')
+        : readback.shorted ? (battery ? tr('Short circuit', 'Cortocircuito') : tr('CC · Short', 'CC · Corto'))
         : readback.mode === 'Off' ? tr('Off', 'Apagada')
         : readback.mode === 'EXT' ? tr('External voltage', 'Voltaje externo') : readback.mode;
       if (mode.textContent !== status) mode.textContent = status;

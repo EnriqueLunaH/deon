@@ -20,7 +20,7 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
   const runTest = panel.querySelector<HTMLButtonElement>('#problems-run-test')!;
   let switches: Pushbutton[] = [];
   let leds: Led[] = [];
-  let latest: { board: Breadboard; settings: SupplySettings } | undefined;
+  let latest: { board: Breadboard; settings: SupplySettings; batteryOhms?: number } | undefined;
   let lastRevision = -1;
   let lastReadback: SupplyReadback | undefined;
   let cachedTest: { button: Pushbutton; led: Led; diagnostic: CircuitDiagnostic } | undefined;
@@ -104,7 +104,7 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
         latest.board.parts.some(part => part.kind === 'capacitor' || part.kind === 'timer' ||
           part.kind === 'motor' || part.kind === 'lamp' || part.kind === 'buzzer' ||
           part.kind === 'pump' || part.kind === 'relay')) {
-      cachedTest = { button, led, diagnostic: testPushbutton(latest.board, latest.settings, button, led) };
+      cachedTest = { button, led, diagnostic: testPushbutton(latest.board, latest.settings, button, led, latest.batteryOhms) };
     }
     result.replaceChildren(row(cachedTest.diagnostic));
     resultPanel.hidden = false;
@@ -113,9 +113,9 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
 
   return {
     show(visible: boolean) { panel.hidden = !visible; },
-    render(board: Breadboard, settings: SupplySettings, power: SupplyReadback, revision: number) {
+    render(board: Breadboard, settings: SupplySettings, power: SupplyReadback, revision: number, batteryOhms?: number) {
       if (lastRevision !== revision) {
-        latest = { board, settings };
+        latest = { board, settings, batteryOhms };
         lastRevision = revision;
         cachedTest = undefined;
         result.replaceChildren();

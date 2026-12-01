@@ -52,6 +52,8 @@ const relay = { coilOhms: 70, inductance: 0.22, contactOhms: 0.1, pickupVolts: 3
   operateSeconds: 0.004, releaseSeconds: 0.002 };
 const mosfetCapacitance = { gateSource: 750e-12, gateDrain: 50e-12, drainSource: 220e-12 };
 const lampRatedAmps = 0.06;
+export const batterySpecs = { '9v': { voltage: 8.4, ohms: 1.1 }, '2aa': { voltage: 2.4, ohms: 0.16 } };
+
 export const activeBuzzerHz = 3500;
 
 export function motorRpm(state: DynamicState): number {
@@ -239,8 +241,8 @@ export function stampPart(part: ModeledPart, pins: readonly number[], board: Bre
     case 'rgb-led': return [ledJunction(a, b, ledAt10mA.red, celsius),
       ledJunction(c, b, 3, celsius), ledJunction(d, b, ledAt10mA.blue, celsius)];
     case 'battery': {
-      const [voltage, resistance] = part.pack === '9v' ? [8.4, 1.1] : [2.4, 0.16];
-      return [branch(a, b, resistance, voltage)];
+      const { voltage, ohms } = batterySpecs[part.pack];
+      return [branch(a, b, ohms, voltage)];
     }
     case 'buzzer': return [junction(a, b, 3, 1000 * 2 / 15)];
     case 'lamp': {

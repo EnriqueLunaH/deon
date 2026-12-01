@@ -75,9 +75,13 @@
         <div id="workbench-layout">
           <div class="breadboard-desk">
             <section id="supply-panel" aria-label="DC power supply" data-es-label="Fuente de corriente continua">
+              <div class="bench-selectors">
+                <select id="bench-board" aria-label="Active breadboard" data-es-label="Protoboard activa"></select>
+                <select id="bench-source" aria-label="Linked power source" data-es-label="Fuente vinculada"></select>
+              </div>
               <div class="supply-toolbar">
                 <div class="supply-actions">
-                  <button id="supply-toggle" type="button" aria-expanded="false" aria-controls="supply-settings" aria-keyshortcuts="P"><span data-es="Fuente">Power supply</span> <kbd>P</kbd></button>
+                  <button id="supply-toggle" type="button" aria-expanded="false" aria-controls="supply-settings" aria-keyshortcuts="P"><span data-es="Fuente">Power source</span> <kbd>P</kbd></button>
                   <button id="supply-output" type="button"><span data-es="Encender">Turn on</span></button>
                 </div>
                 <div class="supply-readback" role="group" aria-label="Measured output" data-es-label="Salida medida">
