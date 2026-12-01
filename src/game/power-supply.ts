@@ -25,7 +25,7 @@ export interface VoltageProbe { red: Contact; black: Contact }
 
 export const defaultSupplySettings: Readonly<SupplySettings> = { enabled: false, voltage: 5, currentLimit: 10 };
 export const currentLimitRange = { min: 1, max: 1500, step: 1 };
-const voltmeterOhms = 10e6;
+export const voltmeterOhms = 10e6;
 
 export function measureVoltage(board: Breadboard, readback: SupplyReadback, red: Contact, black: Contact): number | undefined {
   if (!readback.converged) return;

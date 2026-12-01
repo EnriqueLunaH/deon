@@ -78,6 +78,7 @@
           <button id="breadboard-probe" type="button" aria-pressed="false"><span data-es="Continuidad">Continuity</span></button>
           <button id="breadboard-voltage" type="button" aria-label="V⎓ DC voltmeter" data-es-label="V⎓ Voltímetro de corriente continua" aria-pressed="false">V⎓</button>
           <button id="breadboard-dc" type="button" aria-pressed="false"><span data-es="Lecturas de CC">DC readings</span></button>
+          <button id="breadboard-spectrum" type="button" aria-pressed="false" aria-controls="spectrum-readout"><span data-es="Espectro">Spectrum</span></button>
           <button id="breadboard-problems" type="button" aria-controls="problems-panel" aria-pressed="false"><span data-es="Diagnóstico">Problems</span></button>
           <button id="breadboard-select" type="button" aria-pressed="false"><span data-es="Seleccionar">Select</span></button>
           <button id="breadboard-delete" type="button" aria-keyshortcuts="Delete Backspace" disabled><span data-es="Quitar">Delete</span></button>
@@ -127,6 +128,11 @@
         <div class="breadboard-viewport">
           <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select." data-es-label="Contactos. Usa las flechas para moverte y Enter para seleccionar."></div>
         </div>
+        <p id="spectrum-readout" hidden>
+          <span data-es="Las flechas indican el sentido convencional. Cuanto más grueso el trazo, mayor la corriente.">Arrows show conventional current direction. Thicker lines carry more current.</span>
+          <strong id="spectrum-status" role="status"></strong>
+          <span id="spectrum-peak"></span>
+        </p>
         <section id="sensor-environment" aria-labelledby="sensor-environment-title" hidden>
           <h2 id="sensor-environment-title"><span data-es="Condiciones de los sensores">Sensor environment</span></h2>
           <div data-environment="lux">

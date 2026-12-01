@@ -359,6 +359,18 @@ button.diagnostic-row:hover { background: #eef3ed; }
   pointer-events: none;
 }
 
+#spectrum-readout {
+  margin: 0.45rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.42rem;
+  background: #1f3c4b;
+  color: #e5f7f8;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+#spectrum-status { color: #a2f3e8; }
+
 .breadboard-contact {
   position: absolute;
   display: grid;

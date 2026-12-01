@@ -7,6 +7,7 @@ after(() => server.close());
 
 const { Breadboard, breadboardLayouts, createPart, dip8Pins } = await server.ssrLoadModule('/src/game/breadboard.ts');
 const { readSupply, measureVoltage, advanceSupply } = await server.ssrLoadModule('/src/game/power-supply.ts');
+const { readConductorCurrents } = await server.ssrLoadModule('/src/game/current-flow.ts');
 const { inventoryGroups, inventoryItems, itemKey } = await server.ssrLoadModule('/src/game/inventory.ts');
 const { inventoryCategories, inventoryCategory } = await server.ssrLoadModule('/src/game/inventory-categories.ts');
 const { motorRpm, pumpFlow } = await server.ssrLoadModule('/src/game/component-models.ts');
@@ -66,6 +67,53 @@ function simulate(board, settings, duration, sample = () => {}) {
   assert.ok(!power.transientActive || elapsed >= duration * 0.999, `Only simulated ${elapsed}s of ${duration}s`);
   return power;
 }
+
+test('current overlay follows jumpers and contact strips, splits at a junction, and reverses with the source', () => {
+  const board = new Breadboard();
+  connectSupply(board, 'A1', 'A3');
+  const jumper = wire(board, 'B2', 'B1');
+  const unused = wire(board, 'E2', 'E4');
+  const first = place(board, { kind: 'resistor', ohms: 1000 }, 'C2', 'C3');
+  const second = place(board, { kind: 'resistor', ohms: 1000 }, 'D2', 'D3');
+
+  function check(direction) {
+    const power = readSupply(board, on);
+    const { conductors, ambiguous } = readConductorCurrents(board, power);
+    assert.equal(ambiguous, false);
+    assert.ok(!conductors.some(edge => edge.from === unused.from && edge.to === unused.to));
+    const acrossJumper = conductors.find(edge => edge.from === jumper.from && edge.to === jumper.to);
+    assert.ok(acrossJumper?.curved);
+    near(acrossJumper.milliamps, -direction * 10);
+    near(conductors.find(edge => edge.from.label === 'B2' && edge.to.label === 'C2').milliamps, direction * 10);
+    near(conductors.find(edge => edge.from.label === 'C2' && edge.to.label === 'D2').milliamps, direction * 5);
+    near(power.branchCurrents.get(first), direction * 5);
+    near(power.branchCurrents.get(second), direction * 5);
+  }
+
+  check(1);
+  assert.deepEqual(readConductorCurrents(board, readSupply(board, off)).conductors, []);
+  board.connectLead('positive');
+  board.connectLead('negative');
+  connectSupply(board, 'A3', 'A1');
+  check(-1);
+});
+
+test('current overlay shows battery current and leaves the split of ideal parallel conductors undetermined', () => {
+  const board = new Breadboard();
+  const battery = place(board, { kind: 'battery', pack: '9v' }, 'A1', 'A3');
+  const primary = wire(board, 'B1', 'B2');
+  const parallel = wire(board, 'C1', 'C2');
+  const load = place(board, { kind: 'resistor', ohms: 1000 }, 'D2', 'D3');
+  const power = readSupply(board, off);
+  const { conductors, ambiguous } = readConductorCurrents(board, power);
+
+  assert.equal(power.current, 0);
+  assert.equal(ambiguous, true);
+  assert.ok(power.pinCurrents.get(battery)[0] < 0);
+  assert.ok(!conductors.some(edge => edge.from === primary.from || edge.from === parallel.from));
+  near(conductors.find(edge => edge.from.label === 'C2' && edge.to.label === 'D2').milliamps,
+    power.branchCurrents.get(load));
+});
 
 test('repair jobs fail with the delivered fault and pass after a real circuit repair on every board', () => {
   for (const layout of Object.values(breadboardLayouts)) {

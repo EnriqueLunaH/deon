@@ -1,7 +1,8 @@
 import { breadboardIds, breadboardLayouts, contactLabel, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, type Breadboard, type BreadboardId, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
-import { createFaceCanvas, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
+import { createFaceCanvas, drawBreadboardCurrent, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
 import { activeBuzzerHz, formatResistance, motorRpm, pumpFlow, relayThrow, sensorResistance } from './component-models';
+import { readConductorCurrents } from './current-flow';
 import { mountEnvironmentControls } from './environment-panel';
 import { itemKey, itemLabel, type InventoryItem, type PlaceableItem, type WorkbenchTool } from './inventory';
 import { tr } from './locale';
@@ -67,6 +68,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const probe = dialog.querySelector<HTMLButtonElement>('#breadboard-probe')!;
   const voltageProbe = dialog.querySelector<HTMLButtonElement>('#breadboard-voltage')!;
   const dc = dialog.querySelector<HTMLButtonElement>('#breadboard-dc')!;
+  const spectrum = dialog.querySelector<HTMLButtonElement>('#breadboard-spectrum')!;
+  const spectrumReadout = dialog.querySelector<HTMLElement>('#spectrum-readout')!;
+  const spectrumStatus = dialog.querySelector<HTMLElement>('#spectrum-status')!;
+  const spectrumPeak = dialog.querySelector<HTMLElement>('#spectrum-peak')!;
   const problemsButton = dialog.querySelector<HTMLButtonElement>('#breadboard-problems')!;
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
@@ -79,7 +84,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const status = dialog.querySelector<HTMLElement>('#breadboard-status')!;
   const partsCanvas = createFaceCanvas();
   const partsContext = partsCanvas.getContext('2d')!;
-  socketGrid.append(face, partsCanvas);
+  const spectrumCanvas = createFaceCanvas();
+  const spectrumContext = spectrumCanvas.getContext('2d')!;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let spectrumFlow: { power: SupplyReadback; flow: ReturnType<typeof readConductorCurrents> } | undefined;
+  spectrumCanvas.hidden = true;
+  socketGrid.append(face, partsCanvas, spectrumCanvas);
 
   let tool: Tool = 'jumper';
   let equipped: WorkbenchTool = { kind: 'jumper', color: 'red' };
@@ -116,8 +126,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     socketGrid.style.setProperty('--contact-width', `${1560 / width}%`);
     socketGrid.style.setProperty('--contact-height', `${1560 / height}%`);
     socketGrid.style.setProperty('--actuator-width', `${2800 / width}%`);
-    face.width = partsCanvas.width = width;
-    face.height = partsCanvas.height = height;
+    face.width = partsCanvas.width = spectrumCanvas.width = width;
+    face.height = partsCanvas.height = spectrumCanvas.height = height;
     drawBreadboardFace(face.getContext('2d')!, board.layout);
     terminalDrag.resize();
 
@@ -304,6 +314,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const selectedPart = selectedTarget && 'part' in selectedTarget ? selectedTarget.part : undefined;
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
     drawBreadboardParts(partsContext, board, power, selectedPart);
+    renderSpectrum(performance.now(), meter);
     supply.render(power, board.leads, selectedTerminal);
     if (message !== undefined) status.textContent = message;
     else if (meter && !selecting && first) {
@@ -311,6 +322,30 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         : second && (tool === 'probe' || tool === 'voltage') ? describeProbePair(first, second) : undefined;
       if (reading !== undefined && reading !== status.textContent) status.textContent = reading;
     }
+  }
+
+  function renderSpectrum(time: number, readout: boolean): void {
+    if (spectrumCanvas.hidden || !dialog.open) return;
+    if (spectrumFlow?.power !== power) {
+      spectrumFlow = { power, flow: readConductorCurrents(board, power, voltmeter) };
+    }
+    const { conductors, ambiguous } = spectrumFlow.flow;
+    const scale = Math.min(2.2, Math.max(1, spectrumCanvas.width / spectrumCanvas.clientWidth / 1.4));
+    const peak = drawBreadboardCurrent(spectrumContext, power, conductors, reducedMotion.matches ? 0 : time / 1000, scale);
+    if (!readout) return;
+
+    const summary = !power.converged ? tr('No stable reading.', 'Sin lectura estable.')
+      : power.shorted ? tr('Short circuit at the power supply.', 'Cortocircuito en la fuente.')
+        : peak > 0 || ambiguous ? tr('Current detected.', 'Corriente detectada.')
+          : tr('No current visible at 1 µA or more.', 'Sin corriente visible de 1 µA o más.');
+    const detail = ambiguous
+      ? tr(' Current split in ideal loops is undetermined.', ' El reparto de corriente en los lazos ideales es indeterminado.')
+      : '';
+    const text = summary + detail;
+    if (spectrumStatus.textContent !== text) spectrumStatus.textContent = text;
+    spectrumPeak.textContent = peak > 0
+      ? tr(`Visible peak ${peak.toFixed(3)} mA.`, `Máximo visible de ${peak.toFixed(3)} mA.`)
+      : '';
   }
 
   function updateLedFeedback(delay = 0): void {
@@ -406,6 +441,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (!power.transientActive) {
       if (dialog.open && board.parts.some(part => part.kind === 'motor' && Math.abs(motorRpm(board.state(part))) >= 1)) {
         renderReadback(undefined, false);
+      } else {
+        renderSpectrum(time, false);
       }
       return;
     }
@@ -798,6 +835,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   probe.addEventListener('click', () => setTool('probe'));
   voltageProbe.addEventListener('click', () => setTool('voltage'));
   dc.addEventListener('click', () => setTool('dc'));
+  spectrum.addEventListener('click', () => {
+    const enabled = spectrumCanvas.hidden;
+    spectrumCanvas.hidden = spectrumReadout.hidden = !enabled;
+    spectrum.setAttribute('aria-pressed', String(enabled));
+    if (enabled) renderSpectrum(performance.now(), true);
+  });
   problemsButton.addEventListener('click', () => setTool(tool === 'problems' ? equipped.kind : 'problems'));
   select.addEventListener('click', () => {
     if (selecting) {

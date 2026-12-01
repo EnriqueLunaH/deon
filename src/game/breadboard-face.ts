@@ -1,5 +1,6 @@
 import { isDip8, partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type CircuitDevice, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
 import { motorRpm, pumpFlow, relayThrow } from './component-models';
+import { visibleCurrent, type ConductorCurrent } from './current-flow';
 import { capacitanceLabel, partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
@@ -80,13 +81,18 @@ export function drawBreadboardFace(ctx: CanvasRenderingContext2D, layout: Breadb
   }
 }
 
+type Point = { x: number; y: number };
+
+function jumperControlY(from: Point, to: Point, faceHeight: number): number {
+  const bend = Math.min(50, Math.hypot(to.x - from.x, to.y - from.y) * 0.22);
+  return Math.min(faceHeight - 10, (from.y + to.y) / 2 + bend);
+}
+
 function jumperPath(wire: Jumper, faceHeight: number): Path2D {
   const { from, to } = wire;
-  const bend = Math.min(50, Math.hypot(to.x - from.x, to.y - from.y) * 0.22);
-  const controlY = Math.min(faceHeight - 10, (from.y + to.y) / 2 + bend);
   const path = new Path2D();
   path.moveTo(from.x, from.y);
-  path.quadraticCurveTo((from.x + to.x) / 2, controlY, to.x, to.y);
+  path.quadraticCurveTo((from.x + to.x) / 2, jumperControlY(from, to, faceHeight), to.x, to.y);
   return path;
 }
 
@@ -390,6 +396,14 @@ function deviceCenter(part: Device): { x: number; y: number } {
   };
 }
 
+function deviceTerminal(part: Device, center: Point, pin: number): Point {
+  if (isDip8(part)) {
+    const contact = part.pins[pin];
+    return { x: contact.x, y: center.y + Math.sign(contact.y - center.y) * 12 };
+  }
+  return { x: center.x + (pin - (part.pins.length - 1) / 2) * 6, y: center.y + 6 };
+}
+
 function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboard, power: SupplyReadback,
   selected: boolean, time: number): void {
   const { x, y } = deviceCenter(part);
@@ -399,9 +413,9 @@ function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboa
   ctx.translate(x, y);
   ctx.beginPath();
   part.pins.forEach((pin, index) => {
+    const terminal = deviceTerminal(part, { x, y }, index);
     ctx.moveTo(pin.x - x, pin.y - y);
-    if (isDip8(part)) ctx.lineTo(pin.x - x, Math.sign(pin.y - y) * 12);
-    else ctx.lineTo((index - (part.pins.length - 1) / 2) * 6, 6);
+    ctx.lineTo(terminal.x - x, terminal.y - y);
   });
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#52615a';
@@ -502,4 +516,76 @@ export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadb
     ctx.strokeStyle = '#fff9ee';
     ctx.stroke();
   }
+}
+
+export function drawBreadboardCurrent(ctx: CanvasRenderingContext2D, power: SupplyReadback,
+  conductors: readonly ConductorCurrent[], time: number, scale: number): number {
+  const { width, height } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#101e31ac';
+  ctx.fillRect(0, 0, width, height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  let peak = 0;
+
+  function trace(first: Point, second: Point, milliamps: number, curved = false): void {
+    const magnitude = Math.abs(milliamps);
+    if (magnitude < visibleCurrent) return;
+    peak = Math.max(peak, magnitude);
+    const [from, to] = milliamps > 0 ? [first, second] : [second, first];
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length === 0) return;
+
+    const centerY = (from.y + to.y) / 2;
+    const bend = curved ? jumperControlY(from, to, height) - centerY : 0;
+    const strength = Math.min(1, Math.log10(1 + magnitude * 100) / 5);
+    const thickness = (1.8 + 4.2 * strength) * scale;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo((from.x + to.x) / 2, centerY + bend, to.x, to.y);
+    ctx.strokeStyle = '#0d3446';
+    ctx.lineWidth = thickness + 2.5 * scale;
+    ctx.stroke();
+    ctx.strokeStyle = '#60dfdc';
+    ctx.lineWidth = thickness;
+    ctx.stroke();
+
+    const count = Math.max(1, Math.floor(length / (42 * scale)));
+    const size = Math.min((4.6 + 2.6 * strength) * scale, length * 0.34);
+    const phase = time === 0 ? 0.5 : 0.2 + 0.6 * ((time * 0.9) % 1);
+    ctx.strokeStyle = '#f4fffa';
+    ctx.lineWidth = Math.max(1.5 * scale, thickness * 0.44);
+    ctx.beginPath();
+    for (let index = 0; index < count; index++) {
+      const t = (index + phase) / count;
+      const x = from.x + dx * t;
+      const y = from.y + dy * t + 2 * bend * t * (1 - t);
+      const angle = Math.atan2(dy + 2 * bend * (1 - 2 * t), dx);
+      ctx.moveTo(x - size * Math.cos(angle - 0.62), y - size * Math.sin(angle - 0.62));
+      ctx.lineTo(x, y);
+      ctx.lineTo(x - size * Math.cos(angle + 0.62), y - size * Math.sin(angle + 0.62));
+    }
+    ctx.stroke();
+  }
+
+  for (const conductor of conductors) trace(conductor.from, conductor.to, conductor.milliamps, conductor.curved);
+  for (const [part, current] of power.branchCurrents) {
+    const [first, second] = partContacts(part);
+    trace(first, second, current);
+  }
+  for (const [part, currents] of power.pinCurrents) {
+    if (part.kind === 'transistor') {
+      const center = transistorCenter(part);
+      partContacts(part).forEach((contact, pin) => {
+        const terminal = { x: center.x + (pin - 1) * (part.model ? -6 : 6), y: center.y + 4 };
+        trace(contact, terminal, currents[pin]);
+      });
+    } else {
+      const center = deviceCenter(part);
+      part.pins.forEach((pin, index) => trace(pin, deviceTerminal(part, center, index), currents[index]));
+    }
+  }
+  return peak;
 }
