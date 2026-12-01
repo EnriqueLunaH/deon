@@ -24,7 +24,17 @@ export function mountBenchWorld(layout: BenchLayout, furniture: ReturnType<typeo
   mat.add(preview);
   const action = document.querySelector<HTMLButtonElement>('#furniture-action')!;
   const caption = action.querySelector('span')!;
-  let draft: { item: BenchItem; moving?: BenchEquipment } | undefined;
+  let draft: { item: BenchItem; moving?: BenchEquipment; stored?: BenchEquipment } | undefined;
+
+  function dispose(group: THREE.Group): void {
+    group.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.geometry.dispose();
+      const material = node.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;
+      material.map?.dispose();
+      material.dispose();
+    });
+  }
 
   function mount(entry: BenchEquipment): void {
     let target: THREE.Group;
@@ -71,10 +81,7 @@ export function mountBenchWorld(layout: BenchLayout, furniture: ReturnType<typeo
     const { cables } = previous;
     previous.leads = leads;
     previous.source = source;
-    for (const child of cables.children as THREE.Mesh<THREE.TubeGeometry, THREE.MeshStandardMaterial>[]) {
-      child.geometry.dispose();
-      child.material.dispose();
-    }
+    dispose(cables);
     cables.clear();
     if (!source) return;
     const battery = source.item.kind === 'battery';
@@ -162,7 +169,31 @@ export function mountBenchWorld(layout: BenchLayout, furniture: ReturnType<typeo
     aimed, update, render,
     pointsAtMat: (ray: THREE.Raycaster) => Boolean(hitMat(ray)),
     get draft() { return draft?.item; },
-    select(item: BenchItem) { draft = { item }; changed(); },
+    get selectedStored() { return draft?.stored; },
+    select(item: BenchItem, stored?: BenchEquipment) { draft = { item, stored }; changed(); },
+    store(entry: BenchEquipment) {
+      const target = props.get(entry);
+      if (!target) return;
+      const result = layout.store(entry);
+      if (!result) return;
+      dispose(target);
+      target.removeFromParent();
+      props.delete(entry);
+      targets.delete(target);
+      if ('board' in entry) {
+        faces.delete(entry.board);
+        const cables = wiring.get(entry)?.cables;
+        if (cables) {
+          dispose(cables);
+          cables.removeFromParent();
+          wiring.delete(entry);
+        }
+        const source = result.source;
+        if (source) displays.get(source)?.update(readSupply(unloaded, source.settings), source.settings.voltage);
+      } else displays.delete(entry);
+      changed(true);
+      return result.owner;
+    },
     cancel() { draft = undefined; changed(); },
     nearMat() { return furniture.canReachMat(mat.getWorldPosition(new THREE.Vector3())); },
     move(ray: THREE.Raycaster) {
@@ -177,7 +208,9 @@ export function mountBenchWorld(layout: BenchLayout, furniture: ReturnType<typeo
       const point = hitMat(ray);
       if (!point || !layout.fits(draft.item, point, draft.moving)) return;
       const position = { x: point.x, z: point.z };
-      const entry = draft.moving ?? layout.add(draft.item, position);
+      const stored = draft.stored;
+      if (stored && !layout.restoreEquipment(stored, position)) return;
+      const entry = draft.moving ?? stored ?? layout.add(draft.item, position);
       if (draft.moving) {
         entry.position = position;
         props.get(entry)!.position.set(position.x, 0.002, position.z);

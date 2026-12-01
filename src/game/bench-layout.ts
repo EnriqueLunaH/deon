@@ -45,7 +45,8 @@ function isBenchItem(value: unknown): value is BenchItem {
 export function createBenchLayout() {
   const boards: BenchBoard[] = [];
   const sources: BenchSource[] = [];
-  let activeId = 1;
+  const stored: BenchEquipment[] = [];
+  let activeId: number | undefined = 1;
 
   function fits(item: BenchItem, { x, z }: MatPosition, moving?: BenchEquipment): boolean {
     const { width, depth } = benchSize(item);
@@ -60,22 +61,24 @@ export function createBenchLayout() {
 
   function add(item: BenchItem, position: MatPosition): BenchEquipment {
     if (item.kind === 'breadboard') {
-      const entry = { id: nextId(boards), item, position, board: new Breadboard(breadboardLayouts[item.model]) };
+      const entry = { id: nextId([...boards, ...stored.filter(entry => 'board' in entry)]), item, position, board: new Breadboard(breadboardLayouts[item.model]) };
       boards.push(entry);
       return entry;
     }
-    const entry = { id: nextId(sources), item, position,
+    const entry = { id: nextId([...sources, ...stored.filter(entry => !('board' in entry))]), item, position,
       settings: item.kind === 'battery' ? batterySettings(item) : { ...defaultSupplySettings } };
     sources.push(entry);
     return entry;
   }
 
   function save(): boolean {
-    const saved = boards.map(({ id, board, item, position, sourceId }) => ({ id, item, position, sourceId,
-      circuit: encodeWorkbench(board, { ...defaultSupplySettings }) }));
-    if (saved.some(entry => !entry.circuit)) return false;
+    const encodeBoard = ({ id, board, item, position, sourceId }: BenchBoard) => ({ id, item, position, sourceId,
+      circuit: encodeWorkbench(board, { ...defaultSupplySettings }) });
+    const saved = boards.map(encodeBoard);
+    const packed = stored.map(entry => 'board' in entry ? encodeBoard(entry) : entry);
+    if ([...saved, ...packed].some(entry => 'circuit' in entry && !entry.circuit)) return false;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ version: 1, boards: saved, sources, activeId }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ version: 1, boards: saved, sources, stored: packed, activeId }));
       return true;
     } catch {
       return false;
@@ -83,11 +86,17 @@ export function createBenchLayout() {
   }
 
   function nextId(entries: readonly BenchEquipment[]): number {
-    return (entries[entries.length - 1]?.id ?? 0) + 1;
+    return entries.reduce((highest, entry) => Math.max(highest, entry.id), 0) + 1;
   }
 
   function validId(id: number, entries: readonly BenchEquipment[]): boolean {
-    return Number.isSafeInteger(id) && id >= nextId(entries);
+    return Number.isSafeInteger(id) && id > 0 && !entries.some(entry => entry.id === id);
+  }
+
+  function unlink(entry: BenchBoard): void {
+    entry.board.connectLead('positive');
+    entry.board.connectLead('negative');
+    entry.sourceId = undefined;
   }
 
   function restore(): boolean {
@@ -112,15 +121,34 @@ export function createBenchLayout() {
         } else claimed.add(sourceId);
         boards.push({ id: value.id, item, position: value.position, board, sourceId });
       }
-      activeId = boards.find(entry => entry.id === saved.activeId)?.id ?? boards[0]?.id ?? 1;
-      return boards.length > 0;
+      if (Array.isArray(saved.stored)) {
+        for (const value of saved.stored) {
+          const item: unknown = value?.item;
+          if (!isBenchItem(item)) continue;
+          const sameKind = stored.filter(entry => ('board' in entry) === (item.kind === 'breadboard'));
+          if (!validId(value.id, [...sameKind, ...(item.kind === 'breadboard' ? boards : sources)])) continue;
+          const position = { x: 0, z: 0 };
+          if (item.kind === 'breadboard') {
+            const { board } = restoreWorkbench(breadboardLayouts[item.model], value.circuit);
+            const entry = { id: value.id, item, position, board };
+            unlink(entry);
+            stored.push(entry);
+          } else {
+            const settings = item.kind === 'battery' ? batterySettings(item) : restoreSupplySettings(value.settings);
+            stored.push({ id: value.id, item, position, settings });
+          }
+        }
+      }
+      activeId = boards.find(entry => entry.id === saved.activeId)?.id ?? boards[0]?.id;
+      return true;
     } catch {
       return false;
     }
   }
 
   if (!restore()) {
-    boards.length = sources.length = 0;
+    boards.length = sources.length = stored.length = 0;
+    activeId = 1;
     const active = loadActiveBreadboard();
     const models = [active, ...breadboardIds.filter(id => id !== active && legacyWorkbench(id))];
     for (const [index, model] of models.entries()) {
@@ -133,20 +161,43 @@ export function createBenchLayout() {
   }
 
   return {
-    boards, sources, fits, add, save,
-    get activeBoard() { return boards.find(entry => entry.id === activeId) ?? boards[0]; },
+    boards, sources, stored, fits, add, save,
+    get activeBoard(): BenchBoard | undefined { return boards.find(entry => entry.id === activeId) ?? boards[0]; },
     activate(entry: BenchBoard) {
       if (activeId === entry.id) return;
       activeId = entry.id;
       save();
     },
-    sourceFor(entry: BenchBoard) { return sources.find(source => source.id === entry.sourceId); },
+    sourceFor(entry?: BenchBoard) { return sources.find(source => source.id === entry?.sourceId); },
     boardFor(source: BenchSource) { return boards.find(entry => entry.sourceId === source.id); },
+    store(entry: BenchEquipment) {
+      const placed: BenchEquipment[] = 'board' in entry ? boards : sources;
+      const index = placed.indexOf(entry);
+      if (index < 0) return;
+      const owner = 'board' in entry ? entry : boards.find(board => board.sourceId === entry.id);
+      const source = 'board' in entry ? sources.find(source => source.id === entry.sourceId) : entry;
+      if (owner) unlink(owner);
+      placed.splice(index, 1);
+      if ('board' in entry && activeId === entry.id) activeId = boards[0]?.id;
+      if (!('board' in entry) && entry.item.kind === 'supply') entry.settings.enabled = false;
+      stored.push(entry);
+      save();
+      return { owner, source };
+    },
+    restoreEquipment(entry: BenchEquipment, position: MatPosition): boolean {
+      const index = stored.indexOf(entry);
+      if (index < 0 || !fits(entry.item, position)) return false;
+      stored.splice(index, 1);
+      entry.position = position;
+      if ('board' in entry) boards.push(entry);
+      else sources.push(entry);
+      return true;
+    },
     link(entry: BenchBoard, source?: BenchSource): boolean {
-      if (source && boards.some(other => other !== entry && other.sourceId === source.id)) return false;
+      if (!boards.includes(entry) || (source && (!sources.includes(source) ||
+        boards.some(other => other !== entry && other.sourceId === source.id)))) return false;
       if (entry.sourceId === source?.id) return true;
-      entry.board.connectLead('positive');
-      entry.board.connectLead('negative');
+      unlink(entry);
       entry.sourceId = source?.id;
       return true;
     },

@@ -1,4 +1,4 @@
-import { contactLabel, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, type Breadboard, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
+import { contactLabel, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, Breadboard, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
 import { batteryOhms, benchName, type BenchBoard, type BenchLayout, type BenchSource } from './bench-layout';
 import { createFaceCanvas, drawBreadboardCurrent, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
@@ -18,9 +18,8 @@ type Tool = 'place' | 'probe' | 'voltage' | 'dc';
 type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments' | 'repair';
 type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
-type UndoAction =
-  | { label: string; revert: () => boolean; edit?: object }
-  | { label: string; previous: SupplySettings; target: SupplySettings; edit?: object };
+type UndoAction = { label: string; edit?: object; wiring?: true } & (
+  { revert: () => boolean } | { previous: SupplySettings; target: SupplySettings });
 
 const settingLabels: Record<keyof SupplySettings, string> = {
   enabled: tr('output change', 'cambio de salida'),
@@ -51,10 +50,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const noSource = { ...defaultSupplySettings };
   let activeBoard = bench.activeBoard;
   let source = bench.sourceFor(activeBoard);
-  let board = activeBoard.board;
+  const emptyBoard = new Breadboard();
+  let board = activeBoard?.board ?? emptyBoard;
   let settings = source?.settings ?? noSource;
   let history: UndoAction[] = [];
-  histories.set(activeBoard, history);
+  if (activeBoard) histories.set(activeBoard, history);
   let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped?: PlaceableItem; controls: ControlsView } | undefined;
   let power = readSupply(board, settings, undefined, undefined, batteryOhms(source));
   const boardPicker = dialog.querySelector<HTMLSelectElement>('#bench-board')!;
@@ -524,7 +524,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (edit && last && 'previous' in last && last.edit === edit) {
       if (settings[key] === last.previous[key]) history.pop();
     } else {
-      history.push({ label: settingLabels[key], previous, target: settings, edit });
+      history.push({ label: settingLabels[key], previous, target: settings, edit, wiring: true });
     }
     const cue = key === 'enabled' ? (settings.enabled ? 'powerOn' : 'powerOff') : undefined;
     commitCircuit(undefined, cue);
@@ -589,6 +589,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const action = contact ? (previous ? 'moving' : 'connecting') : 'disconnecting';
     history.push({
       label: tr(`${action} the ${terminal} lead`, `${action === 'moving' ? 'mover' : action === 'connecting' ? 'conectar' : 'desconectar'} el cable ${leadName(terminal)}`),
+      wiring: true,
       revert: () => board.connectLead(terminal, previous),
     });
     return true;
@@ -998,7 +999,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     boardPicker.parentElement!.hidden = Boolean(practice);
     if (practice) return;
     boardPicker.replaceChildren(...bench.boards.map(entry => new Option(benchName(entry), String(entry.id))));
-    boardPicker.value = String(activeBoard.id);
+    boardPicker.value = activeBoard ? String(activeBoard.id) : '';
     sourcePicker.replaceChildren(new Option(tr('No linked source', 'Sin fuente vinculada'), ''), ...bench.sources.map(item => {
       const owner = bench.boardFor(item);
       const used = owner && owner !== activeBoard;
@@ -1009,16 +1010,16 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     sourcePicker.value = source ? String(source.id) : '';
   }
 
-  function showBoard(entry = activeBoard): void {
+  function showBoard(entry = bench.activeBoard): void {
     if (practice) return;
     if (activeBoard !== entry) {
       pushbuttons.releaseAll();
       activeBoard = entry;
-      bench.activate(entry);
+      if (entry) bench.activate(entry);
       source = bench.sourceFor(entry);
-      const edits = histories.get(entry) ?? [];
-      histories.set(entry, edits);
-      switchBoard({ board: entry.board, settings: source?.settings ?? noSource, history: edits });
+      const edits = (entry && histories.get(entry)) ?? [];
+      if (entry) histories.set(entry, edits);
+      switchBoard({ board: entry?.board ?? emptyBoard, settings: source?.settings ?? noSource, history: edits });
       refreshCircuit(toolPrompt(), 'board');
     }
     renderPickers();
@@ -1032,7 +1033,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   }
 
   function linkSource(next?: BenchSource): void {
-    if (practice || source === next) return;
+    if (practice || !activeBoard || source === next) return;
     const previous = source;
     const entry = activeBoard;
     const leads = board.leads;
@@ -1044,7 +1045,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     clearSelection();
     selecting = false;
     syncSource();
-    history.push({ label: tr('changing the linked source', 'cambiar la fuente vinculada'), revert: () => {
+    history.push({ label: tr('changing the linked source', 'cambiar la fuente vinculada'), wiring: true, revert: () => {
       if (!bench.link(entry, previous)) return false;
       entry.board.connectLead('positive', leads.positive);
       entry.board.connectLead('negative', leads.negative);
@@ -1081,6 +1082,21 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     releasePushbuttons: pushbuttons.releaseAll,
     dismissContactTooltip: contactTooltip.dismiss,
     showBoard,
+    equipmentStored(owner?: BenchBoard) {
+      const edits = owner && histories.get(owner);
+      if (edits) {
+        for (let index = edits.length - 1; index >= 0; index--) {
+          if (edits[index].wiring) edits.splice(index, 1);
+        }
+      }
+      if (activeBoard !== bench.activeBoard) showBoard(bench.activeBoard);
+      else if (owner && owner === activeBoard) {
+        clearSelection();
+        controls = 'tools';
+        syncSource();
+        refreshCircuit();
+      } else renderPickers();
+    },
     get activeBoard() { return activeBoard; },
     focusSource(item: BenchSource) {
       if (source === item) focusPowerSupply();

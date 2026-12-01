@@ -45,14 +45,17 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) #held-item { visibility
   50% { transform: translateY(-0.36rem) rotate(-1.4deg); }
 }
 
-main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #furniture-action, #game-reticle) {
+main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #placement-actions, #game-reticle) {
   visibility: hidden;
 }
 
-#use-breadboard, #furniture-action {
+#use-breadboard, #placement-actions {
   position: fixed;
   inset: auto auto max(1rem, env(safe-area-inset-bottom)) 50%;
   transform: translateX(-50%);
+}
+
+#use-breadboard, #placement-actions button {
   padding: 0.55rem 0.7rem 0.55rem 0.9rem;
   border: 1px solid #8caba2;
   border-radius: 0.5rem;
@@ -62,8 +65,16 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) :is(#use-breadboard, #f
   white-space: nowrap;
 }
 
-#furniture-action { inset-block-end: max(4.2rem, calc(env(safe-area-inset-bottom) + 3.2rem)); }
-main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem, env(safe-area-inset-bottom)); }
+#placement-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+  width: max-content;
+  max-width: calc(100vw - 1rem);
+  inset-block-end: max(4.2rem, calc(env(safe-area-inset-bottom) + 3.2rem));
+}
+#placement-actions button { min-width: 0; white-space: normal; }
+main:has(#use-breadboard[hidden]) #placement-actions { inset-block-end: max(1rem, env(safe-area-inset-bottom)); }
 #furniture-action[aria-disabled="true"] { background: #424a3e; cursor: default; }
 
 #game-reticle {
@@ -99,7 +110,7 @@ main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem,
   cursor: pointer;
 }
 
-#use-breadboard kbd, #furniture-action kbd, #open-inventory kbd, #supply-toggle kbd {
+#use-breadboard kbd, #placement-actions kbd, #open-inventory kbd, #supply-toggle kbd {
   display: inline-block;
   margin-inline-start: 0.35rem;
   padding: 0.125rem 0.4rem;
@@ -109,7 +120,7 @@ main:has(#use-breadboard[hidden]) #furniture-action { inset-block-end: max(1rem,
   color: #fff;
 }
 
-#use-breadboard, #furniture-action, .breadboard-header button, .breadboard-tools button, .supply-actions button {
+#use-breadboard, #placement-actions button, .breadboard-header button, .breadboard-tools button, .supply-actions button {
   font: inherit;
   font-size: 0.875rem;
   font-weight: 650;

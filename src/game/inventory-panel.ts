@@ -1,3 +1,4 @@
+import { benchName, type BenchEquipment } from './bench-layout';
 import { createInventoryArt } from './inventory-art';
 import { inventoryCategories, inventoryCategory } from './inventory-categories';
 import { inventoryGroups, inventoryItems, itemLabel, type InventoryItem } from './inventory';
@@ -5,7 +6,12 @@ import { tr } from './locale';
 
 export function mountInventoryPanel(dialog: HTMLDialogElement,
   isSelected: (item: InventoryItem) => boolean, equip: (item: InventoryItem) => void,
-  isAvailable: (item: InventoryItem) => boolean, clearHand: () => void) {
+  isAvailable: (item: InventoryItem) => boolean, clearHand: () => void, stored: {
+    equipment: readonly BenchEquipment[];
+    equip: (entry: BenchEquipment) => void;
+    selected: (entry: BenchEquipment) => boolean;
+    available: () => boolean;
+  }) {
   const ledger = dialog.querySelector<HTMLElement>('#inventory-items')!;
   const category = dialog.querySelector<HTMLSelectElement>('#inventory-category')!;
   const previous = dialog.querySelector<HTMLButtonElement>('#inventory-previous')!;
@@ -22,13 +28,15 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     }
   }
 
-  const entries = inventoryItems.map(item => {
-    const name = itemLabel(item);
+  const storedOption = new Option(tr('Stored equipment', 'Guardados'), 'stored');
+  category.add(storedOption);
+
+  function createEntry(item: InventoryItem, name: string, select: () => void) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'inventory-item';
     button.title = name;
-    button.addEventListener('click', () => equip(item));
+    button.addEventListener('click', select);
 
     const caption = document.createElement('span');
     caption.className = 'inventory-name';
@@ -39,20 +47,34 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
     picture.append(illustration);
     button.append(picture, caption);
     return { item, name, button, illustration, category: inventoryCategory(item) };
-  });
+  }
+
+  const entries = inventoryItems.map(item => createEntry(item, itemLabel(item), () => equip(item)));
+  const storedEntries = new Map<BenchEquipment, ReturnType<typeof createEntry>>();
 
   function render(): void {
     let equippedName = tr('Empty hand', 'Mano vacía');
     let equippedArt: HTMLCanvasElement | undefined;
-    for (const { item, name, button, illustration } of entries) {
-      const selected = isSelected(item);
-      button.disabled = !isAvailable(item);
+    storedOption.disabled = stored.equipment.length === 0;
+    if (storedOption.disabled && category.value === 'stored') {
+      category.value = 'breadboard';
+      firstItem = 0;
+    }
+    for (const entry of storedEntries.keys()) if (!stored.equipment.includes(entry)) storedEntries.delete(entry);
+    for (const entry of stored.equipment) {
+      if (!storedEntries.has(entry)) storedEntries.set(entry, createEntry(entry.item, benchName(entry), () => stored.equip(entry)));
+    }
+    function update({ name, button, illustration }: ReturnType<typeof createEntry>, selected: boolean, available: boolean) {
+      button.disabled = !available;
       button.setAttribute('aria-pressed', String(selected));
       if (selected) {
         equippedName = name;
         equippedArt = illustration;
       }
     }
+    for (const entry of entries) update(entry, isSelected(entry.item), isAvailable(entry.item));
+    for (const [entry, tile] of storedEntries) update(tile, stored.selected(entry), stored.available());
+    showPage();
     clearButton.hidden = !equippedArt;
     if (equipped.value === equippedName) return;
     equipped.value = equippedName;
@@ -68,7 +90,8 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
 
   function showPage(): void {
     const group = inventoryGroups.find(entry => entry.id === category.value);
-    const entriesInCategory = group ? entries.filter(entry => group.includes(entry.item))
+    const entriesInCategory = category.value === 'stored' ? [...storedEntries.values()]
+      : group ? entries.filter(entry => group.includes(entry.item))
       : entries.filter(entry => entry.category === category.value);
     const pageCount = Math.max(1, Math.ceil(entriesInCategory.length / pageSize));
     const currentPage = Math.min(pageCount - 1, Math.floor(firstItem / pageSize));
@@ -116,5 +139,9 @@ export function mountInventoryPanel(dialog: HTMLDialogElement,
   new ResizeObserver(fitPage).observe(ledger);
   render();
   showPage();
-  return { render, fitPage };
+  return { render, fitPage, showStored() {
+    category.value = 'stored';
+    firstItem = 0;
+    render();
+  } };
 }

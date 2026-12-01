@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { batteryOhms, createBenchLayout, type BenchEquipment, type BenchItem } from './bench-layout';
+import { batteryOhms, createBenchLayout, type BenchBoard, type BenchEquipment, type BenchItem } from './bench-layout';
 import { mountBenchWorld } from './bench-world';
 import { createFaceCanvas } from './breadboard-face';
 import type { Breadboard } from './breadboard';
@@ -56,6 +56,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const inventoryHome = inventoryDialog.parentElement!;
   const heldItem = document.querySelector<HTMLElement>('#held-item')!;
   const useBoard = document.querySelector<HTMLButtonElement>('#use-breadboard')!;
+  const storeEquipment = document.querySelector<HTMLButtonElement>('#store-equipment')!;
   const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const repairStatus = repairPanel.querySelector<HTMLElement>('#repair-test-status')!;
   const repairTestButton = repairPanel.querySelector<HTMLButtonElement>('#repair-test-run')!;
@@ -90,18 +91,21 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       inventoryMotion.finishClose();
     }
   });
-  for (const entry of bench.boards) {
-    if (entry === bench.activeBoard) continue;
+  function refreshBenchBoard(entry: BenchBoard): void {
     const source = bench.sourceFor(entry);
     const power = readSupply(entry.board, source?.settings ?? defaultSupplySettings, undefined, undefined, batteryOhms(source));
     benchPower.set(entry.board, { power, time: performance.now(), step: 1e-6 });
     benchWorld.render(entry, power);
   }
 
-  function planPlacement(item: BenchItem): void {
+  for (const entry of bench.boards) {
+    if (entry !== bench.activeBoard) refreshBenchBoard(entry);
+  }
+
+  function planPlacement(item: BenchItem, stored?: BenchEquipment): void {
     if (furniture.carrying) return;
     workbench.clearHand();
-    benchWorld.select(item);
+    benchWorld.select(item, stored);
     renderHeldItem();
     refreshInventory();
     inventoryMotion.finishClose();
@@ -110,7 +114,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
 
   const inventoryView = mountInventoryPanel(inventoryDialog, item => {
     const draft = benchWorld.draft;
-    return draft ? itemKey(draft) === itemKey(item) : workbench.isEquipped(item);
+    return draft ? !benchWorld.selectedStored && itemKey(draft) === itemKey(item) : workbench.isEquipped(item);
   }, item => {
     const docked = dialog.open && inventoryDialog.parentElement === workbenchLayout;
     if (!workbench.atRepair && (item.kind === 'breadboard' || item.kind === 'supply' || item.kind === 'battery')) {
@@ -127,6 +131,11 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     workbench.clearHand();
     renderHeldItem();
     refreshInventory();
+  }, {
+    equipment: bench.stored,
+    equip: entry => planPlacement(entry.item, entry),
+    selected: entry => benchWorld.selectedStored === entry,
+    available: () => !workbench.atRepair && !furniture.carrying,
   });
   refreshInventory = inventoryView.render;
   const playing = () => !dialog.open && !inventoryDialog.open;
@@ -216,7 +225,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     testRepair(time);
   });
   const openBoard = (target?: BenchEquipment) => {
-    if (!playing() || benchWorld.draft || furniture.carrying || (!target && !benchWorld.nearMat())) return;
+    if (!playing() || !bench.activeBoard || benchWorld.draft || furniture.carrying || (!target && !benchWorld.nearMat())) return;
     pausePlayer();
     workbench.showBoard(target && ('board' in target ? target : bench.boardFor(target)));
     dialog.showModal();
@@ -304,6 +313,20 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   };
   document.querySelector('#furniture-action')!.addEventListener('click', tryFurniture);
 
+  function storeAimedEquipment(): boolean {
+    if (!playing() || furniture.carrying || benchWorld.draft) return false;
+    setRay(0, 0);
+    const target = benchWorld.aimed(ray);
+    if (!target) return false;
+    const owner = benchWorld.store(target);
+    if ('board' in target) benchPower.delete(target.board);
+    workbench.equipmentStored(owner);
+    if (owner && owner !== target && owner !== workbench.activeBoard) refreshBenchBoard(owner);
+    inventoryView.showStored();
+    return true;
+  }
+  storeEquipment.addEventListener('click', storeAimedEquipment);
+
   function useAim(): void {
     if (furniture.carrying) {
       furniture.interact();
@@ -374,6 +397,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       event.preventDefault();
     } else if (key === 'g' && tryFurniture()) {
       event.preventDefault();
+    } else if (key === 'x' && storeAimedEquipment()) {
+      event.preventDefault();
     } else if (key === 'e' && playing() && !(event.target instanceof HTMLInputElement)) {
       setRay(0, 0);
       if (benchWorld.draft) placeEquipment();
@@ -425,11 +450,12 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     workbench.advanceCircuit(time);
     testRepair(time);
     setRay(0, 0);
-    useBoard.toggleAttribute('hidden', !benchWorld.nearMat() || Boolean(benchWorld.draft || furniture.carrying));
+    useBoard.toggleAttribute('hidden', !bench.activeBoard || !benchWorld.nearMat() || Boolean(benchWorld.draft || furniture.carrying));
     const available = playing() && !furniture.carrying;
     const hovered = available && !benchWorld.draft ? benchWorld.aimed(ray) : undefined;
     furniture.update(playing() && !benchWorld.draft && !hovered);
     benchWorld.update(ray, available, hovered);
+    storeEquipment.hidden = !hovered;
     let oldest = time - 45;
     let inactive: typeof bench.boards[number] | undefined;
     for (const entry of bench.boards) {

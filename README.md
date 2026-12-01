@@ -31,6 +31,7 @@ and lets you choose either language. Both languages use the same saved circuit.
 | Return home | R |
 | Open the breadboard at the reticle, or resume the last board near the mat | E or **Use breadboard** |
 | Pick up or place the table, mat, or equipment | G or the on-screen action |
+| Store the equipment at the reticle | X or **Store** |
 | Cancel equipment placement | Q |
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
@@ -55,7 +56,10 @@ Choose a **Category** and use the page arrows to browse its parts.
 Choose a model under **Breadboards**, or a supply or battery under **Power**.
 Aim at the mat. A green footprint shows where the equipment fits, and a red
 footprint marks an overlap or an edge. Press **G** or click to place it.
-You can place more than one copy of the same model.
+You can place more than one copy of the same model. Aim at a board, supply, or
+battery and press **X** to store it and disconnect its leads. Choose the unit
+under **Stored equipment** to put it back on the mat with its circuit or voltage
+settings. A bench supply starts switched off when you put it back.
 
 - **400-point** has 30 columns and four continuous 25-contact power rails. [BusBoard BB400](https://www.busboard.com/BB400)
 - **830-point** is the default with 63 columns and four continuous 50-contact power rails. [BusBoard BB830](https://www.busboard.com/BB830)

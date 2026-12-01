@@ -606,3 +606,39 @@ test('migrates a circuit and preserves exclusive source links for identical boar
     delete globalThis.window;
   }
 });
+
+test('stores the last board and its supply without losing the circuit or reviving the starter setup', () => {
+  const records = new Map();
+  globalThis.window = { localStorage: {
+    getItem: key => records.get(key) ?? null,
+    setItem: (key, value) => records.set(key, value),
+  } };
+  try {
+    const bench = createBenchLayout();
+    const board = bench.activeBoard;
+    const source = bench.sourceFor(board);
+    place(board.board, { kind: 'resistor', ohms: 220 }, 'B1', 'B3');
+    connectSupply(board.board, 'A1', 'A3');
+    Object.assign(source.settings, { enabled: true, voltage: 6.3, currentLimit: 20 });
+    assert.equal(bench.store(source).owner, board);
+    assert.equal(bench.link(board, source), false);
+    assert.equal(bench.store(board).owner, board);
+
+    const restored = createBenchLayout();
+    assert.equal(restored.activeBoard, undefined);
+    assert.equal(restored.sources.length, 0);
+    const [packedSource, packedBoard] = restored.stored;
+    assert.deepEqual(packedSource.settings, { enabled: false, voltage: 6.3, currentLimit: 20 });
+    assert.equal(packedBoard.board.parts.length, 1);
+    assert.equal(packedBoard.sourceId, undefined);
+    assert.deepEqual(Object.values(packedBoard.board.leads).filter(Boolean), []);
+    const extra = restored.add(board.item, { x: -0.4, z: 0 });
+    assert.notEqual(extra.id, packedBoard.id);
+    assert.equal(restored.restoreEquipment(packedBoard, extra.position), false);
+    assert.ok(restored.restoreEquipment(packedBoard, { x: 0.5, z: 0 }));
+    assert.equal(restored.stored.length, 1);
+    assert.equal(restored.boards.length, 2);
+  } finally {
+    delete globalThis.window;
+  }
+});
