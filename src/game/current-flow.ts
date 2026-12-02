@@ -13,6 +13,26 @@ export interface ConductorCurrent extends Conductor {
 
 export const visibleCurrent = 0.001; // mA
 
+export type ContinuityState = 'continuous' | 'broken' | 'warning' | 'idle';
+
+// Green carries current, red marks a short, yellow a current-limited supply,
+// and gray a conductor with no measurable current.
+export const continuityColors: Record<ContinuityState, string> = {
+  continuous: '#4fd98a', broken: '#ef5a4c', warning: '#f2c230', idle: '#8a9a95',
+};
+
+export function continuityState(milliamps: number, power: Pick<SupplyReadback, 'shorted' | 'mode' | 'converged'>): ContinuityState {
+  if (!power.converged || power.shorted) return 'broken';
+  if (Math.abs(milliamps) < visibleCurrent) return 'idle';
+  return power.mode === 'CC' ? 'warning' : 'continuous';
+}
+
+// Revolutions of the arrow pattern per second: 0.4 at a trickle, about 2 at 100 mA.
+export function flowSpeed(milliamps: number): number {
+  const strength = Math.min(1, Math.log10(1 + Math.abs(milliamps) * 100) / 5);
+  return 0.4 + 1.6 * strength;
+}
+
 export function readConductorCurrents(board: Breadboard, power: SupplyReadback, probe?: VoltageProbe) {
   const conductors: ConductorCurrent[] = [];
   let ambiguous = false;

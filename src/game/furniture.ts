@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { createCity, Footprint } from './city';
 import { tr } from './locale';
 import { eyeHeight } from './player';
-import { createCuttingMat, createWorktable, matSize, tableSize } from './worktable';
+import { matSize, tableSize } from './item-dimensions';
+import { createCuttingMat, createWorktable } from './worktable';
 
 export type Furniture = 'table' | 'mat';
 type Pose = { x: number; y: number; z: number; turn: number };

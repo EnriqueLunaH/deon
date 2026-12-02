@@ -6,10 +6,12 @@
     <meta name="theme-color" content="#b7dbd1" />
     <meta name="description" content="A first-person game set in a miniature city." />
     <title>Deon</title>
+    <link rel="stylesheet" href="/src/theme.css" />
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/inventory.css" />
     <link rel="stylesheet" href="/src/start.css" />
     <link rel="stylesheet" href="/src/repairs.css" />
+    <link rel="stylesheet" href="/src/ui.css" />
   </head>
   <body>
     <section id="start-screen" aria-labelledby="start-title">
@@ -66,10 +68,156 @@
         </div>
       </div>
       <button id="use-breadboard" type="button" hidden><span data-es="Usar protoboard">Use breadboard</span> <kbd>E</kbd></button>
+      <nav id="app-bar" aria-label="Game menu" data-es-label="Menú del juego">
+        <button id="open-menu" class="app-button" type="button" aria-haspopup="dialog" aria-controls="main-menu"><span data-icon="menu"></span><span data-es="Menú">Menu</span></button>
+        <button id="open-help" class="app-button" type="button" aria-haspopup="dialog" aria-controls="help-panel" aria-keyshortcuts="F1"><span data-icon="help"></span><span data-es="Ayuda">Help</span></button>
+      </nav>
+      <div id="app-notice" class="app-floating" role="status" hidden>
+        <span id="app-notice-icon" aria-hidden="true"></span>
+        <div class="app-notice-body"><strong id="app-notice-title"></strong><span id="app-notice-text"></span></div>
+        <div id="app-notice-actions"></div>
+        <button id="app-notice-close" class="app-icon-button" type="button" aria-label="Dismiss" data-es-label="Descartar"><span data-icon="close"></span></button>
+      </div>
+      <div id="tutorial-overlay" hidden>
+        <section id="tutorial-card" class="app-floating" aria-labelledby="tutorial-title" aria-live="polite">
+          <p id="tutorial-progress"></p>
+          <h2 id="tutorial-title"></h2>
+          <p id="tutorial-text"></p>
+          <div class="app-actions" id="tutorial-actions">
+            <button id="tutorial-next" class="app-button primary" type="button"><span data-es="Siguiente">Next</span></button>
+            <button id="tutorial-skip" class="app-button" type="button"><span data-es="Saltar tutorial">Skip tutorial</span></button>
+            <button id="tutorial-repeat" class="app-button" type="button" hidden><span data-es="Repetir">Repeat</span></button>
+            <button id="tutorial-dismiss" class="app-button primary" type="button" hidden><span data-es="Cerrar">Dismiss</span></button>
+          </div>
+        </section>
+      </div>
+      <div id="accessibility-announcer" class="visually-hidden">
+        <div id="announcer-polite" aria-live="polite" aria-atomic="true"></div>
+        <div id="announcer-assertive" aria-live="assertive" aria-atomic="true"></div>
+      </div>
+      <dialog id="main-menu" class="app-dialog" aria-labelledby="main-menu-title">
+        <header class="app-dialog-header">
+          <h2 id="main-menu-title"><span data-es="Menú">Menu</span></h2>
+          <button class="app-icon-button" type="button" data-close aria-label="Close menu" data-es-label="Cerrar menú"><span data-icon="close"></span></button>
+        </header>
+        <div class="app-menu-grid">
+          <button class="app-menu-item" type="button" data-menu="new"><span data-icon="new"></span><span data-es="Nuevo circuito">New circuit</span></button>
+          <button class="app-menu-item" type="button" data-menu="load"><span data-icon="load"></span><span data-es="Cargar archivo">Load file</span></button>
+          <button class="app-menu-item" type="button" data-menu="settings"><span data-icon="settings"></span><span data-es="Ajustes">Settings</span></button>
+          <button class="app-menu-item" type="button" data-menu="help"><span data-icon="help"></span><span data-es="Ayuda">Help</span></button>
+          <button class="app-menu-item" type="button" data-menu="examples"><span data-icon="component-select"></span><span data-es="Ejemplos">Examples</span></button>
+        </div>
+        <h3 class="app-subheading"><span data-es="Herramientas">Tools</span></h3>
+        <div class="app-menu-list">
+          <button class="app-button" type="button" data-menu="demo"><span data-icon="place"></span><span data-es="Cargar demostración">Load demo</span></button>
+          <button class="app-button" type="button" data-menu="challenges"><span data-icon="success"></span><span data-es="Retos">Challenges</span></button>
+          <button class="app-button" type="button" data-menu="share"><span data-icon="share"></span><span data-es="Exportar y compartir">Export and share</span></button>
+          <button class="app-button" type="button" data-menu="print"><span data-icon="print"></span><span data-es="Imprimir esquema">Print schematic</span></button>
+        </div>
+        <input id="import-file" type="file" accept="application/json,.json" hidden aria-label="Circuit file" data-es-label="Archivo de circuito">
+      </dialog>
+      <dialog id="settings-panel" class="app-dialog" aria-labelledby="settings-title">
+        <header class="app-dialog-header">
+          <h2 id="settings-title"><span data-es="Ajustes">Settings</span></h2>
+          <button class="app-icon-button" type="button" data-close aria-label="Close settings" data-es-label="Cerrar ajustes"><span data-icon="close"></span></button>
+        </header>
+        <fieldset class="app-fieldset">
+          <legend><span data-es="Tema">Theme</span></legend>
+          <label class="app-choice"><input type="radio" name="theme" value="light"><span data-icon="light-mode"></span><span data-es="Claro">Light</span></label>
+          <label class="app-choice"><input type="radio" name="theme" value="dark"><span data-icon="dark-mode"></span><span data-es="Oscuro">Dark</span></label>
+          <label class="app-choice"><input type="radio" name="theme" value="high-contrast"><span data-icon="high-contrast"></span><span data-es="Alto contraste">High contrast</span></label>
+        </fieldset>
+        <label class="app-field" for="text-scale"><span data-es="Tamaño del texto">Text size</span>
+          <select id="text-scale">
+            <option value="75">75%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option>
+          </select>
+        </label>
+        <label class="app-check"><input id="analytics-toggle" type="checkbox"><span data-es="Compartir estadísticas anónimas de uso en este navegador">Record anonymous usage statistics in this browser</span></label>
+        <p class="app-hint"><span data-es="Las estadísticas se guardan solo en este dispositivo. No se envían a ningún servidor.">Statistics stay on this device. Nothing is sent to a server.</span></p>
+        <div class="app-actions">
+          <button id="settings-load-demo" class="app-button" type="button"><span data-icon="place"></span><span data-es="Cargar demostración">Load demo</span></button>
+        </div>
+      </dialog>
+      <dialog id="help-panel" class="app-dialog app-dialog-wide" aria-labelledby="help-title">
+        <header class="app-dialog-header">
+          <h2 id="help-title"><span data-es="Ayuda">Help</span></h2>
+          <button class="app-icon-button" type="button" data-close aria-label="Close help" data-es-label="Cerrar ayuda"><span data-icon="close"></span></button>
+        </header>
+        <label class="app-field" for="help-search"><span data-es="Buscar en la ayuda">Search help</span>
+          <input id="help-search" type="search" autocomplete="off" aria-controls="help-results">
+        </label>
+        <div id="help-results" aria-live="polite"></div>
+        <div class="app-actions">
+          <button id="help-view-tutorial" class="app-button primary" type="button"><span data-es="Ver tutorial">View tutorial</span></button>
+        </div>
+        <h3 class="app-subheading"><span data-es="Temas">Topics</span></h3>
+        <div id="help-topics"></div>
+        <h3 class="app-subheading"><span data-es="Preguntas frecuentes">Frequently asked questions</span></h3>
+        <div id="help-faq"></div>
+      </dialog>
+      <dialog id="example-library" class="app-dialog app-dialog-wide" aria-labelledby="examples-title">
+        <header class="app-dialog-header">
+          <h2 id="examples-title"><span data-es="Circuitos de ejemplo">Example circuits</span></h2>
+          <button class="app-icon-button" type="button" data-close aria-label="Close examples" data-es-label="Cerrar ejemplos"><span data-icon="close"></span></button>
+        </header>
+        <p class="app-hint"><span data-es="Cada ejemplo se carga en la protoboard activa. Deshacer recupera tu circuito anterior.">Each example loads on the active breadboard. Undo brings back your previous circuit.</span></p>
+        <div id="example-cards" class="app-card-grid"></div>
+        <section id="example-detail" aria-live="polite" hidden></section>
+      </dialog>
+      <dialog id="challenge-panel" class="app-dialog app-dialog-wide" aria-labelledby="challenge-title">
+        <header class="app-dialog-header">
+          <h2 id="challenge-title"><span data-es="Retos">Challenges</span></h2>
+          <button class="app-icon-button" type="button" data-close aria-label="Close challenges" data-es-label="Cerrar retos"><span data-icon="close"></span></button>
+        </header>
+        <p id="challenge-score" role="status"></p>
+        <div id="challenge-milestone" class="app-banner" role="status" hidden></div>
+        <div class="app-split">
+          <ol id="challenge-list" class="app-list"></ol>
+          <section id="challenge-current" aria-live="polite"></section>
+        </div>
+        <h3 class="app-subheading"><span data-es="Insignias">Badges</span></h3>
+        <ul id="challenge-badges" class="app-badge-grid"></ul>
+        <h3 class="app-subheading"><span data-es="Tabla de posiciones local">Local leaderboard</span></h3>
+        <label class="app-field" for="player-name"><span data-es="Tu nombre (solo en este navegador)">Your name (stored only in this browser)</span>
+          <input id="player-name" type="text" maxlength="24" autocomplete="nickname">
+        </label>
+        <table id="challenge-leaderboard" class="app-table"></table>
+      </dialog>
+      <dialog id="share-panel" class="app-dialog" aria-labelledby="share-title">
+        <header class="app-dialog-header">
+          <h2 id="share-title"><span data-es="Exportar y compartir">Export and share</span></h2>
+          <button class="app-icon-button" type="button" data-close aria-label="Close sharing" data-es-label="Cerrar compartir"><span data-icon="close"></span></button>
+        </header>
+        <label class="app-field" for="share-name"><span data-es="Nombre del circuito">Circuit name</span>
+          <input id="share-name" type="text" maxlength="60">
+        </label>
+        <label class="app-field" for="share-notes"><span data-es="Notas">Notes</span>
+          <textarea id="share-notes" rows="2" maxlength="280"></textarea>
+        </label>
+        <div class="app-menu-list">
+          <button id="share-json" class="app-button" type="button"><span data-icon="export"></span><span data-es="Descargar JSON">Download JSON</span></button>
+          <button id="share-import" class="app-button" type="button"><span data-icon="import"></span><span data-es="Importar JSON">Import JSON</span></button>
+          <button id="share-png" class="app-button" type="button"><span data-icon="save"></span><span data-es="Descargar imagen PNG">Download PNG image</span></button>
+          <button id="share-print" class="app-button" type="button"><span data-icon="print"></span><span data-es="Imprimir esquema">Print schematic</span></button>
+          <button id="share-link" class="app-button primary" type="button"><span data-icon="share"></span><span data-es="Copiar enlace">Copy link</span></button>
+        </div>
+        <label class="app-field" for="share-url"><span data-es="Enlace para compartir">Share link</span>
+          <input id="share-url" type="url" readonly>
+        </label>
+        <div id="share-social" class="app-actions"></div>
+        <p id="share-status" role="status"></p>
+      </dialog>
+      <dialog id="confirm-dialog" class="app-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-text"></p>
+        <div id="confirm-actions" class="app-actions"></div>
+      </dialog>
       <dialog id="breadboard-panel" aria-labelledby="breadboard-title">
         <header class="breadboard-header">
           <h1 id="breadboard-title"><span data-es="Protoboard">Breadboard</span></h1>
           <div class="breadboard-actions">
+            <button id="workbench-menu" type="button" aria-haspopup="dialog" aria-controls="main-menu"><span data-es="Menú">Menu</span></button>
+            <button id="workbench-help" type="button" aria-haspopup="dialog" aria-controls="help-panel" aria-keyshortcuts="F1"><span data-es="Ayuda">Help</span></button>
             <button id="workbench-show-controls" type="button" aria-controls="workbench-console"><span data-es="Herramientas">Tools</span></button>
             <button id="open-inventory" type="button" aria-haspopup="dialog" aria-controls="inventory-panel" aria-keyshortcuts="I" autofocus><span data-es="Inventario">Inventory</span> <kbd>I</kbd></button>
             <button id="breadboard-close" type="button"><span data-es="Volver a la mesa">Back to worktable</span></button>
@@ -123,11 +271,13 @@
                 <button id="breadboard-voltage" type="button" aria-label="V⎓ DC voltmeter" data-es-label="V⎓ Voltímetro de corriente continua" aria-pressed="false">V⎓</button>
                 <button id="breadboard-dc" type="button" aria-pressed="false"><span data-es="Lecturas de CC">DC readings</span></button>
                 <button id="breadboard-spectrum" type="button" aria-pressed="false" aria-controls="spectrum-readout"><span data-es="Espectro">Spectrum</span></button>
+                <button id="breadboard-voltages" type="button" aria-pressed="false"><span data-es="Mostrar voltajes">Show voltages</span></button>
               </div>
               <div class="breadboard-tool-group" role="group" aria-label="Edit circuit" data-es-label="Editar circuito">
                 <button id="breadboard-select" type="button" aria-pressed="false"><span data-es="Seleccionar">Select</span></button>
                 <button id="breadboard-delete" type="button" aria-keyshortcuts="Delete Backspace" disabled><span data-es="Quitar">Delete</span></button>
                 <button id="breadboard-undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled><span data-es="Deshacer">Undo</span></button>
+                <button id="breadboard-redo" type="button" aria-keyshortcuts="Control+Y Control+Shift+Z" disabled><span data-es="Rehacer">Redo</span></button>
               </div>
               <button id="breadboard-sound" type="button" aria-pressed="true"><span data-es="Sonido">Sound</span></button>
             </div>
@@ -227,6 +377,7 @@
               <label for="inventory-category" data-es="Categoría">Category</label>
               <select id="inventory-category" aria-controls="inventory-items"></select>
             </div>
+            <button id="inventory-scale" type="button" aria-pressed="false" aria-label="Compare items at a common scale" data-es-label="Comparar piezas a la misma escala"><span data-es="Escala">Scale</span></button>
             <div class="inventory-pages" role="group" aria-label="Inventory pages" data-es-label="Páginas del inventario">
               <button id="inventory-previous" type="button" aria-label="Previous page" aria-controls="inventory-items" data-es-label="Página anterior"><span class="inventory-chevron" aria-hidden="true"></span></button>
               <output id="inventory-page" aria-live="polite"></output>
@@ -235,7 +386,7 @@
           </div>
           <div id="inventory-items" class="inventory-grid" role="group" aria-label="Inventory items" data-es-label="Piezas del inventario"></div>
           <div class="inventory-equipped">
-            <canvas class="inventory-hand-art" width="116" height="72" aria-hidden="true" hidden></canvas>
+            <canvas class="inventory-hand-art" width="360" height="264" aria-hidden="true" hidden></canvas>
             <div class="inventory-held-label">
               <span class="inventory-hand-caption" data-es="En mano">In hand</span>
               <output id="inventory-equipped-name" data-es="Mano vacía">Empty hand</output>

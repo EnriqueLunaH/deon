@@ -7,7 +7,8 @@ import type { mountFurniture } from './furniture';
 import { itemLabel } from './inventory';
 import { tr } from './locale';
 import { readSupply, type SupplyReadback } from './power-supply';
-import { addBatteryToWorktable, addBreadboardToWorktable, addPowerSupplyToWorktable, batterySize, matSize, supplySize } from './worktable';
+import { matSize, supplySize } from './item-dimensions';
+import { addBatteryToWorktable, addBreadboardToWorktable, addPowerSupplyToWorktable, batteryPorts } from './worktable';
 
 export function mountBenchWorld(layout: BenchLayout, furniture: ReturnType<typeof mountFurniture>, changed: (shadows?: boolean) => void) {
   const mat = furniture.mat;
@@ -84,14 +85,12 @@ export function mountBenchWorld(layout: BenchLayout, furniture: ReturnType<typeo
     dispose(cables);
     cables.clear();
     if (!source) return;
-    const battery = source.item.kind === 'battery';
-    for (const [terminal, color, jackX] of [['positive', 0xb43c36, battery ? -0.025 : 0.035],
-      ['negative', 0x283530, battery ? 0.025 : 0.077]] as const) {
+    const ports = source.item.kind === 'battery' ? batteryPorts(source.item.pack) : undefined;
+    for (const [terminal, color, jackX] of [['positive', 0xb43c36, 0.035], ['negative', 0x283530, 0.077]] as const) {
       const contact = leads[terminal];
       if (!contact) continue;
-      const start = new THREE.Vector3(source.position.x + jackX,
-        battery ? batterySize.height + 0.008 : supplySize.height / 2 - 0.024,
-        source.position.z + (battery ? 0.02 : supplySize.depth / 2 + 0.007));
+      const port = ports?.[terminal] ?? { x: jackX, y: supplySize.height / 2 - 0.026, z: supplySize.depth / 2 + 0.007 };
+      const start = new THREE.Vector3(source.position.x + port.x, port.y + 0.002, source.position.z + port.z);
       const end = new THREE.Vector3(entry.position.x + (contact.x / face.width - 0.5) * (size.width - 0.0024),
         size.height + 0.0035, entry.position.z + (contact.y / face.height - 0.5) * (size.depth - 0.0024));
       const slack = Math.min(0.17, 0.065 + start.distanceTo(end) * 0.12);

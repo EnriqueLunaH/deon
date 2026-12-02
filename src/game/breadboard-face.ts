@@ -1,6 +1,7 @@
-import { isDip8, partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type CircuitDevice, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
+import { isDip8, partContacts, type BoardPart, type Breadboard, type BreadboardLayout, type Capacitor, type CircuitDevice, type Contact, type Diode, type Jumper, type Led, type Pushbutton, type Resistor, type Sensor, type Transistor } from './breadboard';
+import { ledBrightness, standbyGlow } from './led-glow';
 import { motorRpm, pumpFlow, relayThrow } from './component-models';
-import { visibleCurrent, type ConductorCurrent } from './current-flow';
+import { continuityColors, continuityState, flowSpeed, visibleCurrent, type ConductorCurrent } from './current-flow';
 import { capacitanceLabel, partColors, resistanceLabel } from './inventory';
 import type { SupplyReadback } from './power-supply';
 
@@ -198,7 +199,7 @@ function drawResistor(ctx: CanvasRenderingContext2D, resistor: Resistor, selecte
   ctx.restore();
 }
 
-function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, current: number): void {
+function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, current: number, powered = false): void {
   const { anode, cathode } = led;
   const dx = cathode.x - anode.x;
   const dy = cathode.y - anode.y;
@@ -218,8 +219,18 @@ function drawLed(ctx: CanvasRenderingContext2D, led: Led, selected: boolean, cur
   }
   ctx.fillStyle = partColors[led.color].hex;
   ctx.fill();
-  if (current > 0) {
-    const intensity = Math.min(1, Math.sqrt(current / 20));
+  const intensity = ledBrightness(current);
+  if (intensity <= 0 && powered) {
+    // Powered but idle: a faint rim tells it apart from an unpowered board.
+    ctx.shadowColor = '#fff4c4';
+    ctx.shadowBlur = standbyGlow.blur;
+    ctx.globalAlpha = standbyGlow.alpha;
+    ctx.fillStyle = '#fff9ee';
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+  }
+  if (intensity > 0) {
     ctx.shadowColor = led.color === 'black' ? '#ff9e62' : partColors[led.color].hex;
     ctx.shadowBlur = 5 + 16 * intensity;
     ctx.globalAlpha = 0.25 + 0.75 * intensity;
@@ -492,14 +503,73 @@ function drawDevice(ctx: CanvasRenderingContext2D, part: Device, board: Breadboa
   ctx.restore();
 }
 
-export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback, selected?: BoardPart): void {
+export interface FaceOverlay {
+  // Parts named by an overload diagnostic get a warning ring.
+  overloaded?: ReadonlySet<BoardPart>;
+  // Draw node voltages next to occupied contacts.
+  voltages?: boolean;
+}
+
+function drawOverload(ctx: CanvasRenderingContext2D, part: BoardPart, time: number): void {
+  const ends = partContacts(part);
+  const xs = ends.map(contact => contact.x);
+  const ys = ends.map(contact => contact.y);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  ctx.save();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#e0362c';
+  ctx.setLineDash([6, 4]);
+  ctx.lineDashOffset = -time * 20;
+  ctx.strokeRect(left - 12, top - 12, right - left + 24, bottom - top + 24);
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#e0362c';
+  ctx.font = '700 15px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('!', right + 12, top - 15);
+  ctx.restore();
+}
+
+export function voltageLabels(board: Breadboard, power: SupplyReadback): Array<{ contact: Contact; volts: number }> {
+  if (!power.converged) return [];
+  const labels: Array<{ contact: Contact; volts: number }> = [];
+  const seen = new Set<string>();
+  const occupied = [...board.parts.flatMap(part => partContacts(part)), board.leads.positive, board.leads.negative];
+  for (const contact of occupied) {
+    if (!contact || seen.has(contact.strip) || power.nodeReferences.get(contact.strip) !== 'supply') continue;
+    const volts = power.nodeVoltages.get(contact.strip);
+    if (volts === undefined) continue;
+    seen.add(contact.strip);
+    labels.push({ contact, volts });
+  }
+  return labels;
+}
+
+function drawVoltages(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback): void {
+  ctx.save();
+  ctx.font = '700 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const { contact, volts } of voltageLabels(board, power)) {
+    const text = `${volts.toFixed(2)} V`;
+    const width = ctx.measureText(text).width + 8;
+    ctx.fillStyle = '#132622e0';
+    ctx.fillRect(contact.x - width / 2, contact.y - 22, width, 15);
+    ctx.fillStyle = '#f2ffe9';
+    ctx.fillText(text, contact.x, contact.y - 14.5);
+  }
+  ctx.restore();
+}
+
+export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadboard, power: SupplyReadback, selected?: BoardPart,
+  overlay: FaceOverlay = {}): void {
   ctx.lineCap = 'round';
   const time = performance.now() / 1000;
+  const powered = power.mode !== 'Off' && power.converged;
   for (const part of board.parts) {
     if (part.kind === 'jumper') drawJumper(ctx, part, part === selected);
   }
   for (const part of board.parts) {
-    if (part.kind === 'led') drawLed(ctx, part, part === selected, power.branchCurrents.get(part) ?? 0);
+    if (part.kind === 'led') drawLed(ctx, part, part === selected, power.branchCurrents.get(part) ?? 0, powered);
     if (part.kind === 'resistor') drawResistor(ctx, part, part === selected);
     if (part.kind === 'pushbutton') drawPushbutton(ctx, part, part === selected, board.isPressed(part));
     if (part.kind === 'diode' || part.kind === 'capacitor' || part.kind === 'sensor') drawPassive(ctx, part, part === selected);
@@ -516,6 +586,8 @@ export function drawBreadboardParts(ctx: CanvasRenderingContext2D, board: Breadb
     ctx.strokeStyle = '#fff9ee';
     ctx.stroke();
   }
+  for (const part of overlay.overloaded ?? []) drawOverload(ctx, part, time);
+  if (overlay.voltages) drawVoltages(ctx, board, power);
 }
 
 export function drawBreadboardCurrent(ctx: CanvasRenderingContext2D, power: SupplyReadback,
@@ -548,13 +620,14 @@ export function drawBreadboardCurrent(ctx: CanvasRenderingContext2D, power: Supp
     ctx.strokeStyle = '#0d3446';
     ctx.lineWidth = thickness + 2.5 * scale;
     ctx.stroke();
-    ctx.strokeStyle = '#60dfdc';
+    ctx.strokeStyle = continuityColors[continuityState(magnitude, power)];
     ctx.lineWidth = thickness;
     ctx.stroke();
 
     const count = Math.max(1, Math.floor(length / (42 * scale)));
     const size = Math.min((4.6 + 2.6 * strength) * scale, length * 0.34);
-    const phase = time === 0 ? 0.5 : 0.2 + 0.6 * ((time * 0.9) % 1);
+    // Arrows move faster as more current flows.
+    const phase = time === 0 ? 0.5 : 0.2 + 0.6 * ((time * flowSpeed(magnitude)) % 1);
     ctx.strokeStyle = '#f4fffa';
     ctx.lineWidth = Math.max(1.5 * scale, thickness * 0.44);
     ctx.beginPath();

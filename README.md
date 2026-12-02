@@ -52,7 +52,11 @@ portrait. On compact screens the case shares space with the tool controls.
 The case contains jumpers, 5 mm LEDs, 220 Ω,
 330 Ω, 1 kΩ and 10 kΩ resistors, switches, diodes, capacitors, transistors,
 sensors, ICs, loads, batteries, breadboards, and the power supply.
-Choose a **Category** and use the page arrows to browse its parts.
+Choose a **Category** and use the page arrows to browse its parts. Each card
+shows nominal package dimensions in millimeters. Toggle **Scale** to compare
+items on the same scale, or switch back to the enlarged view to inspect small
+parts. Jumper measurements are cable lengths. Component bodies use representative
+packages, so dimensions can vary between manufacturers. See the [Vishay MRS25](https://www.vishay.com/docs/28724/mrs16m25.pdf), [Nexperia 1N4148](https://assets.nexperia.com/documents/data-sheet/1N4148_1N4448.pdf), [Kingbright WP7113ID](https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf), [Energizer NH22](https://data.energizer.com/pdfs/nh22-175.pdf), and [Adafruit AA holder](https://www.adafruit.com/product/4194) specifications.
 Choose a model under **Breadboards**, or a supply or battery under **Power**.
 Aim at the mat. A green footprint shows where the equipment fits, and a red
 footprint marks an overlap or an edge. Press **G** or click to place it.

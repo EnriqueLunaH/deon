@@ -5,13 +5,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   overflow: auto;
-  background: #f8efda;
-  color: #2c4035;
+  background: var(--ui-f8efda);
+  color: var(--ui-2c4035);
 }
 
 .start-diorama {
   min-height: 100%;
-  background: #e8c99b url('./assets/start-diorama.jpg') center / cover no-repeat;
+  background: var(--ui-e8c99b) url('./assets/start-diorama.jpg') center / cover no-repeat;
 }
 
 .start-page {
@@ -20,11 +20,11 @@
   align-items: center;
   min-width: 0;
   padding: clamp(1.75rem, 5vw, 6rem);
-  border-inline-start: 1px solid #99664660;
+  border-inline-start: 1px solid var(--ui-99664660);
   background:
-    linear-gradient(90deg, #c7925722, transparent 1.65rem),
-    repeating-linear-gradient(0deg, transparent 0 27px, #835c3510 27px 28px),
-    #fbf2df;
+    linear-gradient(90deg, var(--ui-c7925722), transparent 1.65rem),
+    repeating-linear-gradient(0deg, transparent 0 27px, var(--ui-835c3510) 27px 28px),
+    var(--ui-fbf2df);
 }
 
 .start-content { width: min(100%, 29rem); margin-inline: auto; }
@@ -32,25 +32,25 @@
 
 #start-title {
   margin: 0 0 0.7rem;
-  color: #32483c;
+  color: var(--ui-32483c);
   font: 800 clamp(4.25rem, 8.1vw, 8.15rem)/0.91 Georgia, serif;
   letter-spacing: -0.065em;
-  text-shadow: 0 2px #fffbef, 0 4px #d3bc90;
+  text-shadow: 0 2px var(--ui-fffbef), 0 4px var(--ui-d3bc90);
 }
 
 .start-description {
   margin: 0.48rem 0 0;
-  color: #654e3c;
+  color: var(--ui-654e3c);
   font: 600 clamp(0.92rem, 1.4vw, 1.12rem)/1.45 system-ui, sans-serif;
 }
 
 .start-options { display: grid; gap: 0.75rem; }
 
 .start-options button {
-  --key: #d7e5cc;
-  --key-light: #f0f3d8;
-  --key-border: #6a8168;
-  --key-shadow: #799178;
+  --key: var(--ui-d7e5cc);
+  --key-light: var(--ui-f0f3d8);
+  --key-border: var(--ui-6a8168);
+  --key-shadow: var(--ui-799178);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,27 +60,27 @@
   border: 1px solid var(--key-border);
   border-radius: 0.7rem;
   background: linear-gradient(152deg, var(--key-light), var(--key));
-  box-shadow: inset 0 2px #fff9e8b0, 0 4px var(--key-shadow), 0 6px 11px #59391826;
-  color: #2c4035;
+  box-shadow: inset 0 2px var(--ui-fff9e8b0), 0 4px var(--key-shadow), 0 6px 11px var(--ui-59391826);
+  color: var(--ui-2c4035);
   text-align: start;
   cursor: pointer;
   transition: transform 140ms ease-out, box-shadow 140ms ease-out;
 }
 
 .start-options button[lang="es-MX"] {
-  --key: #eac1a3;
-  --key-light: #f7dfc8;
-  --key-border: #ae7659;
-  --key-shadow: #bb8366;
-  color: #633d2e;
+  --key: var(--ui-eac1a3);
+  --key-light: var(--ui-f7dfc8);
+  --key-border: var(--ui-ae7659);
+  --key-shadow: var(--ui-bb8366);
+  color: var(--ui-633d2e);
 }
 
 .start-options button:hover:not(:disabled) { transform: translateY(-2px); }
 .start-options button:active:not(:disabled) {
-  box-shadow: inset 0 2px #fff9e8b0, 0 1px var(--key-shadow);
+  box-shadow: inset 0 2px var(--ui-fff9e8b0), 0 1px var(--key-shadow);
   transform: translateY(3px);
 }
-.start-options button:focus-visible { outline: 3px solid #934f34; outline-offset: 4px; }
+.start-options button:focus-visible { outline: 3px solid var(--ui-934f34); outline-offset: 4px; }
 .start-options button:disabled { cursor: wait; opacity: 0.75; }
 .start-language { display: grid; gap: 0.18rem; }
 .start-language strong { font: 750 clamp(1.13rem, 2vw, 1.36rem)/1.2 system-ui, sans-serif; }
@@ -98,12 +98,12 @@
   font: 700 1.2rem/1 system-ui, sans-serif;
 }
 
-#start-status { min-height: 2.4em; margin: 1.1rem 0 0; color: #6b4838; font: 600 0.85rem/1.4 system-ui, sans-serif; }
+#start-status { min-height: 2.4em; margin: 1.1rem 0 0; color: var(--ui-6b4838); font: 600 0.85rem/1.4 system-ui, sans-serif; }
 
 @media (max-width: 47.99rem) {
   #start-screen:not([hidden]) { grid-template-columns: 1fr; grid-template-rows: minmax(10rem, 38dvh) 1fr; }
   .start-diorama { background-position: center 55%; }
-  .start-page { padding: 1.55rem max(1.35rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)); border-inline-start: 0; border-block-start: 1px solid #99664660; }
+  .start-page { padding: 1.55rem max(1.35rem, env(safe-area-inset-right)) max(0.6rem, env(safe-area-inset-bottom)); border-inline-start: 0; border-block-start: 1px solid var(--ui-99664660); }
   #start-title { font-size: clamp(3.6rem, 10vw, 5.1rem); }
 }
 

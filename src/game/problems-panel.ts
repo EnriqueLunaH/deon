@@ -41,6 +41,15 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
     const detail = document.createElement('span');
     detail.textContent = diagnostic.detail;
     element.append(label, title, detail);
+    if (diagnostic.explanation) {
+      const why = document.createElement('span');
+      why.className = 'diagnostic-why';
+      why.textContent = tr(`Why: ${diagnostic.explanation.why}`, `Por qué: ${diagnostic.explanation.why}`);
+      const fix = document.createElement('span');
+      fix.className = 'diagnostic-fix';
+      fix.textContent = tr(`Fix: ${diagnostic.explanation.fix}`, `Solución: ${diagnostic.explanation.fix}`);
+      element.append(why, fix);
+    }
     if (element instanceof HTMLButtonElement) {
       element.type = 'button';
       const contacts = document.createElement('span');

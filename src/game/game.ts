@@ -17,6 +17,8 @@ import { requestGamePointer } from './pointer-lock';
 import { checkRepair, createRepairCircuit, repairDetails, type RepairKind } from './repair-circuit';
 import { mountRepairJobs } from './repair-jobs';
 import { advanceSupply, defaultSupplySettings, readSupply, type SupplyReadback } from './power-supply';
+import { isAppDialogOpen } from './accessibility';
+import { mountAppUi } from './app-ui';
 
 export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingContext): void {
   const renderer = new THREE.WebGLRenderer({ canvas, context });
@@ -74,14 +76,16 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     if (item === displayedItem) return;
     displayedItem = item;
     heldItem.hidden = !item;
-    if (item) heldItem.replaceChildren(createInventoryArt(typeof item === 'string' ? { kind: item } : item));
+    if (item) heldItem.replaceChildren(createInventoryArt(typeof item === 'string' ? { kind: item } : item, 'held'));
     else heldItem.replaceChildren();
   }
+  let ui: ReturnType<typeof mountAppUi> | undefined;
   const workbench = mountBreadboardPanel(dialog, face, bench, (board, power) => {
     const entry = bench.boards.find(placed => placed.board === board);
     if (!entry) return;
     benchPower.set(board, { power, time: performance.now(), step: 1e-6 });
     benchWorld.render(entry, power);
+    ui?.circuitChanged();
   }, item => {
     selectedItem = item;
     renderHeldItem();
@@ -90,6 +94,11 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     if (!wideWorkbench.matches && inventoryDialog.open && inventoryDialog.parentElement === workbenchLayout) {
       inventoryMotion.finishClose();
     }
+  }, {
+    onPartPlaced: () => ui?.hooks.onPartPlaced(),
+    onSupplyEnabled: () => ui?.hooks.onSupplyEnabled(),
+    onSaveFailed: retry => ui?.hooks.onSaveFailed(retry),
+    onRecoverableError: () => ui?.hooks.onRecoverableError(),
   });
   function refreshBenchBoard(entry: BenchBoard): void {
     const source = bench.sourceFor(entry);
@@ -124,6 +133,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     benchWorld.cancel();
     renderHeldItem();
     workbench.equip(item);
+    ui?.itemSelected();
     if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
   }, item => workbench.atRepair ? item.kind !== 'breadboard'
     : !furniture.carrying || (item.kind !== 'breadboard' && item.kind !== 'supply' && item.kind !== 'battery'), () => {
@@ -138,7 +148,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     available: () => !workbench.atRepair && !furniture.carrying,
   });
   refreshInventory = inventoryView.render;
-  const playing = () => !dialog.open && !inventoryDialog.open;
+  const playing = () => !dialog.open && !inventoryDialog.open && !isAppDialogOpen();
   let resumeMouseLook = false;
   const pausePlayer = () => {
     if (document.pointerLockElement === canvas) {
@@ -156,12 +166,16 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       requestGamePointer(canvas);
     }
   };
+  ui = mountAppUi({
+    root: document.querySelector<HTMLElement>('main')!, bench, workbench: () => workbench,
+    pause: pausePlayer, resume: resumePlayer, benchDialog: dialog, inventoryDialog,
+  });
   const jobs = mountRepairJobs(city, camera, {
     available: playing,
     openRepair(kind) {
       if (dialog.open || inventoryDialog.open) return;
       pausePlayer();
-      repairCircuit ??= { kind, ...createRepairCircuit(kind, workbench.layout), history: [] };
+      repairCircuit ??= { kind, ...createRepairCircuit(kind, workbench.layout) };
       const details = repairDetails[kind];
       repairPanel.querySelector<HTMLElement>('#repair-test-name')!.textContent = tr(...details.name);
       repairPanel.querySelector<HTMLElement>('#repair-test-goal')!.textContent = tr(...details.goal);
@@ -382,6 +396,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   });
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+    // Menus, help and sharing take their own keys, including text typed in their fields.
+    if (isAppDialogOpen()) return;
     const key = event.key.toLowerCase();
     if (key === 'escape' && inventoryDialog.open) {
       event.preventDefault();
@@ -436,6 +452,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
   resize();
+  void ui.start();
 
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let lastFrame: number | undefined;
@@ -448,6 +465,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     lastFrame = time;
     player.update(delta);
     workbench.advanceCircuit(time);
+    ui?.frame(delta);
     testRepair(time);
     setRay(0, 0);
     useBoard.toggleAttribute('hidden', !bench.activeBoard || !benchWorld.nearMat() || Boolean(benchWorld.draft || furniture.carrying));

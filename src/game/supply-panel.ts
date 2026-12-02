@@ -46,15 +46,45 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
     onSettingsChange(previous, key, edit);
   }
 
+  // Inline range messages, linked to each field with aria-describedby.
+  function rangeMessage(input: HTMLInputElement, key: 'voltage' | 'currentLimit'): HTMLElement {
+    const message = document.createElement('p');
+    message.id = `${input.id}-error`;
+    message.className = 'field-error';
+    message.hidden = true;
+    input.closest('label, .supply-voltage-entry')?.after(message);
+    input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), message.id].filter(Boolean).join(' '));
+    const text = key === 'voltage'
+      ? tr(`Enter a voltage from ${voltageRange.min} to ${voltageRange.max} V.`, `Escribe un voltaje de ${voltageRange.min} a ${voltageRange.max} V.`)
+      : tr(`Enter a current limit from ${currentLimitRange.min} to ${currentLimitRange.max} mA.`, `Escribe un límite de ${currentLimitRange.min} a ${currentLimitRange.max} mA.`);
+    message.dataset.text = text;
+    return message;
+  }
+
+  function validate(input: HTMLInputElement, message: HTMLElement): boolean {
+    const value = input.valueAsNumber;
+    const valid = input.value.trim() === '' || (Number.isFinite(value) && value >= Number(input.min) && value <= Number(input.max));
+    message.hidden = valid;
+    message.textContent = valid ? '' : message.dataset.text ?? '';
+    input.setAttribute('aria-invalid', String(!valid));
+    return valid;
+  }
+
   for (const [input, key] of [[voltage, 'voltage'], [current, 'currentLimit']] as const) {
     let edit: object | undefined;
+    const message = rangeMessage(input, key);
     input.value = String(getSettings()[key]);
     input.addEventListener('input', () => {
+      validate(input, message);
       if (!Number.isFinite(input.valueAsNumber)) return;
       edit ??= {};
       setSetting(key, Math.max(Number(input.min), Math.min(Number(input.max), input.valueAsNumber)), edit);
     });
-    const finish = () => { edit = undefined; input.value = String(getSettings()[key]); };
+    const finish = () => {
+      edit = undefined;
+      input.value = String(getSettings()[key]);
+      validate(input, message);
+    };
     input.addEventListener('change', finish);
     input.addEventListener('blur', finish);
   }

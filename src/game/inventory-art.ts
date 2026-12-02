@@ -1,28 +1,31 @@
-import { breadboardLayouts } from './breadboard';
+import { breadboardLayouts, type BreadboardId } from './breadboard';
 import { createFaceCanvas, drawBreadboardFace } from './breadboard-face';
-import type { Furniture } from './furniture';
-import { partColors, type InventoryItem } from './inventory';
-import { matSize } from './worktable';
+import { partColors } from './inventory';
+import { itemDimensions, type Dimensions, type ItemArt } from './item-dimensions';
 
-type Point = readonly [x: number, y: number, z: number];
-type Paint = readonly [top: string, left: string, right: string];
-type ItemArt = InventoryItem | { kind: Furniture };
+type Point = readonly [x: number, depth: number, height: number];
+type Paint = readonly [top: string, front: string, right: string];
+type View = 'detail' | 'scale' | 'held';
 
-const charcoal: Paint = ['#535c54', '#333d39', '#242e2c'];
-const steel: Paint = ['#cfd6cb', '#9aa99d', '#7d9086'];
-const blue: Paint = ['#65888d', '#446b75', '#345762'];
-const yellow: Paint = ['#f0c66c', '#ca994e', '#a77739'];
-
-const angleX = 0.86;
-const angleY = 0.45;
-const centerX = 58;
-const centerY = 47;
+const charcoal: Paint = ['#445552', '#283635', '#192625'];
+const silver: Paint = ['#e2ece8', '#a8bab6', '#758c87'];
+const copper: Paint = ['#d7a267', '#ae754e', '#814f38'];
+const blue: Paint = ['#6997a7', '#3c6779', '#284d60'];
+const white: Paint = ['#f9f3e3', '#ded6c4', '#b6b1a1'];
+const yellow: Paint = ['#f1bd60', '#ca9038', '#a06b29'];
+const ink = '#263733';
+const axisX = 0.8660254;
+const axisY = 0.5;
+const viewWidth = 120;
+const viewHeight = 88;
+const comparisonScale = 0.25;
+const boardFaces = new Map<BreadboardId, HTMLCanvasElement>();
 
 function project([x, y, z]: Point): [number, number] {
-  return [centerX + (x - y) * angleX, centerY + (x + y) * angleY - z];
+  return [(x - y) * axisX, (x + y) * axisY - z];
 }
 
-function paintItem(ctx: CanvasRenderingContext2D, item: ItemArt): void {
+function paintItem(ctx: CanvasRenderingContext2D, item: ItemArt, { width, depth, height }: Dimensions): void {
   function face(color: string, ...points: Point[]): void {
     ctx.beginPath();
     ctx.moveTo(...project(points[0]));
@@ -32,10 +35,8 @@ function paintItem(ctx: CanvasRenderingContext2D, item: ItemArt): void {
     ctx.fill();
   }
 
-  function block(x: number, y: number, z: number, width: number, depth: number, height: number, paint: Paint): void {
-    const right = x + width;
-    const front = y + depth;
-    const top = z + height;
+  function box(x: number, y: number, z: number, w: number, d: number, h: number, paint: Paint): void {
+    const right = x + w, front = y + d, top = z + h;
     face(paint[1], [x, front, z], [right, front, z], [right, front, top], [x, front, top]);
     face(paint[2], [right, y, z], [right, front, z], [right, front, top], [right, y, top]);
     face(paint[0], [x, y, top], [right, y, top], [right, front, top], [x, front, top]);
@@ -50,340 +51,391 @@ function paintItem(ctx: CanvasRenderingContext2D, item: ItemArt): void {
     ctx.stroke();
   }
 
-  function cylinder(z: number, radius: number, height: number, paint: Paint, x = 0, y = 0): void {
+  function cylinder(x: number, y: number, z: number, diameter: number, h: number, paint: Paint): void {
     const [cx, cy] = project([x, y, z]);
-    const top = cy - height;
-    const ry = radius * 0.47;
+    const top = cy - h;
+    const rx = Math.SQRT2 * axisX * diameter / 2;
+    const ry = Math.SQRT2 * axisY * diameter / 2;
+    if (h > 0) {
+      ctx.beginPath();
+      ctx.moveTo(cx - rx, top);
+      ctx.lineTo(cx - rx, cy);
+      ctx.ellipse(cx, cy, rx, ry, 0, Math.PI, 0, true);
+      ctx.lineTo(cx + rx, top);
+      ctx.closePath();
+      const side = ctx.createLinearGradient(cx - rx, 0, cx + rx, 0);
+      side.addColorStop(0, paint[1]);
+      side.addColorStop(0.35, paint[1]);
+      side.addColorStop(1, paint[2]);
+      ctx.fillStyle = side;
+      ctx.fill();
+    }
     ctx.beginPath();
-    ctx.moveTo(cx - radius, top);
-    ctx.lineTo(cx - radius, cy);
-    ctx.ellipse(cx, cy, radius, ry, 0, Math.PI, 0, true);
-    ctx.lineTo(cx + radius, top);
-    ctx.closePath();
-    const side = ctx.createLinearGradient(cx - radius, cy, cx + radius, cy);
-    side.addColorStop(0, paint[1]);
-    side.addColorStop(0.55, paint[1]);
-    side.addColorStop(1, paint[2]);
-    ctx.fillStyle = side;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx, top, radius, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, top, rx, ry, 0, 0, Math.PI * 2);
     ctx.fillStyle = paint[0];
     ctx.fill();
   }
 
-  function pins(count: number, z = 7, depth = 9): void {
-    for (let index = 0; index < count; index++) {
-      const x = (index - (count - 1) / 2) * 6;
-      line('#8d9d94', 2.8, [x, 1, z], [x, depth, 1], [x, depth + 5, 1]);
-      line('#dfe2d1', 1, [x, 1, z + 0.6], [x, depth, 1.5], [x, depth + 5, 1.5]);
-    }
-  }
-
-  function topText(text: string, x: number, y: number, z: number, color = '#e7e7cf'): void {
+  function textOnFace(text: string, x: number, y: number, z: number, fontSize: number, color: string): void {
     const [px, py] = project([x, y, z]);
     ctx.save();
-    ctx.transform(angleX, angleY, -angleX, angleY, px, py);
+    ctx.transform(axisX, axisY, -axisX, axisY, px, py);
     ctx.fillStyle = color;
-    ctx.font = '700 9px system-ui, sans-serif';
+    ctx.font = `700 ${fontSize}px ui-monospace, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, 0, 0);
     ctx.restore();
   }
 
-  function axial(color: string, shade: string, bands: readonly string[], length: number, diameter: number): void {
-    const [x, y] = project([0, 0, 6]);
+  function pins(count: number, spacing: number, feet = 3, from = 0): void {
+    for (let index = 0; index < count; index++) {
+      const x = (index - (count - 1) / 2) * spacing;
+      line('#748783', 0.63, [x, 0, from], [x, 1, -feet]);
+      line('#d7e6e0', 0.25, [x - 0.11, 0, from], [x - 0.11, 1, -feet]);
+    }
+  }
+
+  function axial(color: string, shade: string, bands: readonly string[], lead: number, leadThickness: number): void {
+    const [x, y] = project([0, 0, height / 2]);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(Math.atan2(angleY, angleX));
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#9ba79c';
+    ctx.rotate(Math.atan2(axisY, axisX));
     ctx.beginPath();
-    ctx.moveTo(-33, 0);
-    ctx.lineTo(33, 0);
+    ctx.moveTo(-width / 2 - lead, 0);
+    ctx.lineTo(width / 2 + lead, 0);
+    ctx.strokeStyle = '#879b96';
+    ctx.lineWidth = leadThickness;
     ctx.stroke();
     ctx.beginPath();
-    ctx.roundRect(-length / 2, -diameter / 2, length, diameter, diameter * 0.36);
-    ctx.save();
-    ctx.clip();
-    const body = ctx.createLinearGradient(0, -diameter / 2, 0, diameter / 2);
+    ctx.roundRect(-width / 2, -depth / 2, width, depth, depth * 0.28);
+    const body = ctx.createLinearGradient(0, -depth / 2, 0, depth / 2);
     body.addColorStop(0, color);
-    body.addColorStop(0.46, color);
+    body.addColorStop(0.36, color);
     body.addColorStop(1, shade);
     ctx.fillStyle = body;
-    ctx.fillRect(-length / 2, -diameter / 2, length, diameter);
-    const firstBand = bands.length === 1 ? length * 0.24 : -length * 0.3;
-    bands.forEach((band, index) => {
+    ctx.fill();
+    ctx.clip();
+    const bandWidth = width * 0.085;
+    const first = width * (bands.length === 1 ? 0.24 : -0.31);
+    for (const [index, band] of bands.entries()) {
       ctx.fillStyle = band;
-      ctx.fillRect(firstBand + index * length * 0.19, -diameter / 2, 2.9, diameter);
-    });
-    ctx.restore();
-    ctx.restore();
-  }
-
-  function chip(label: string): void {
-    for (const side of [-1, 1]) {
-      for (const x of [-14, -5, 4, 13]) {
-        line('#949e90', 3, [x, side * 8, 7], [x, side * 15, 1]);
-        line('#d8dfd1', 1, [x, side * 8, 7.5], [x, side * 15, 1.5]);
-      }
+      ctx.fillRect(first + index * width * 0.19, -depth / 2, bandWidth, depth);
     }
-    block(-21, -10, 4, 42, 20, 8, charcoal);
-    cylinder(12, 2.2, 0, ['#303b34', '#303b34', '#303b34'], -16, -5);
-    topText(label, 4, 0, 12);
-  }
-
-  function boardPreview(): void {
-    if (item.kind !== 'breadboard') return;
-    const layout = breadboardLayouts[item.model];
-    const width = item.model === '400' ? 55 : 76;
-    const depth = width * layout.face.height / layout.face.width;
-    block(-width / 2, -depth / 2, 0, width, depth, 5, ['#f4edda', '#d5cdb8', '#a49e8c']);
-    const faceCanvas = createFaceCanvas();
-    faceCanvas.width = layout.face.width;
-    faceCanvas.height = layout.face.height;
-    drawBreadboardFace(faceCanvas.getContext('2d')!, layout);
-    const [x, y] = project([-width / 2, -depth / 2, 5]);
-    ctx.save();
-    ctx.transform(angleX, angleY, -angleX, angleY, x, y);
-    ctx.drawImage(faceCanvas, 0, 0, width, depth);
     ctx.restore();
   }
-
-  const shadow = ctx.createRadialGradient(centerX, 0, 4, centerX, 0, 40);
-  shadow.addColorStop(0, '#443d2a55');
-  shadow.addColorStop(1, '#443d2a00');
-  ctx.save();
-  ctx.translate(0, 54);
-  ctx.scale(1, 0.34);
-  ctx.fillStyle = shadow;
-  ctx.fillRect(12, -42, 92, 84);
-  ctx.restore();
 
   switch (item.kind) {
     case 'table': {
-      const metal: Paint = ['#537972', '#34534e', '#293e39'];
-      const cedar: Paint = ['#bc845b', '#925f45', '#724b38'];
-      for (const x of [-26, 22]) {
-        for (const y of [-10, 8]) block(x, y, 0, 4, 4, 19, metal);
+      const thickness = 93;
+      for (const x of [-width / 2 + 195, width / 2 - 195]) {
+        for (const y of [-depth / 2 + 155, depth / 2 - 155]) {
+          box(x - 47.5, y - 47.5, 0, 95, 95, height - thickness, charcoal);
+        }
       }
-      block(-29, -13, 19, 58, 28, 4, cedar);
-      block(-4, -2, 23, 8, 3, 1.5, ['#ede9db', '#bbb9a8', '#a59e8d']);
-      block(7, -2, 23, 3, 3, 2.8, charcoal);
+      box(-width / 2, -depth / 2, height - thickness, width, depth, thickness, copper);
       break;
     }
-    case 'mat': {
-      const halfWidth = 13 * matSize.width / matSize.depth;
-      block(-halfWidth, -13, 0, 2 * halfWidth, 26, 1.1, ['#34675e', '#2c524c', '#24413a']);
-      const gridEdge = Math.floor((halfWidth - 2) / 5) * 5;
-      for (let x = -gridEdge; x <= gridEdge; x += 5) line('#588074', 0.55, [x, -11, 1.2], [x, 11, 1.2]);
-      for (const y of [-11, -9, -5, 0, 5, 9, 11]) {
-        line(Math.abs(y) >= 9 ? '#9ebeb0' : '#588074', Math.abs(y) >= 9 ? 0.9 : 0.55,
-          [-halfWidth + 2, y, 1.2], [halfWidth - 2, y, 1.2]);
+    case 'mat':
+      box(-width / 2, -depth / 2, 0, width, depth, height, ['#34675e', '#2c524c', '#24413a']);
+      for (let x = -width / 2 + 40; x < width / 2; x += 40) {
+        line('#80a998', 2.8, [x, -depth / 2 + 40, height], [x, depth / 2 - 40, height]);
+      }
+      for (let y = -depth / 2 + 40; y < depth / 2; y += 40) {
+        line('#80a998', 2.8, [-width / 2 + 40, y, height], [width / 2 - 40, y, height]);
+      }
+      for (const inset of [12, 23]) {
+        for (const side of [-1, 1]) {
+          const y = side * (depth / 2 - inset);
+          line('#bde3cc', 5, [-width / 2, y, height], [width / 2, y, height]);
+        }
       }
       break;
+    case 'breadboard': {
+      box(-width / 2, -depth / 2, 0, width, depth, height, white);
+      let bitmap = boardFaces.get(item.model);
+      if (!bitmap) {
+        const layout = breadboardLayouts[item.model];
+        bitmap = createFaceCanvas();
+        bitmap.width = layout.face.width * 2;
+        bitmap.height = layout.face.height * 2;
+        const faceContext = bitmap.getContext('2d')!;
+        faceContext.scale(2, 2);
+        drawBreadboardFace(faceContext, layout);
+        boardFaces.set(item.model, bitmap);
+      }
+      const [x, y] = project([-width / 2, -depth / 2, height]);
+      ctx.save();
+      ctx.transform(axisX, axisY, -axisX, axisY, x, y);
+      ctx.drawImage(bitmap, 0, 0, width, depth);
+      ctx.restore();
+      break;
     }
-    case 'breadboard': boardPreview(); break;
     case 'jumper': {
-      const colors = item.dupont ? ['#486a59', '#b14d3c', '#d9a052'] : [partColors[item.color].hex];
+      const colors = item.dupont ? ['#446956', '#be503b', '#ed9d4d'] : [partColors[item.color].hex];
+      const radius = (width - (item.dupont ? 26 : 11)) / Math.PI;
       colors.forEach((color, index) => {
-        const offset = index * 4 - (colors.length - 1) * 2;
-        const [ax, ay] = project([-25, 6 + offset, 2]);
-        const [bx, by] = project([24, 9 + offset, 3]);
-        ctx.beginPath();
-        ctx.moveTo(ax, ay);
-        ctx.bezierCurveTo(ax - 2, ay - 41, bx + 12, by - 50, bx, by);
-        ctx.strokeStyle = '#38453c'; ctx.lineWidth = 5.2; ctx.stroke();
-        ctx.strokeStyle = color; ctx.lineWidth = 3.3; ctx.stroke();
-        for (const x of [-28, 24]) {
-          const y = (x < 0 ? 6 : 9) + offset;
-          block(x - 2, y - 2, 1, 7, 5, 4, charcoal);
-          line('#c4cbb9', 1.8, [x + 5, y, 2], [x + 10, y, 2]);
+        const r = radius + (index - (colors.length - 1) / 2) * 2.4;
+        const points: Point[] = Array.from({ length: 41 }, (_, step) => {
+          const angle = Math.PI * step / 40;
+          return [r * Math.cos(angle), r * (0.4 - Math.sin(angle)), 1];
+        });
+        line(ink, 1.8, ...points);
+        line(color, 1.3, ...points);
+        for (const x of [-r, r]) {
+          if (item.dupont) box(x - 1.25, r * 0.4, 0, 2.5, 10, 2.5, charcoal);
+          line('#aec0b9', 0.75, [x, r * 0.4 + (item.dupont ? 10 : 0), 1],
+            [x, r * 0.4 + (item.dupont ? 13 : 5.5), 1]);
         }
       });
       break;
     }
     case 'led':
     case 'rgb-led': {
-      pins(item.kind === 'led' ? 2 : 4);
-      const color = item.kind === 'led' ? partColors[item.color].hex : '#d7dbc9';
-      cylinder(4, 14, 4, ['#b0bac0', '#748480', '#566560']);
-      cylinder(8, 12.5, 16, [color, color, '#4a5b55']);
-      const [x, y] = project([0, 0, 24]);
+      pins(item.kind === 'led' ? 2 : 4, item.kind === 'led' ? 2.54 : 1.27);
+      const color = item.kind === 'led' ? partColors[item.color].hex : '#c8d4d2';
+      const lens: Paint = [color, color, ink];
+      cylinder(0, 0, 0, width, 1, lens);
+      cylinder(0, 0, 1, 5, height - 2.45, lens);
+      cylinder(0, 0, height - 1.45, 4.4, 0.75, lens);
+      const [x, y] = project([-0.65, 0.35, height - 0.52]);
       ctx.beginPath();
-      ctx.ellipse(x - 4, y - 2, 5.4, 2.4, -0.22, 0, Math.PI * 2);
-      ctx.fillStyle = '#fff8ddad';
+      ctx.ellipse(x, y, 1.35, 0.62, -0.18, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff8ebc4';
       ctx.fill();
       if (item.kind === 'rgb-led') {
-        cylinder(24, 2.1, 0, ['#d26a5b', '#d26a5b', '#d26a5b'], -5, -1);
-        cylinder(24, 2.1, 0, ['#559f86', '#559f86', '#559f86'], 1, -1);
-        cylinder(24, 2.1, 0, ['#4a83a0', '#4a83a0', '#4a83a0'], 6, -1);
+        for (const [dx, flash] of [[-1, '#df7166'], [0, '#6aa894'], [1, '#608cbe']] as const) {
+          cylinder(dx, -0.2, height - 0.52, 0.59, 0, [flash, flash, flash]);
+        }
       }
       break;
     }
     case 'resistor': {
-      const bands = item.ohms === 220 ? ['#ab574b', '#ab574b', '#77513d']
-        : item.ohms === 330 ? ['#bc763f', '#bc763f', '#77513d']
-          : ['#8b5741', '#35423a', item.ohms === 1000 ? '#ae574c' : '#bc763f'];
-      axial('#eed09e', '#9e7a54', [...bands, '#b28f40'], 34, 12);
+      const bands = item.ohms === 220 ? ['#a43f35', '#a43f35', '#673d30']
+        : item.ohms === 330 ? ['#d27537', '#d27537', '#673d30']
+          : ['#673d30', '#2d3532', item.ohms === 1000 ? '#a43f35' : '#d27537'];
+      axial('#efd4a5', '#b2875d', [...bands, '#ad883a'], 4, 0.6);
       break;
     }
     case 'diode':
-      if (item.model) axial('#5b625b', '#262c29', ['#ccd3c9'], 32, 14);
-      else axial('#f1b472', '#a75f40', ['#393c35'], 24, 10);
+      if (item.model) axial('#596560', '#1e2927', ['#d8e2db'], 4.5, 0.65);
+      else axial('#f6b471', '#b95c38', ['#353f3c'], 4.5, 0.56);
       break;
     case 'capacitor':
-      pins(2);
-      if (item.kit === 'ceramic') {
-        cylinder(6, 11, 9, ['#edb16b', '#c88249', '#9f573c']);
+    case 'sensor': {
+      pins(2, item.kind === 'sensor' ? 2.54 : Math.min(5, width / 2));
+      if (item.kind === 'capacitor' && item.kit !== 'ceramic') {
+        cylinder(0, 0, 0, width, height, blue);
+        cylinder(0, 0, height, width * 0.91, 0, silver);
+        line('#c4d8db', width * 0.11, [width * 0.33, width * 0.35, height * 0.12],
+          [width * 0.33, width * 0.35, height * 0.92]);
+        line('#819a96', 0.22, [-width * 0.21, 0, height], [width * 0.21, 0, height]);
+      } else if (item.kind === 'sensor' && item.sensor === 'light') {
+        cylinder(0, 0, 0, width, height, copper);
+        const d = width * 0.24;
+        line('#8f3828', 0.32, [-d, -d, height], [-d, d, height], [-d / 3, d, height],
+          [-d / 3, -d, height], [d / 3, -d, height], [d / 3, d, height], [d, d, height], [d, -d, height]);
       } else {
-        cylinder(6, 12, 20, blue);
-        cylinder(26, 11.4, 0, steel);
-        line('#a3b9ae', 2, [8, 9, 9], [8, 9, 25]);
-        line('#788782', 1, [-4, 0, 26], [4, 0, 26]);
+        const paint = item.kind === 'capacitor' ? copper : blue;
+        const [x, y] = project([0, depth / 2, height / 2]);
+        ctx.save();
+        ctx.transform(axisX, axisY, 0, -1, x, y);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, width / 2, height / 2, 0, 0, Math.PI * 2);
+        const finish = ctx.createLinearGradient(0, -height / 2, 0, height / 2);
+        finish.addColorStop(0, paint[2]);
+        finish.addColorStop(1, paint[0]);
+        ctx.fillStyle = finish;
+        ctx.fill();
+        ctx.restore();
       }
       break;
+    }
     case 'pushbutton':
-      pins(2);
-      block(-12, -12, 4, 24, 24, 8, charcoal);
-      cylinder(12, 8, 5, ['#db8964', '#b26149', '#934f3b']);
+      pins(2, 4.5, 2.5);
+      box(-width / 2, -depth / 2, 0, width, depth, height - 1.4, charcoal);
+      cylinder(0, 0, height - 1.4, 3.4, 1.4, ['#e48a68', '#c16b51', '#8d493e']);
       break;
     case 'switch':
-      pins(3);
-      block(-19, -10, 4, 38, 20, 9, steel);
-      block(-13, -5, 13, 26, 10, 1, charcoal);
-      block(-9, -5, 14, 9, 10, 6, charcoal);
+      pins(3, 2.54);
+      box(-width / 2, -depth / 2, 0, width, depth, height - 2.2, silver);
+      box(-2.9, -1.4, height - 2.2, 5.8, 2.8, 0.14, charcoal);
+      box(-2.5, -1.1, height - 2.2, 2.6, 2.2, 2.2, charcoal);
       break;
     case 'potentiometer':
-      pins(3);
-      cylinder(4, 17, 8, ['#bb9256', '#93754b', '#74573c']);
-      cylinder(12, 8.5, 15, steel);
-      line('#79877b', 1.8, [-5, 0, 27], [5, 0, 27]);
+      pins(3, 2.54);
+      cylinder(0, 0, 0, width, 5, copper);
+      cylinder(0, 0, 5, 6, height - 5, silver);
+      line('#667f79', 0.65, [-2.2, 0, height], [2.2, 0, height]);
       break;
-    case 'transistor':
-      pins(3);
-      cylinder(7, 10.5, 13, charcoal);
-      topText(item.model ? '2222A' : '3904', 0, 0, 20);
+    case 'transistor': {
+      pins(3, 1.27, 4);
+      cylinder(0, 0, 0, width, height, charcoal);
+      face(charcoal[1], [-width * 0.42, depth / 2, 0], [width * 0.42, depth / 2, 0],
+        [width * 0.42, depth / 2, height], [-width * 0.42, depth / 2, height]);
+      textOnFace(item.model ? '2222' : '3904', 0, 0, height, 1.15, '#d2deda');
       break;
+    }
+    case 'timer':
+    case 'op-amp': {
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * 2.54;
+        for (const side of [-1, 1]) {
+          line('#b6c5c1', 0.52, [x, side * depth / 2, 1.4], [x, side * 4, 0.45], [x, side * 4, -2.5]);
+        }
+      }
+      box(-width / 2, -depth / 2, 0, width, depth, height, charcoal);
+      cylinder(-3.5, -1.6, height, 0.85, 0, ['#172524', '#172524', '#172524']);
+      textOnFace(item.kind === 'timer' ? 'NE555' : 'LM358', 0, 0, height, 1.75, '#ecf3e8');
+      break;
+    }
     case 'mosfet':
-      pins(3, 7, 16);
-      block(-15, -18, 7, 30, 32, 4, steel);
-      cylinder(11, 3.8, 0, ['#61706b', '#61706b', '#61706b'], 0, -12);
-      block(-15, -6, 11, 30, 20, 7, charcoal);
-      topText('FQP', 0, 4, 18);
+    case 'regulator':
+      for (const x of [-2.54, 0, 2.54]) line('#a6bcb7', 0.77, [x, depth / 2, 1.3], [x, depth / 2 + 5, 1.3]);
+      box(-width / 2, -depth / 2, 0, width, depth, 1.4, silver);
+      box(-width / 2, -depth / 2 + 5, 1.4, width, depth - 5, height - 1.4, charcoal);
+      cylinder(0, -depth / 2 + 2.45, 1.4, 3.35, 0, ['#667c76', '#667c76', '#667c76']);
+      textOnFace(item.kind === 'mosfet' ? 'FQP' : '7805', 0, 2, height, 2.25, '#e3eee9');
       break;
     case 'relay':
-      pins(5, 7, 22);
-      block(-20, -16, 6, 40, 32, 23, ['#719cc6', '#496f9c', '#35547d']);
-      line('#a4c4da', 1, [-15, -11, 29], [14, -11, 29]);
-      topText('5 V', 0, 2, 29);
-      break;
-    case 'sensor':
-      pins(2);
-      if (item.sensor === 'light') {
-        cylinder(6, 13, 7, ['#ecd4a2', '#be9a6c', '#947957']);
-        line('#a8593e', 1.8, [-6, -5, 13], [-6, 5, 13], [-2, 5, 13], [-2, -5, 13],
-          [2, -5, 13], [2, 5, 13], [6, 5, 13], [6, -5, 13]);
-      } else {
-        cylinder(6, 10.5, 10, blue);
+      for (const x of [-width * 0.37, width * 0.37]) {
+        for (const y of [-depth * 0.31, depth * 0.31]) line('#a5bab4', 0.75, [x, y, 0], [x, y, -3]);
       }
+      line('#a5bab4', 0.75, [0, 0, 0], [0, 0, -3]);
+      box(-width / 2, -depth / 2, 0, width, depth, height, ['#79a2cb', '#496f9c', '#35567e']);
+      textOnFace('5 V', 0, 1, height, 4.5, '#edf5ee');
+      line('#a7c5dc', 0.45, [-6.6, -4.5, height], [6.6, -4.5, height]);
+      break;
+    case 'buzzer':
+      pins(2, 5, 3);
+      cylinder(0, 0, 0, width, height, charcoal);
+      cylinder(0, 0, height, item.drive === 'active' ? 2.1 : 3.6, 0, ['#182425', '#182425', '#182425']);
+      if (item.drive === 'active') textOnFace('+', -3.7, 0.5, height, 2, '#c9dfcf');
+      break;
+    case 'lamp':
+      pins(2, 3.5, 4);
+      cylinder(0, 0, 0, 7.5, 6, silver);
+      cylinder(0, 0, 6, width, height - 8, ['#ffe1a2', '#e0bb78', '#aa7950']);
+      cylinder(0, 0, height - 2, width * 0.82, 1, ['#fff1ca', '#e7bf7d', '#d2a164']);
+      textOnFace(`${item.volts}V`, 0, 0, height - 1, 2.1, '#654730');
       break;
     case 'soil-sensor': {
-      pins(3, 5, 12);
-      if (item.technology === 'resistive') {
-        const green: Paint = ['#5d846b', '#416352', '#304c41'];
-        block(-10, -27, 3, 6, 31, 3, green);
-        block(4, -27, 3, 6, 31, 3, green);
-        for (const x of [-7, 7]) line('#debb78', 2.5, [x, -23, 6.2], [x, -3, 6.2]);
-        block(-10, -4, 3, 20, 9, 3, green);
+      const resistive = item.technology === 'resistive';
+      const pcb: Paint = resistive ? ['#679179', '#406654', '#294839'] : charcoal;
+      if (resistive) {
+        for (const y of [-depth / 2, depth / 2 - 6]) {
+          box(-width / 2, y, 0, width - 13, 6, 1.6, pcb);
+          line('#dbb477', 2, [-width / 2 + 4, y + 3, 1.6], [width / 2 - 14, y + 3, 1.6]);
+        }
+        box(width / 2 - 13, -depth / 2, 0, 13, depth, 1.6, pcb);
       } else {
-        block(-8, -31, 3, 16, 36, 4, charcoal);
-        line('#829594', 1.2, [-4, -28, 7.2], [-4, -9, 7.2], [4, -9, 7.2], [4, -28, 7.2]);
-        block(-6, -2, 7, 12, 5, 2, blue);
+        box(-width / 2, -depth / 2, 0, width, depth, 1.6, pcb);
+        line('#88a3a0', 0.75, [-width / 2 + 5, -depth * 0.36, 1.6], [width * 0.21, -depth * 0.36, 1.6],
+          [width * 0.21, depth * 0.36, 1.6], [-width / 2 + 5, depth * 0.36, 1.6]);
       }
+      box(width / 2 - 8, -4.3, 1.6, 7, 8.6, height - 1.6, white);
       break;
     }
     case 'pump':
-      line('#b16c52', 2.4, [-5, 6, 9], [-14, 19, 2], [-23, 21, 2]);
-      line('#4a5654', 2.4, [2, 7, 9], [-7, 24, 2], [-16, 26, 2]);
-      block(-18, -13, 3, 36, 26, 17, ['#c5cfca', '#a1afad', '#778c8d']);
-      cylinder(20, 7.5, 10, steel, 9, -3);
-      cylinder(30, 4.1, 0, charcoal, 9, -3);
-      topText('5 V', -8, 1, 20);
+      for (const [dx, color] of [[-1.4, '#ab5546'], [1.4, '#3e504b']] as const) {
+        line(color, 1.2, [-width / 2 + 5 + dx, 3, 7], [-width / 2 - 4 + dx, 9, 1], [-width / 2 - 9 + dx, 13, 0]);
+      }
+      box(-width / 2, -depth / 2, 0, width, depth, height - 7, ['#cbdad5', '#a3b8b6', '#789293']);
+      cylinder(width * 0.26, -1, height - 7, 8, 7, blue);
+      cylinder(width * 0.26, -1, height, 5, 0, charcoal);
+      textOnFace('5 V', -7, 0, height - 7, 5.5, '#3b5754');
       break;
-    case 'timer': chip('NE555'); break;
-    case 'op-amp': chip('LM358'); break;
-    case 'regulator':
-      pins(3);
-      block(-14, -11, 8, 28, 20, 3, steel);
-      block(-14, -4, 11, 28, 15, 7, charcoal);
-      topText('7805', 0, 3, 18);
-      break;
-    case 'buzzer':
-      pins(2);
-      cylinder(4, 17, 13, charcoal);
-      cylinder(17, item.drive === 'active' ? 3.1 : 5.1, 0, ['#242f2a', '#242f2a', '#242f2a']);
-      if (item.drive === 'active') topText('+', 10, 3, 17);
-      break;
-    case 'lamp': {
-      pins(2);
-      cylinder(4, 10, 9, steel);
-      const [x, y] = project([0, 0, 21]);
-      const glow = ctx.createRadialGradient(x - 5, y - 6, 1, x, y, 15);
-      glow.addColorStop(0, '#fff8d7');
-      glow.addColorStop(0.65, '#eac780');
-      glow.addColorStop(1, '#b88b53');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.ellipse(x, y, 12, 14, 0, 0, 2 * Math.PI);
-      ctx.fill();
-      break;
-    }
     case 'motor': {
-      block(-22, -12, 3, 43, 23, 13, yellow);
-      block(-25, -9, 5, 12, 17, 10, steel);
-      const [x, y] = project([11, 16, 10]);
-      ctx.beginPath(); ctx.ellipse(x, y, 11, 16, -0.42, 0, Math.PI * 2);
-      ctx.fillStyle = '#303831'; ctx.fill();
-      ctx.beginPath(); ctx.ellipse(x - 1, y, 6, 9, -0.42, 0, Math.PI * 2);
-      ctx.fillStyle = '#b2a77e'; ctx.fill();
+      const radius = height / 2;
+      box(-width / 2, -depth / 2, radius - 10, width - 12, 22, 20, yellow);
+      box(-width / 2, -depth / 2 + 1, radius - 7, 18, 18, 14, silver);
+      const [x, y] = project([width / 2 - radius, depth / 2, radius]);
+      ctx.save();
+      ctx.transform(axisX, axisY, 0, -1, x, y);
+      for (const [ratio, color] of [[1, '#222d2b'], [0.72, '#dddac3'], [0.27, '#889991']] as const) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * ratio, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+      ctx.restore();
       break;
     }
     case 'battery':
       if (item.pack === '9v') {
-        block(-17, -11, 2, 33, 22, 14, ['#c68959', '#9a624c', '#754936']);
-        block(-17, -11, 16, 33, 22, 3, charcoal);
-        cylinder(19, 3.4, 2, steel, -9, 1);
-        cylinder(19, 4.1, 2, steel, 7, 1);
-        topText('9 V', 0, 0, 19);
+        box(-width / 2, -depth / 2, 0, width, depth, height, copper);
+        box(width / 2 - 6, -depth / 2, 0, 6, depth, height, charcoal);
+        for (const [y, color] of [[6.35, '#b54d40'], [-6.35, '#252e2d']] as const) {
+          cylinder(width / 2 - 5, y, height, 4.4, 1.2, [color, color, ink]);
+        }
+        textOnFace('NiMH', -3, 0, height, 7, '#fff3d8');
       } else {
-        block(-22, -15, 1, 44, 30, 6, charcoal);
-        for (const y of [-13, 2]) {
-          block(-19, y, 7, 38, 11, 7, ['#8eac8d', '#607f6b', '#496453']);
-          block(14, y, 7, 5, 11, 7, steel);
-          topText('AA', -4, y + 5, 14, '#253a32');
+        box(-width / 2, -depth / 2, 0, width, depth, 4, charcoal);
+        for (const y of [-7.3, 7.3]) {
+          box(-width / 2 + 3, y - 6.9, 2.3, 50.5, 13.8, height - 2.3, ['#9fbea3', '#73957d', '#59796a']);
+          box(width / 2 - 10, y - 6.9, 2.3, 5, 13.8, height - 2.3, silver);
+          textOnFace('AA', -4, y, height, 6.9, '#304842');
         }
       }
       break;
-    case 'supply':
-      block(-23, -15, 2, 46, 30, 20, steel);
-      block(-18, 4, 15, 30, 12, 5, charcoal);
-      line('#a6d4a1', 2, [-15, 12, 20], [-1, 12, 20]);
-      cylinder(22, 5, 4, charcoal, 14, -4);
+    case 'supply': {
+      const front = depth / 2 + 0.5;
+      box(-width / 2, -depth / 2, 0, width, depth, height, silver);
+      face('#344843', [-99, front, 7], [99, front, 7], [99, front, 95], [-99, front, 95]);
+      face('#192d29', [-92, front + 0.5, 36], [28, front + 0.5, 36], [28, front + 0.5, 84], [-92, front + 0.5, 84]);
+      line('#ace6bc', 4, [-82, front + 0.6, 70], [-27, front + 0.6, 70]);
+      line('#74ad90', 3, [-82, front + 0.6, 55], [-46, front + 0.6, 55]);
+      for (const [x, z, radius, color] of [[61, 73, 14, '#172823'],
+        [35, 26, 7, '#bd4e44'], [77, 26, 7, '#172823']] as const) {
+        const [px, py] = project([x, front + 3, z]);
+        ctx.save();
+        ctx.transform(axisX, axisY, 0, -1, px, py);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+      }
+      for (let x = 48; x <= 88; x += 8) line('#637e76', 2, [x, -50, height], [x, -11, height]);
       break;
+    }
   }
 }
 
-export function createInventoryArt(item: ItemArt): HTMLCanvasElement {
-  const canvas = createFaceCanvas();
+export function createInventoryArt(item: ItemArt, view: View = 'detail'): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  const density = view === 'held' ? 6 : 3;
   canvas.className = 'inventory-art';
-  canvas.width = 232;
-  canvas.height = 144;
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.width = viewWidth * density;
+  canvas.height = viewHeight * density;
+  drawInventoryArt(canvas, item, view);
+  return canvas;
+}
+
+export function drawInventoryArt(canvas: HTMLCanvasElement, item: ItemArt, view: View = 'detail'): void {
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
+  const size = itemDimensions(item);
+  const { width, depth, height } = size;
+  // Frame the whole object, including the visible leads outside its package.
+  const horizontal = item.kind === 'jumper' ? width * 0.73
+    : item.kind === 'resistor' || item.kind === 'diode' ? width + 10
+      : width + (item.kind === 'pump' ? 12 : 0);
+  const frontToBack = item.kind === 'jumper' ? width * 0.41
+    : depth + (item.kind === 'mosfet' || item.kind === 'regulator' ? 10 : item.kind === 'timer' || item.kind === 'op-amp' ? 3 : 0);
+  const below = height < 22 && item.kind !== 'supply' ? 5 : 0;
+  const breadth = (horizontal + frontToBack) * axisX;
+  const elevation = (horizontal + frontToBack) * axisY + height + below;
+  const fit = Math.min((viewWidth - 15) / breadth, (viewHeight - 14) / elevation);
+  const heldScale = 0.44 + 1.9 / (1 + Math.max(width, depth, height) / 18);
+  const scale = view === 'scale' ? comparisonScale : view === 'held' ? Math.min(fit, heldScale) : fit;
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(canvas.width / viewWidth, canvas.height / viewHeight);
+  ctx.translate(viewWidth / 2, (viewHeight + (height - below) * scale) / 2);
+  ctx.scale(scale, scale);
+  ctx.imageSmoothingQuality = 'high';
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  paintItem(ctx, item);
-  return canvas;
+  paintItem(ctx, item, size);
 }

@@ -4,7 +4,7 @@ import { itemLabel, type InventoryItem } from './inventory';
 import { tr } from './locale';
 import { defaultSupplySettings, type SupplySettings } from './power-supply';
 import { encodeWorkbench, legacyWorkbench, loadActiveBreadboard, restoreSupplySettings, restoreWorkbench } from './workbench-save';
-import { matSize, supplySize, batterySize } from './worktable';
+import { batterySizes, matSize, supplySize } from './item-dimensions';
 
 export type BenchItem = Extract<InventoryItem, { kind: 'breadboard' | 'supply' | 'battery' }>;
 export type MatPosition = { x: number; z: number };
@@ -17,7 +17,7 @@ const storageKey = 'deon.bench-layout';
 
 export function benchSize(item: BenchItem) {
   if (item.kind === 'breadboard') return breadboardLayouts[item.model].size;
-  return item.kind === 'supply' ? supplySize : batterySize;
+  return item.kind === 'supply' ? supplySize : batterySizes[item.pack];
 }
 
 export function benchName({ id, item }: BenchEquipment): string {
@@ -47,6 +47,9 @@ export function createBenchLayout() {
   const sources: BenchSource[] = [];
   const stored: BenchEquipment[] = [];
   let activeId: number | undefined = 1;
+  let lastSavedAt: number | undefined;
+  const problems: string[] = [];
+  let firstVisit = false;
 
   function fits(item: BenchItem, { x, z }: MatPosition, moving?: BenchEquipment): boolean {
     const { width, depth } = benchSize(item);
@@ -78,7 +81,9 @@ export function createBenchLayout() {
     const packed = stored.map(entry => 'board' in entry ? encodeBoard(entry) : entry);
     if ([...saved, ...packed].some(entry => 'circuit' in entry && !entry.circuit)) return false;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ version: 1, boards: saved, sources, stored: packed, activeId }));
+      const savedAt = Date.now();
+      window.localStorage.setItem(storageKey, JSON.stringify({ version: 1, savedAt, boards: saved, sources, stored: packed, activeId }));
+      lastSavedAt = savedAt;
       return true;
     } catch {
       return false;
@@ -101,8 +106,14 @@ export function createBenchLayout() {
 
   function restore(): boolean {
     try {
-      const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null');
-      if (saved?.version !== 1 || !Array.isArray(saved.boards) || !Array.isArray(saved.sources)) return false;
+      const raw = window.localStorage.getItem(storageKey);
+      firstVisit = raw === null && !breadboardIds.some(id => legacyWorkbench(id));
+      const saved = JSON.parse(raw ?? 'null');
+      if (saved?.version !== 1 || !Array.isArray(saved.boards) || !Array.isArray(saved.sources)) {
+        if (raw !== null) problems.push('The saved bench was unreadable, so a new bench was created.');
+        return false;
+      }
+      if (typeof saved.savedAt === 'number') lastSavedAt = saved.savedAt;
       const claimed = new Set<number>();
       for (const value of saved.sources) {
         const item: unknown = value?.item;
@@ -113,7 +124,8 @@ export function createBenchLayout() {
       for (const value of saved.boards) {
         const item: unknown = value?.item;
         if (!isBenchItem(item) || item.kind !== 'breadboard' || !validId(value.id, boards) || !value.position || !fits(item, value.position)) continue;
-        const { board } = restoreWorkbench(breadboardLayouts[item.model], value.circuit);
+        const { board, report } = restoreWorkbench(breadboardLayouts[item.model], value.circuit);
+        problems.push(...report.problems.map(problem => `Board ${value.id}: ${problem}`));
         const sourceId = sources.find(source => source.id === value.sourceId && !claimed.has(source.id))?.id;
         if (sourceId === undefined) {
           board.connectLead('positive');
@@ -142,6 +154,7 @@ export function createBenchLayout() {
       activeId = boards.find(entry => entry.id === saved.activeId)?.id ?? boards[0]?.id;
       return true;
     } catch {
+      problems.push('The saved bench was unreadable, so a new bench was created.');
       return false;
     }
   }
@@ -162,6 +175,9 @@ export function createBenchLayout() {
 
   return {
     boards, sources, stored, fits, add, save,
+    // firstVisit: no bench or legacy board existed before this session.
+    restoreInfo: { firstVisit, problems: [...problems] } as const,
+    get savedAt(): number | undefined { return lastSavedAt; },
     get activeBoard(): BenchBoard | undefined { return boards.find(entry => entry.id === activeId) ?? boards[0]; },
     activate(entry: BenchBoard) {
       if (activeId === entry.id) return;

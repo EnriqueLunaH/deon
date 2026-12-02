@@ -73,16 +73,34 @@ export function legacyWorkbench(id: BreadboardId): unknown {
   }
 }
 
+export interface RestoreReport {
+  valid: boolean;
+  problems: string[];
+}
+
 export function restoreWorkbench(layout: BreadboardLayout, value: unknown) {
   const board = new Breadboard(layout);
   const saved = record(value);
-  if (saved?.version !== version) return { board, settings: { ...defaultSupplySettings } };
+  const report: RestoreReport = { valid: true, problems: [] };
+  if (saved?.version !== version) {
+    if (value !== null && value !== undefined) report.problems.push(`unsupported version ${String(saved?.version)}`);
+    report.valid = value === null || value === undefined;
+    return { board, settings: { ...defaultSupplySettings }, report };
+  }
   const settings = restoreSupplySettings(saved.supply);
 
   if (Array.isArray(saved.parts)) {
-    for (const value of saved.parts) {
+    for (const [index, value] of saved.parts.entries()) {
       const part = restorePart(layout.contacts, value);
-      if (!part || !board.insertPart(part)) continue;
+      if (!part) {
+        const key = record(value)?.item;
+        report.problems.push(itemsByKey.has(String(key)) ? `part ${index} has invalid pins` : `part ${index} has unknown item ${String(key)}`);
+        continue;
+      }
+      if (!board.insertPart(part)) {
+        report.problems.push(`part ${index} (${String(record(value)?.item)}) does not fit`);
+        continue;
+      }
       const position = record(value)?.position;
       if (part.kind === 'switch' && (position === 0 || position === 1)) board.setPosition(part, position);
       if (part.kind === 'potentiometer') board.setPosition(part, validSetting(position, 0, 1) ?? board.position(part));
@@ -96,7 +114,35 @@ export function restoreWorkbench(layout: BreadboardLayout, value: unknown) {
     const range = environmentRanges[key];
     board.environment[key] = validSetting(environment?.[key], range.min, range.max) ?? range.initial;
   }
-  return { board, settings };
+  report.valid = report.problems.length === 0;
+  return { board, settings, report };
+}
+
+export interface AutosaveTimers {
+  setInterval(callback: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+}
+
+export const autosaveIntervalMs = 30_000;
+
+// Saves at most once per interval, and only after a change.
+export function createAutosave(save: () => boolean, timers: AutosaveTimers = globalThis as unknown as AutosaveTimers,
+  intervalMs = autosaveIntervalMs) {
+  let dirty = false;
+  const flush = (): boolean => {
+    if (!dirty) return true;
+    const saved = save();
+    if (saved) dirty = false;
+    return saved;
+  };
+  const handle = timers.setInterval(flush, intervalMs);
+  return {
+    markDirty() { dirty = true; },
+    markClean() { dirty = false; },
+    get dirty() { return dirty; },
+    flush,
+    stop() { timers.clearInterval(handle); },
+  };
 }
 
 export function restoreSupplySettings(value: unknown): SupplySettings {

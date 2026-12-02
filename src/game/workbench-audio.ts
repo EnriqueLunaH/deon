@@ -41,6 +41,10 @@ const cues = {
   undo: [pluck(440, 0.093, 0.105), pluck(294, 0.13, 0.1, 0.057)],
   switchDown: [brush(2210, 1180, 0.036, 0.19), knock(262, 170, 0.059, 0.14)],
   switchUp: [brush(2540, 1680, 0.031, 0.13), knock(315, 265, 0.039, 0.085)],
+  // Two falling tones for an overload warning.
+  alert: [pluck(880, 0.14, 0.12), pluck(622, 0.2, 0.12, 0.15)],
+  // A rising triad when a demo or example finishes loading.
+  ready: [pluck(523, 0.16, 0.09), pluck(659, 0.18, 0.09, 0.07), pluck(784, 0.26, 0.1, 0.14)],
 } satisfies Record<string, Voice[]>;
 
 export type WorkbenchCue = keyof typeof cues;

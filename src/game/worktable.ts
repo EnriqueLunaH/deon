@@ -2,18 +2,12 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Model, canvasTexture } from '../diorama/model';
 import type { BreadboardLayout } from './breadboard';
+import { batterySizes, matSize, supplySize, tableFastenerDiameter, tableLegX, tableSize } from './item-dimensions';
 import { tr } from './locale';
 import type { SupplyReadback } from './power-supply';
 import { voltageKnobDegrees } from './voltage-knob';
 
-export const tableSize = { width: 2.82, depth: 1.18, height: 0.99 };
-const legX = tableSize.width / 2 - 0.195;
 const legZ = tableSize.depth / 2 - 0.155;
-const fastenerDiameter = 0.035;
-const matClearance = 0.045;
-export const matSize = { width: 2 * (legX - matClearance) - fastenerDiameter, depth: 0.87, height: 0.006 };
-export const supplySize = { width: 0.21, height: 0.105, depth: 0.15 };
-export const batterySize = { width: 0.092, height: 0.028, depth: 0.06 };
 
 export function addBreadboardToWorktable(table: THREE.Object3D, texture: THREE.Texture) {
   const board = new THREE.Group();
@@ -58,9 +52,10 @@ export function addPowerSupplyToWorktable(table: THREE.Object3D) {
   supply.add(body);
 
   const display = document.createElement('canvas');
-  display.width = 256;
-  display.height = 120;
+  display.width = 512;
+  display.height = 240;
   const ctx = display.getContext('2d')!;
+  ctx.scale(2, 2);
   const texture = canvasTexture(display);
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.056),
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
@@ -107,8 +102,16 @@ export function addPowerSupplyToWorktable(table: THREE.Object3D) {
   return { target: supply, update };
 }
 
+export function batteryPorts(pack: '9v' | '2aa') {
+  const { width, height } = batterySizes[pack];
+  return {
+    positive: { x: width / 2 - 0.005, y: height + 0.003, z: 0.00635 },
+    negative: { x: width / 2 - 0.005, y: height + 0.003, z: -0.00635 },
+  };
+}
+
 export function addBatteryToWorktable(table: THREE.Object3D, pack: '9v' | '2aa'): THREE.Group {
-  const { width, height, depth } = batterySize;
+  const { width, height, depth } = batterySizes[pack];
   const battery = new THREE.Group();
   const body = new THREE.Mesh(new RoundedBoxGeometry(width, height, depth, 2, 0.004),
     new THREE.MeshStandardMaterial({ color: pack === '9v' ? 0x714c37 : 0x3a575b, roughness: 0.77 }));
@@ -116,24 +119,26 @@ export function addBatteryToWorktable(table: THREE.Object3D, pack: '9v' | '2aa')
   body.castShadow = body.receiveShadow = true;
   battery.add(body);
   const canvas = document.createElement('canvas');
-  canvas.width = 144;
-  canvas.height = 88;
+  canvas.width = 384;
+  canvas.height = Math.round(canvas.width * depth / width);
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = pack === '9v' ? '#714c37' : '#3a575b';
-  ctx.fillRect(0, 0, 144, 88);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#eee0ae';
-  ctx.font = 'bold 30px monospace';
+  ctx.font = 'bold 65px monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(pack === '9v' ? 'NiMH' : '2 × AA', 72, 56);
-  const label = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.008, depth - 0.008),
+  ctx.fillText(pack === '9v' ? 'NiMH' : '2 × AA', canvas.width * 0.42, canvas.height * 0.6);
+  const label = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.003, depth - 0.003),
     new THREE.MeshStandardMaterial({ map: canvasTexture(canvas) }));
   label.rotation.x = -Math.PI / 2;
   label.position.y = height + 0.001;
   battery.add(label);
-  for (const [x, color] of [[-0.025, 0xb43c36], [0.025, 0x283530]] as const) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 12),
+  const ports = batteryPorts(pack);
+  for (const [name, color] of [['positive', 0xb43c36], ['negative', 0x283530]] as const) {
+    const { x, y, z } = ports[name];
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.0022, 0.0022, 0.0024, 16),
       new THREE.MeshStandardMaterial({ color }));
-    post.position.set(x, height + 0.003, 0.02);
+    post.position.set(x, y, z);
     battery.add(post);
   }
   table.add(battery);
@@ -188,16 +193,16 @@ export function createWorktable(): THREE.Group {
   group.add(slab);
 
   const metal = 0x344a46;
-  for (const x of [-legX, legX]) {
+  for (const x of [-tableLegX, tableLegX]) {
     for (const z of [-legZ, legZ]) {
       model.box(metal, x, 0.46, z, 0.095, 0.92, 0.095);
       model.box(0x293933, x, 0.043, z, 0.14, 0.085, 0.14);
-      model.part('cylinder', 0xc19568, [x, height + 0.002, z], [fastenerDiameter, 0.007, fastenerDiameter]);
+      model.part('cylinder', 0xc19568, [x, height + 0.002, z], [tableFastenerDiameter, 0.007, tableFastenerDiameter]);
     }
     model.box(metal, x, 0.25, 0, 0.065, 0.063, 2 * legZ + 0.02);
   }
   for (const z of [-legZ, legZ]) {
-    model.box(metal, 0, 0.85, z, 2 * legX + 0.04, 0.13, 0.07);
+    model.box(metal, 0, 0.85, z, 2 * tableLegX + 0.04, 0.13, 0.07);
   }
   model.box(0x9e7754, 0, 0.94, depth / 2 + 0.003, width - 0.24, 0.013, 0.005);
   model.finish();

@@ -1,5 +1,11 @@
 import { localizeMarkup, rememberLocale, savedLocale, setLocale, tr, type GameLocale } from './game/locale';
 import { mouseActivation, requestGamePointer } from './game/pointer-lock';
+import { applyTextScale, loadTextScale } from './game/settings-panel';
+import { ThemeSystem } from './game/theme-system';
+
+// Apply saved display settings before the start screen paints.
+new ThemeSystem().apply();
+applyTextScale(loadTextScale());
 
 const startScreen = document.querySelector<HTMLElement>('#start-screen')!;
 const status = document.querySelector<HTMLParagraphElement>('#start-status')!;

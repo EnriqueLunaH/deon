@@ -3,6 +3,7 @@ import { capacitorRatedVoltage, relayThrow } from './component-models';
 import { itemLabel } from './inventory';
 import { tr } from './locale';
 import { measureVoltage, readSupply, type SupplyReadback, type SupplySettings } from './power-supply';
+import { explainError, type ErrorExplanation } from './error-messages';
 
 export interface CircuitDiagnostic {
   readonly code: string;
@@ -10,6 +11,8 @@ export interface CircuitDiagnostic {
   readonly title: string;
   readonly detail: string;
   readonly contacts: readonly Contact[];
+  // Plain-language what, why and fix. checkCircuit fills it for every known code.
+  readonly explanation?: ErrorExplanation;
 }
 
 type Edge = readonly [Contact, Contact];
@@ -269,9 +272,23 @@ export function checkCircuit(board: Breadboard, settings: SupplySettings, power:
         'La fuente simulada desconecta su salida. Este circuito necesita aislamiento o una fuente diseñada para absorber corriente inversa.'),
       contacts: [positive, negative].filter(contact => contact !== undefined),
     });
+  } else if (settings.enabled && settings.voltage > 0 && positive && negative && power.converged && !short &&
+      parts.length > 0 && Math.abs(power.current) < 0.001) {
+    issues.push({
+      code: 'OPEN001', severity: 'info', title: tr('No current is flowing', 'No circula corriente'),
+      detail: tr('The supply is on, but no closed path joins the positive and negative leads.',
+        'La fuente está encendida, pero ningún camino cerrado une los cables positivo y negativo.'),
+      contacts: [positive, negative],
+    });
   }
-  return issues;
+  return issues.map(explain);
 }
+
+function explain(issue: CircuitDiagnostic): CircuitDiagnostic {
+  return issue.explanation ? issue : { ...issue, explanation: explainError(issue.code) };
+}
+
+export const overloadCodes: ReadonlySet<string> = new Set(['LED002', 'CAP002', 'PWR001']);
 
 export function testPushbutton(board: Breadboard, settings: SupplySettings, button: Pushbutton, led: Led,
   batteryOhms?: number): CircuitDiagnostic {

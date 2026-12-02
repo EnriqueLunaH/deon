@@ -270,7 +270,9 @@ export function advanceSupply(board: Breadboard, settings: SupplySettings, power
   const started = performance.now();
   // Compare one implicit step with two half steps, retaining the more
   // accurate result. Limit work per frame without taking unresolved steps.
-  for (let attempt = 0; attempt < 96 && remaining > 0 && power.transientActive; attempt++) {
+  // A floating-point leftover below the minimum step can change no state at
+  // double precision, which would falsely report a finished transient.
+  for (let attempt = 0; attempt < 96 && remaining >= minimumStep && power.transientActive; attempt++) {
     if (attempt > 0 && performance.now() - started > budgetMs) break;
     const seconds = Math.min(remaining, suggestedStep);
     const coarse = solveStep(board, settings, seconds, undefined, probe, power, batteryOhms);

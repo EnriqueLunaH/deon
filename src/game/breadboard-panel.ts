@@ -1,4 +1,4 @@
-import { contactLabel, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type BoardPart, Breadboard, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
+import { contactLabel, createPart, dip8Pins, isAdjustable, isDip8, partContacts, partFits, placementFits, terminalRoles, withTerminal, type AdjustablePart, type BoardPart, Breadboard, type Contact, type Led, type SupplyTerminal, type TerminalIndex } from './breadboard';
 import { batteryOhms, benchName, type BenchBoard, type BenchLayout, type BenchSource } from './bench-layout';
 import { createFaceCanvas, drawBreadboardCurrent, drawBreadboardFace, drawBreadboardParts, pickBreadboardPart } from './breadboard-face';
 import { mountContactTooltip } from './contact-tooltip';
@@ -9,17 +9,25 @@ import { itemKey, itemLabel, type InventoryItem, type PlaceableItem } from './in
 import { tr } from './locale';
 import { advanceSupply, defaultSupplySettings, measureVoltage, readSupply, type SupplyReadback, type SupplySettings, type VoltageProbe } from './power-supply';
 import { mountProblemsPanel } from './problems-panel';
+import { checkCircuit, overloadCodes } from './circuit-diagnostics';
+import { isPerformanceMode } from './performance-monitor';
+import { componentHelp } from './component-help';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { leadName, mountSupplyControls, supplyTerminals } from './supply-panel';
 import { mountTerminalDrag, type TerminalMove } from './terminal-drag';
 import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
+import { UndoHistory } from './undo-history';
 
 type Tool = 'place' | 'probe' | 'voltage' | 'dc';
 type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments' | 'repair';
 type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
+// `revert` undoes the change and returns a function that reapplies it, or false on failure.
 type UndoAction = { label: string; edit?: object; wiring?: true } & (
-  { revert: () => boolean } | { previous: SupplySettings; target: SupplySettings });
+  { revert: () => false | (() => boolean) } |
+  { previous: SupplySettings; target: SupplySettings; after?: SupplySettings });
+type BoardHistory = UndoHistory<UndoAction>;
+export type BoardCircuitInput = { board: Breadboard; settings: SupplySettings };
 
 const settingLabels: Record<keyof SupplySettings, string> = {
   enabled: tr('output change', 'cambio de salida'),
@@ -43,19 +51,56 @@ function describePart(part: BoardPart, placed = false): string {
     : `${name} · ${terminals.map((contact, index) => tr(`${roles[index]} at ${contactLabel(contact)}`, `${roles[index]} en ${contactLabel(contact)}`)).join(' · ')}.`;
 }
 
+export interface BreadboardPanelHooks {
+  onPartPlaced?: (part: BoardPart) => void;
+  onSupplyEnabled?: () => void;
+  onSaveFailed?: (retry: () => boolean) => void;
+  onRecoverableError?: (kind: 'undo') => void;
+}
+
+type BoardSnapshot = {
+  parts: BoardPart[];
+  positions: Map<BoardPart, number>;
+  leads: Breadboard['leads'];
+  environment: Breadboard['environment'];
+};
+
+function captureBoard(board: Breadboard): BoardSnapshot {
+  const positions = new Map<BoardPart, number>();
+  for (const part of board.parts) if (isAdjustable(part)) positions.set(part, board.position(part));
+  return { parts: [...board.parts], positions, leads: { ...board.leads }, environment: { ...board.environment } };
+}
+
+function applyBoard(board: Breadboard, snapshot: BoardSnapshot): boolean {
+  for (const part of [...board.parts]) board.removePart(part);
+  board.connectLead('positive');
+  board.connectLead('negative');
+  let complete = true;
+  for (const part of snapshot.parts) {
+    if (!board.insertPart(part)) complete = false;
+    else if (isAdjustable(part)) board.setPosition(part, snapshot.positions.get(part) ?? board.position(part));
+  }
+  complete = board.connectLead('positive', snapshot.leads.positive) && complete;
+  complete = board.connectLead('negative', snapshot.leads.negative) && complete;
+  Object.assign(board.environment, snapshot.environment);
+  return complete;
+}
+
 export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvasElement, bench: BenchLayout,
   onCircuitChange: (board: Breadboard, power: SupplyReadback) => void,
-  onEquipmentChange: (item?: PlaceableItem) => void, onControlsRequested: () => void) {
-  const histories = new Map<BenchBoard, UndoAction[]>();
+  onEquipmentChange: (item?: PlaceableItem) => void, onControlsRequested: () => void,
+  { onPartPlaced, onSupplyEnabled, onSaveFailed, onRecoverableError }: BreadboardPanelHooks = {}) {
+  const histories = new Map<BenchBoard, BoardHistory>();
+  const repairHistories = new WeakMap<BoardCircuitInput, BoardHistory>();
   const noSource = { ...defaultSupplySettings };
   let activeBoard = bench.activeBoard;
   let source = bench.sourceFor(activeBoard);
   const emptyBoard = new Breadboard();
   let board = activeBoard?.board ?? emptyBoard;
   let settings = source?.settings ?? noSource;
-  let history: UndoAction[] = [];
+  let history: BoardHistory = new UndoHistory();
   if (activeBoard) histories.set(activeBoard, history);
-  let practice: { board: Breadboard; settings: SupplySettings; history: UndoAction[]; equipped?: PlaceableItem; controls: ControlsView } | undefined;
+  let practice: { board: Breadboard; settings: SupplySettings; history: BoardHistory; equipped?: PlaceableItem; controls: ControlsView } | undefined;
   let power = readSupply(board, settings, undefined, undefined, batteryOhms(source));
   const boardPicker = dialog.querySelector<HTMLSelectElement>('#bench-board')!;
   const sourcePicker = dialog.querySelector<HTMLSelectElement>('#bench-source')!;
@@ -67,6 +112,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let circuitSeconds = 0;
   const piezo = new Map<BoardPart, { extreme: number; direction: number; edge?: number; rising?: number; falling?: number; hz: number }>();
   let revision = 0;
+  let overloaded: ReadonlySet<BoardPart> = new Set();
+  const voltagesToggle = dialog.querySelector<HTMLButtonElement>('#breadboard-voltages')!;
+  let showVoltages = false;
+  voltagesToggle.addEventListener('click', () => {
+    showVoltages = !showVoltages;
+    voltagesToggle.setAttribute('aria-pressed', String(showVoltages));
+    renderReadback(showVoltages ? tr('Node voltages are shown relative to the negative lead.', 'Se muestran los voltajes de nodo respecto al cable negativo.') : undefined);
+  });
   let selectedTerminal: SupplyTerminal | undefined;
   const socketGrid = dialog.querySelector<HTMLElement>('#breadboard-contacts')!;
   const viewport = socketGrid.parentElement!;
@@ -90,6 +143,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
+  const redo = dialog.querySelector<HTMLButtonElement>('#breadboard-redo')!;
   const audio = mountWorkbenchAudio(dialog.querySelector<HTMLButtonElement>('#breadboard-sound')!);
   const partControl = dialog.querySelector<HTMLElement>('#part-control')!;
   const swap = partControl.querySelector<HTMLButtonElement>('button')!;
@@ -130,7 +184,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const [rows, column] = contact.strip.split('-');
     const detail = railPosition ? railPosition.replace(/^./, first => first.toUpperCase())
       : tr(`Strip ${rows[0]}${column}–${rows[rows.length - 1]}${column}`, `Tira ${rows[0]}${column}–${rows[rows.length - 1]}${column}`);
-    return { name, detail, occupant: occupied.get(contact) };
+    const part = board.partAt(contact);
+    const help = part && componentHelp(part.kind);
+    const occupant = occupied.get(contact);
+    return { name, detail, occupant: occupant && help
+      ? `${occupant} · ${help.summary} ${tr(`Uses: ${help.uses}`, `Usos: ${help.uses}`)}` : occupant };
   }, () => terminalMove !== undefined || selectedTerminal !== undefined);
 
   function buildBoard(): void {
@@ -311,11 +369,16 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       : selectedTarget && 'terminal' in selectedTarget ? tr(`Disconnect ${selectedTarget.terminal} lead`, `Desconectar el cable ${leadName(selectedTarget.terminal)}`) : tr('Delete', 'Quitar');
     deleteButton.setAttribute('aria-label', deleteLabel);
     deleteButton.title = deleteLabel;
-    const last = history[history.length - 1];
+    const last = history.peek();
     undo.disabled = !last;
     const undoLabel = last ? tr(`Undo ${last.label}`, `Deshacer · ${last.label}`) : tr('Undo', 'Deshacer');
     undo.setAttribute('aria-label', undoLabel);
     undo.title = `${undoLabel} (Ctrl+Z / Cmd+Z)`;
+    const next = history.peekRedo();
+    redo.disabled = !next;
+    const redoLabel = next ? tr(`Redo ${next.label}`, `Rehacer · ${next.label}`) : tr('Redo', 'Rehacer');
+    redo.setAttribute('aria-label', redoLabel);
+    redo.title = `${redoLabel} (Ctrl+Y / Ctrl+Shift+Z)`;
     const parts = equipped ? [...board.parts, equipped] : board.parts;
     const hasSensors = environment.render({
       lux: parts.some(part => part.kind === 'sensor' && part.sensor === 'light'),
@@ -357,7 +420,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   function renderReadback(message?: string, meter = true): void {
     const selectedPart = selectedTarget && 'part' in selectedTarget ? selectedTarget.part : undefined;
     partsContext.clearRect(0, 0, partsCanvas.width, partsCanvas.height);
-    drawBreadboardParts(partsContext, board, power, selectedPart);
+    drawBreadboardParts(partsContext, board, power, selectedPart, { overloaded, voltages: showVoltages });
     renderSpectrum(performance.now(), meter);
     supply.render(power, board.leads, selectedTerminal, Boolean(practice || source), source?.item.kind === 'battery');
     if (message === undefined && meter && !selecting && first) {
@@ -377,7 +440,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     const { conductors, ambiguous } = spectrumFlow.flow;
     const scale = Math.min(2.2, Math.max(1, spectrumCanvas.width / spectrumCanvas.clientWidth / 1.4));
-    const peak = drawBreadboardCurrent(spectrumContext, power, conductors, reducedMotion.matches ? 0 : time / 1000, scale);
+    const still = reducedMotion.matches || isPerformanceMode();
+    const peak = drawBreadboardCurrent(spectrumContext, power, conductors, still ? 0 : time / 1000, scale);
     if (!readout) return;
 
     const summary = !power.converged ? tr('No stable reading.', 'Sin lectura estable.')
@@ -459,12 +523,25 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     audio.setTones(tones);
   }
 
+  function updateOverloads(): void {
+    const next = new Set<BoardPart>();
+    for (const issue of checkCircuit(board, settings, power)) {
+      if (!overloadCodes.has(issue.code)) continue;
+      const contacts = new Set(issue.contacts);
+      for (const part of board.parts) if (partContacts(part).some(contact => contacts.has(contact))) next.add(part);
+    }
+    const grew = [...next].some(part => !overloaded.has(part));
+    overloaded = next;
+    if (grew && dialog.open) audio.play('alert', 0.2);
+  }
+
   function recalculateCircuit(probe?: VoltageProbe, cue?: WorkbenchCue): void {
     voltmeter = probe;
     lastCircuitTime = performance.now();
     transientStep = 1e-6;
     power = readSupply(board, settings, undefined, voltmeter, batteryOhms(source));
     piezo.clear();
+    updateOverloads();
     if (cue) audio.play(cue);
     updateBuzzerAudio();
     updateLedFeedback(cue ? 0.12 : 0);
@@ -515,19 +592,53 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (!practice && !bench.save()) {
       const warning = tr('This browser could not save the circuit.', 'El navegador no pudo guardar el circuito.');
       message = message ? `${message} ${warning}` : warning;
+      onSaveFailed?.(() => bench.save());
     }
     refreshCircuit(message, cue);
   }
 
+  // Loads a whole circuit into the active board as one undoable step.
+  function replaceCircuit(next: BoardCircuitInput, label: string, message: string): boolean {
+    if (practice || !activeBoard || next.board.layout !== board.layout) return false;
+    const target = board;
+    const before = captureBoard(target);
+    const after = captureBoard(next.board);
+    const ownSettings = source?.item.kind === 'supply' ? settings : undefined;
+    const settingsBefore = { ...settings };
+    if (!applyBoard(target, after)) {
+      applyBoard(target, before);
+      return false;
+    }
+    if (ownSettings) Object.assign(ownSettings, next.settings);
+    history.push({ label, wiring: true, revert: () => {
+      applyBoard(target, before);
+      if (ownSettings) Object.assign(ownSettings, settingsBefore);
+      supply.syncInputs();
+      return () => {
+        const applied = applyBoard(target, after);
+        if (ownSettings) Object.assign(ownSettings, next.settings);
+        supply.syncInputs();
+        return applied;
+      };
+    } });
+    pushbuttons.releaseAll();
+    clearSelection();
+    buildBoard();
+    supply.syncInputs();
+    commitCircuit(message, 'board');
+    return true;
+  }
+
   const supply = mountSupplyControls(dialog, () => settings, (previous, key, edit) => {
-    const last = history[history.length - 1];
+    const last = history.peek();
     if (edit && last && 'previous' in last && last.edit === edit) {
-      if (settings[key] === last.previous[key]) history.pop();
+      if (settings[key] === last.previous[key]) history.discard();
     } else {
       history.push({ label: settingLabels[key], previous, target: settings, edit, wiring: true });
     }
     const cue = key === 'enabled' ? (settings.enabled ? 'powerOn' : 'powerOff') : undefined;
     commitCircuit(undefined, cue);
+    if (key === 'enabled' && settings.enabled) onSupplyEnabled?.();
   }, terminal => {
     if (!practice && !source) return;
     if (selectedTerminal === terminal) {
@@ -550,13 +661,17 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const conditions = board.environment;
     const previous = conditions[key];
     if (previous === value) return;
-    if (history[history.length - 1]?.edit !== edit) {
+    if (history.peek()?.edit !== edit) {
       history.push({
         label: { lux: tr('light adjustment', 'ajuste de iluminación'), celsius: tr('temperature adjustment', 'ajuste de temperatura'), soilMoisture: tr('soil moisture adjustment', 'ajuste de humedad del suelo') }[key],
         edit,
         revert: () => {
+          const current = conditions[key];
           conditions[key] = previous;
-          return true;
+          return () => {
+            conditions[key] = current;
+            return true;
+          };
         },
       });
     }
@@ -590,7 +705,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     history.push({
       label: tr(`${action} the ${terminal} lead`, `${action === 'moving' ? 'mover' : action === 'connecting' ? 'conectar' : 'desconectar'} el cable ${leadName(terminal)}`),
       wiring: true,
-      revert: () => board.connectLead(terminal, previous),
+      revert: () => board.connectLead(terminal, previous) && (() => board.connectLead(terminal, contact)),
     });
     return true;
   }
@@ -639,7 +754,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     selectedTarget = { part: replacement };
     history.push({
       label: tr(`moving the terminal from ${contactLabel(source)} to ${contactLabel(destination)}`, `mover el terminal de ${contactLabel(source)} a ${contactLabel(destination)}`),
-      revert: () => board.replacePart(replacement, part),
+      revert: () => board.replacePart(replacement, part) && (() => board.replacePart(part, replacement)),
     });
     commitCircuit(tr(`Moved the ${itemLabel(part)} terminal from ${contactLabel(source)} to ${contactLabel(destination)}.`, `Terminal de ${itemLabel(part)} movido de ${contactLabel(source)} a ${contactLabel(destination)}.`),
       placementCues[part.kind] ?? 'seatPart');
@@ -685,7 +800,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const index = board.parts.indexOf(part);
       if (!board.removePart(part)) return;
       const name = itemLabel(part);
-      history.push({ label: tr(`removing the ${name}`, `quitar ${name}`), revert: () => board.insertPart(part, index) });
+      history.push({ label: tr(`removing the ${name}`, `quitar ${name}`), revert: () => board.insertPart(part, index) && (() => board.removePart(part)) });
       message = tr(`Removed the ${name}.`, `Se retiró la pieza ${name}.`);
     } else {
       if (board.leads[target.terminal] !== target.contact || !changeLead(target.terminal)) return;
@@ -702,21 +817,47 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
   }
 
+  // Reapply closures produced by `revert`, keyed by the entry they redo.
+  const reapply = new WeakMap<UndoAction, () => boolean>();
+
   function undoLastChange(): void {
-    const last = history[history.length - 1];
+    const last = history.peek();
     if (!last) return;
     const focusWasUndo = document.activeElement === undo;
     if ('previous' in last) {
+      last.after = { ...last.target };
       Object.assign(last.target, last.previous);
       supply.syncInputs();
-    } else if (!last.revert()) {
-      render(tr('Undo could not restore this change. Check the affected contacts.', 'No se pudo deshacer este cambio. Revisa los contactos afectados.'));
-      return;
+    } else {
+      const forward = last.revert();
+      if (!forward) {
+        render(tr('Undo could not restore this change. Check the affected contacts.', 'No se pudo deshacer este cambio. Revisa los contactos afectados.'));
+        onRecoverableError?.('undo');
+        return;
+      }
+      reapply.set(last, forward);
     }
-    history.pop();
+    history.undo();
     clearSelection();
     commitCircuit(tr(`Undid ${last.label}.`, `Se deshizo la acción «${last.label}».`), 'undo');
     if (undo.disabled && focusWasUndo) select.focus({ preventScroll: true });
+  }
+
+  function redoLastChange(): void {
+    const next = history.peekRedo();
+    if (!next) return;
+    const focusWasRedo = document.activeElement === redo;
+    if ('previous' in next) {
+      if (next.after) Object.assign(next.target, next.after);
+      supply.syncInputs();
+    } else if (!reapply.get(next)?.()) {
+      render(tr('Redo could not apply this change. Check the affected contacts.', 'No se pudo rehacer este cambio. Revisa los contactos afectados.'));
+      return;
+    }
+    history.redo();
+    clearSelection();
+    commitCircuit(tr(`Redid ${next.label}.`, `Se rehízo la acción «${next.label}».`), 'undo');
+    if (redo.disabled && focusWasRedo) undo.focus({ preventScroll: true });
   }
 
   function placementPrompt(item: PlaceableItem): string {
@@ -831,7 +972,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       render(tr(`Choose a free contact for the ${role}.`, `Elige un contacto libre para ${role}.`));
       return;
     }
-    history.push({ label: tr(`placing the ${itemLabel(part)}`, `colocar ${itemLabel(part)}`), revert: () => board.removePart(part) });
+    history.push({ label: tr(`placing the ${itemLabel(part)}`, `colocar ${itemLabel(part)}`), revert: () => board.removePart(part) && (() => board.insertPart(part)) });
+    onPartPlaced?.(part);
     picked.length = 0;
     commitCircuit(describePart(part, true), placementCues[part.kind] ?? 'seatPart');
   }
@@ -846,10 +988,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (!part || !isAdjustable(part)) return;
     const previous = board.position(part);
     if (previous === position) return;
-    if (!edit || history[history.length - 1]?.edit !== edit) {
+    if (!edit || history.peek()?.edit !== edit) {
       history.push({ label: tr(`adjusting the ${itemLabel(part)}`, `ajustar ${itemLabel(part)}`), edit, revert: () => {
+        const current = board.position(part);
         board.setPosition(part, previous);
-        return true;
+        return () => {
+          board.setPosition(part, current);
+          return true;
+        };
       } });
     }
     board.setPosition(part, position);
@@ -915,6 +1061,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     if (selectedTarget) removeTarget(selectedTarget);
   });
   undo.addEventListener('click', undoLastChange);
+  redo.addEventListener('click', redoLastChange);
   dialog.addEventListener('keydown', event => {
     const source = event.target;
     if (event.defaultPrevented || event.repeat || (source instanceof HTMLElement &&
@@ -935,6 +1082,10 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     } else if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === 'z') {
       event.preventDefault();
       undoLastChange();
+    } else if ((event.ctrlKey || event.metaKey) && !event.altKey &&
+        ((!event.shiftKey && key === 'y') || (event.shiftKey && key === 'z'))) {
+      event.preventDefault();
+      redoLastChange();
     } else if (event.key === 'Delete' || event.key === 'Backspace') {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
@@ -983,7 +1134,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   onCircuitChange(board, power);
   setTool('place');
 
-  function switchBoard(next: { board: Breadboard; settings: SupplySettings; history: UndoAction[] }): void {
+  function switchBoard(next: { board: Breadboard; settings: SupplySettings; history: BoardHistory }): void {
     pushbuttons.releaseAll();
     clearSelection();
     selecting = false;
@@ -1017,7 +1168,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       activeBoard = entry;
       if (entry) bench.activate(entry);
       source = bench.sourceFor(entry);
-      const edits = (entry && histories.get(entry)) ?? [];
+      const edits = (entry && histories.get(entry)) ?? new UndoHistory<UndoAction>();
       if (entry) histories.set(entry, edits);
       switchBoard({ board: entry?.board ?? emptyBoard, settings: source?.settings ?? noSource, history: edits });
       refreshCircuit(toolPrompt(), 'board');
@@ -1050,7 +1201,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       entry.board.connectLead('positive', leads.positive);
       entry.board.connectLead('negative', leads.negative);
       syncSource();
-      return true;
+      return () => {
+        if (!bench.link(entry, next)) return false;
+        syncSource();
+        return true;
+      };
     } });
     if (next) showControls('supply');
     commitCircuit(next ? tr(`${benchName(next)} linked. Choose + and −, then a free contact for each lead.`, `${benchName(next)} vinculada. Elige + y − y luego un contacto libre para cada cable.`)
@@ -1083,12 +1238,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     dismissContactTooltip: contactTooltip.dismiss,
     showBoard,
     equipmentStored(owner?: BenchBoard) {
-      const edits = owner && histories.get(owner);
-      if (edits) {
-        for (let index = edits.length - 1; index >= 0; index--) {
-          if (edits[index].wiring) edits.splice(index, 1);
-        }
-      }
+      owner && histories.get(owner)?.removeWhere(entry => entry.wiring === true);
       if (activeBoard !== bench.activeBoard) showBoard(bench.activeBoard);
       else if (owner && owner === activeBoard) {
         clearSelection();
@@ -1108,10 +1258,24 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     get layout() { return board.layout; },
     get circuit() { return { board, power }; },
     get atRepair() { return practice !== undefined; },
-    enterRepair(circuit: { board: Breadboard; settings: SupplySettings; history: UndoAction[] }) {
+    replaceCircuit,
+    playCue: (cue: WorkbenchCue) => audio.play(cue),
+    // Sets an adjustable part on the active board, for sliders outside the panel.
+    setPartPosition(kind: AdjustablePart['kind'], position: number): boolean {
+      const part = board.parts.find((candidate): candidate is AdjustablePart => candidate.kind === kind);
+      if (!part) return false;
+      board.setPosition(part, Math.min(1, Math.max(0, position)));
+      commitCircuit();
+      return true;
+    },
+    get settings(): Readonly<SupplySettings> { return settings; },
+    get sourceKind() { return source?.item.kind; },
+    enterRepair(circuit: BoardCircuitInput) {
       if (practice) return;
       practice = { board, settings, history, equipped, controls };
-      switchBoard(circuit);
+      let edits = repairHistories.get(circuit);
+      if (!edits) repairHistories.set(circuit, edits = new UndoHistory<UndoAction>());
+      switchBoard({ ...circuit, history: edits });
       source = undefined;
       renderPickers();
       controls = 'repair';
