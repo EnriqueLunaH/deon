@@ -17,6 +17,8 @@ import { Player } from './player';
 import { requestGamePointer } from './pointer-lock';
 import { checkRepair, createRepairCircuit, repairDetails, repairFeedback, type RepairKind } from './repair-circuit';
 import { mountRepairJobs } from './repair-jobs';
+import { GhostCircuit, repairSolutions } from './ghost-circuit';
+import { repairSchematic, schematicLegend } from './repair-schematic';
 import { advanceSupply, defaultSupplySettings, readSupply, type SupplyReadback } from './power-supply';
 import { isAppDialogOpen } from './accessibility';
 import { mountAppUi } from './app-ui';
@@ -66,6 +68,11 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const repairTool = repairPanel.querySelector<HTMLButtonElement>('#repair-tool')!;
   const repairHint = repairPanel.querySelector<HTMLElement>('#repair-test-hint')!;
   const repairHintToggle = repairPanel.querySelector<HTMLButtonElement>('#repair-hint-toggle')!;
+  const repairGhostToggle = repairPanel.querySelector<HTMLButtonElement>('#repair-ghost-toggle')!;
+  const repairSketch = repairPanel.querySelector<HTMLElement>('#repair-sketch')!;
+  const ghost = new GhostCircuit(dialog);
+  // Set once the player reveals the ghost for the current repair, even if they hide it again.
+  let ghostUsed = false;
   const closeBoardLabel = dialog.querySelector<HTMLElement>('#breadboard-close span')!;
   const defaultCloseLabel = closeBoardLabel.textContent;
   let repairCircuit: ({ kind: RepairKind } & Parameters<ReturnType<typeof mountBreadboardPanel>['enterRepair']>[0]) | undefined;
@@ -181,13 +188,14 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       repairPanel.querySelector<HTMLElement>('#repair-test-goal')!.textContent = tr(...details.goal);
       repairHint.textContent = tr(...details.hint);
       repairTool.textContent = tr(...details.tool);
-      showRepairHint(false);
       repairStatus.textContent = '';
+      showRepairHelp(kind, jobs.failureCount);
       repairPanel.hidden = false;
       dialog.dataset.repair = '';
       closeBoardLabel.textContent = tr('Back to the repair', 'Volver al encargo');
       workbench.enterRepair(repairCircuit);
       dialog.showModal();
+      if (ghostUsed) showGhost(true);
       repairTool.focus({ preventScroll: true });
       workbench.updateBuzzerAudio();
     },
@@ -231,6 +239,41 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     repairHintToggle.setAttribute('aria-expanded', String(visible));
   }
   repairHintToggle.addEventListener('click', () => showRepairHint(repairHint.hasAttribute('hidden')));
+
+  // Help escalates with failed tests: the robot's hint, then a sketch of the fault, then a ghost of the fix.
+  function showRepairHelp(kind: RepairKind, failures: number): void {
+    showRepairHint(failures >= 1);
+    const sketch = failures >= 2;
+    if (sketch && repairSketch.dataset.kind !== kind) {
+      repairSketch.replaceChildren(repairSchematic(kind), schematicLegend(kind));
+      repairSketch.dataset.kind = kind;
+    }
+    repairSketch.hidden = !sketch;
+    repairGhostToggle.hidden = failures < 3 && !ghostUsed;
+    renderGhostToggle();
+  }
+
+  function renderGhostToggle(): void {
+    repairGhostToggle.setAttribute('aria-pressed', String(ghost.active));
+    repairGhostToggle.textContent = ghost.active ? tr('Hide ghost', 'Ocultar fantasma') : tr('Show ghost fix', 'Ver arreglo fantasma');
+  }
+
+  function showGhost(visible: boolean): void {
+    if (!repairCircuit || !workbench.atRepair) return;
+    const { kind } = repairCircuit;
+    if (visible) {
+      ghostUsed = true;
+      if (repairSolutions[kind].field) {
+        workbench.focusPowerSupply();
+        dialog.querySelector<HTMLInputElement>('#supply-set-current')?.focus();
+      }
+      ghost.show(kind);
+      repairStatus.textContent = tr(...repairSolutions[kind].steps);
+    } else ghost.hide();
+    renderGhostToggle();
+  }
+  repairGhostToggle.addEventListener('click', () => showGhost(!ghost.active));
+
   repairTool.addEventListener('click', () => {
     if (!repairCircuit || !workbench.atRepair) return;
     if (repairCircuit.kind === 'lamp') {
@@ -239,6 +282,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       workbench.focusPowerSupply();
       if (repairCircuit.kind === 'fan') dialog.querySelector<HTMLInputElement>('#supply-set-current')!.focus();
     }
+    ghost.refresh();
   });
 
   function stopRepairTest(): void {
@@ -262,13 +306,23 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     }
     stopRepairTest();
     if (result === 'pass') {
+      const assisted = ghostUsed;
+      ghost.hide();
+      ghostUsed = false;
+      repairSketch.hidden = true;
+      delete repairSketch.dataset.kind;
       repairCircuit = undefined;
       workbench.playCue('ready');
       dialog.close();
-      if (jobs.finish()) player.lookAt(city.home.porchLamp);
+      if (jobs.finish(assisted)) player.lookAt(city.home.porchLamp);
       return;
     }
-    repairStatus.textContent = tr(...repairFeedback[result]);
+    const failures = jobs.recordFailure();
+    showRepairHelp(kind, failures);
+    const escalation = failures === 2 ? tr(' The robot sketched the fault below.', ' El bot dibujó la falla abajo.')
+      : failures === 3 ? tr(' Still stuck? The robot can show a ghost of the fix.', ' ¿Sigues atorado? El bot puede mostrarte el arreglo fantasma.')
+      : failures === 1 ? tr(' The robot’s hint is open.', ' La pista del bot está abierta.') : '';
+    repairStatus.textContent = tr(...repairFeedback[result]) + escalation;
   }
 
   repairTestButton.addEventListener('click', () => {
@@ -474,6 +528,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const wasRepair = workbench.atRepair;
     if (wasRepair) {
       stopRepairTest();
+      ghost.hide();
+      renderGhostToggle();
       repairPanel.hidden = true;
       delete dialog.dataset.repair;
       closeBoardLabel.textContent = defaultCloseLabel;
@@ -510,6 +566,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     workbench.advanceCircuit(time);
     ui?.frame(delta);
     testRepair(time);
+    ghost.refresh();
     setRay(0, 0);
     useBoard.toggleAttribute('hidden', !bench.activeBoard || !benchWorld.nearMat() || Boolean(benchWorld.draft || furniture.carrying));
     const available = playing() && !furniture.carrying;

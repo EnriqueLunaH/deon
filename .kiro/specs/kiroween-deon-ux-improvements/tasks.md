@@ -10,44 +10,44 @@ The previous spec (kiroween-deon-improvements) completed all tasks. This spec ad
 
 ### Tier 1: Critical (Requirements 1-5)
 
-- [ ] 1. Repair Visual Feedback Foundation
-  - [ ] 1.1 Create repair object state manager in src/game/repair-visuals.ts
-  - [ ] 1.2 Add lamp broken/working state to src/diorama/starter-home.ts
-  - [ ] 1.3 Add fan broken/working state to src/diorama/repair-props.ts
-  - [ ] 1.4 Add chime broken/working state to src/diorama/repair-props.ts
-  - [ ] 1.5 Integrate repair visuals with repair-jobs in src/game/repair-jobs.ts
-  - [ ]* 1.6 Write property test for repair state consistency
+- [x] 1. Repair Visual Feedback Foundation
+  - [x] 1.1 Create repair object state manager in src/game/repair-visuals.ts
+  - [x] 1.2 Add lamp broken/working state to src/diorama/starter-home.ts
+  - [x] 1.3 Add fan broken/working state to src/diorama/repair-props.ts
+  - [x] 1.4 Add chime broken/working state to src/diorama/repair-props.ts
+  - [x] 1.5 Integrate repair visuals with repair-jobs in src/game/repair-jobs.ts
+  - [x]* 1.6 Write property test for repair state consistency
 
-- [ ] 2. Ghost Circuit System
-  - [ ] 2.1 Create ghost circuit renderer in src/game/ghost-circuit.ts
-  - [ ] 2.2 Add input blocking for ghost mode in src/game/breadboard-panel.ts
-  - [ ] 2.3 Add ghost circuit toggle to repair panel in src/game/repair-test.ts
-  - [ ] 2.4 Add assisted completion marking in src/game/repair-jobs.ts
-  - [ ]* 2.5 Write property test for ghost circuit safety
+- [x] 2. Ghost Circuit System
+  - [x] 2.1 Create ghost circuit renderer in src/game/ghost-circuit.ts
+  - [x] 2.2 Add input blocking for ghost mode in src/game/breadboard-panel.ts
+  - [x] 2.3 Add ghost circuit toggle to repair panel in src/game/repair-test.ts
+  - [x] 2.4 Add assisted completion marking in src/game/repair-jobs.ts
+  - [x]* 2.5 Write property test for ghost circuit safety
 
-- [ ] 3. Repair Schematic Diagram
-  - [ ] 3.1 Create schematic diagram renderer in src/game/repair-schematic.ts
-  - [ ] 3.2 Add lamp schematic to src/game/repair-schematic.ts
-  - [ ] 3.3 Add fan schematic to src/game/repair-schematic.ts
-  - [ ] 3.4 Add chime schematic to src/game/repair-schematic.ts
-  - [ ] 3.5 Add schematic panel to repair test in src/game/repair-test.ts
+- [x] 3. Repair Schematic Diagram
+  - [x] 3.1 Create schematic diagram renderer in src/game/repair-schematic.ts
+  - [x] 3.2 Add lamp schematic to src/game/repair-schematic.ts
+  - [x] 3.3 Add fan schematic to src/game/repair-schematic.ts
+  - [x] 3.4 Add chime schematic to src/game/repair-schematic.ts
+  - [x] 3.5 Add schematic panel to repair test in src/game/repair-test.ts
 
 - [ ] 4. City Response System
-  - [ ] 4.1 Create city response manager in src/game/city-response.ts
-  - [ ] 4.2 Add lamp completion response to src/game/city-response.ts
-  - [ ] 4.3 Add fan completion response to src/game/city-response.ts
-  - [ ] 4.4 Add chime completion response to src/game/city-response.ts
+  - [x] 4.1 Create city response manager in src/game/city-response.ts
+  - [x] 4.2 Add lamp completion response to src/game/city-response.ts
+  - [x] 4.3 Add fan completion response to src/game/city-response.ts
+  - [x] 4.4 Add chime completion response to src/game/city-response.ts
   - [ ] 4.5 Add NPC reaction to city response in src/game/city-response.ts
-  - [ ] 4.6 Add skippable city response in src/game/city-response.ts
+  - [x] 4.6 Add skippable city response in src/game/city-response.ts
 
-- [ ] 5. Adaptive Difficulty System
-  - [ ] 5.1 Create failure tracker in src/game/adaptive-difficulty.ts
-  - [ ] 5.2 Add help escalation logic to src/game/adaptive-difficulty.ts
-  - [ ] 5.3 Integrate adaptive difficulty with repair-jobs in src/game/repair-jobs.ts
-  - [ ] 5.4 Add no-penalty completion for assisted repairs in src/game/repair-jobs.ts
-  - [ ]* 5.5 Write property test for adaptive difficulty escalation
+- [x] 5. Adaptive Difficulty System
+  - [x] 5.1 Create failure tracker in src/game/adaptive-difficulty.ts
+  - [x] 5.2 Add help escalation logic to src/game/adaptive-difficulty.ts
+  - [x] 5.3 Integrate adaptive difficulty with repair-jobs in src/game/repair-jobs.ts
+  - [x] 5.4 Add no-penalty completion for assisted repairs in src/game/repair-jobs.ts
+  - [x]* 5.5 Write property test for adaptive difficulty escalation
 
-- [ ] 6. Checkpoint - Ensure all tests pass
+- [x] 6. Checkpoint - Ensure all tests pass
 
 ### Tier 2: Important (Requirements 6-10, 13)
 
@@ -128,6 +128,15 @@ The previous spec (kiroween-deon-improvements) completed all tasks. This spec ad
 - [ ] 17. Checkpoint - Ensure all tests pass
 
 ## Notes
+
+### Implementation status (Tier 1)
+
+- Tier 1 is done except 4.5 (NPC reaction): only the repair robot hops when a test passes. Wandering NPCs move to task 10.
+- Tasks 1.3 and 1.4 use the service bench device (lamp, chime, fan) in `src/diorama/repair-props.ts` rather than separate broken/working props. The porch lamp at home lights up through `restorePorchLight`.
+- The ghost (tasks 2.x) outlines the fix on the live board contacts (`GhostCircuit` in `src/game/ghost-circuit.ts`) instead of drawing on a second canvas. It never edits the circuit, so no input blocking is needed. `repairSolutions` holds the same fix as data, and `tests/ghost-circuit.test.mjs` proves each one passes `checkRepair` on every breadboard model.
+- The repair panel lives in `index.html` and `src/game/game.ts`. There is no separate `repair-test.ts` file.
+- The sketch (tasks 3.x) is an accessible inline SVG plus a text legend. Each sketch matches the fault that `createRepairCircuit` actually delivers.
+- Assisted repairs count in full and are marked `assisted` in `deon.repair-visuals`. This replaces the half-points idea in D2.
 
 ### Resolved decisions
 

@@ -1,62 +1,61 @@
-
-import type { RepairKind } from './repair-circuit';
 import { tr } from './locale';
+import { repairDetails, type RepairKind } from './repair-circuit';
 
-export interface CityResponseConfig {
-  onComplete: (kind: RepairKind) => void;
+export interface RepairCelebration {
+  kind: RepairKind;
+  site: string;
+  assisted: boolean;
+  completed: number;
 }
 
+const symbols: Record<RepairKind, string> = { lamp: '✦', chime: '♪', fan: '✺' };
+
+/** Shows a short, skippable card in the city when a repair passes its test. */
 export class CityResponseManager {
-  private overlay: HTMLElement;
+  private readonly overlay: HTMLElement;
   private timer: number | undefined;
 
-  constructor(private readonly config: CityResponseConfig) {
+  constructor(parent: HTMLElement = document.body) {
     this.overlay = document.createElement('div');
     this.overlay.id = 'city-response-overlay';
+    this.overlay.setAttribute('role', 'status');
     this.overlay.hidden = true;
-    document.body.append(this.overlay);
+    this.overlay.addEventListener('click', () => this.hide());
+    parent.append(this.overlay);
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !this.overlay.hidden) this.hide();
+    });
   }
 
-  onRepairComplete(kind: RepairKind): void {
-    this.show(kind);
-    this.config.onComplete(kind);
-  }
+  get visible(): boolean { return !this.overlay.hidden; }
 
-  private show(kind: RepairKind): void {
-    const messages: Record<RepairKind, [string, string]> = {
-      lamp: ['The porch lamp is on!', '¡La lámpara de la entrada está encendida!'],
-      chime: ['The door chime works again!', '¡El timbre de la puerta funciona de nuevo!'],
-      fan: ['The desk fan is spinning!', '¡El ventilador de mesa está girando!'],
-    };
-    const [title, titleEs] = messages[kind];
+  onRepairComplete({ kind, site, assisted, completed }: RepairCelebration): void {
     const card = document.createElement('div');
     card.className = 'city-response-card';
-    const icon = document.createElement('div');
+    card.dataset.kind = kind;
+    const icon = document.createElement('span');
     icon.className = 'city-response-icon';
-    icon.textContent = '✓';
-    const titleEl = document.createElement('div');
-    titleEl.className = 'city-response-title';
-    titleEl.textContent = tr(title, titleEs);
-    const hint = document.createElement('div');
-    hint.className = 'city-response-hint';
-    hint.textContent = tr('Press Escape to continue', 'Presiona Escape para continuar');
-    card.append(icon, titleEl, hint);
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = symbols[kind];
+    const title = document.createElement('strong');
+    title.textContent = tr('Repair complete!', '¡Reparación lista!');
+    const where = document.createElement('span');
+    where.className = 'city-response-site';
+    where.textContent = `${tr(...repairDetails[kind].name)} · ${site}`;
+    const note = document.createElement('span');
+    note.className = 'city-response-note';
+    note.textContent = assisted
+      ? tr('Solved with the ghost guide. Try the next one on your own.', 'Resuelto con la guía fantasma. Intenta el siguiente por tu cuenta.')
+      : tr(`${completed} ${completed === 1 ? 'repair' : 'repairs'} completed`, `${completed} ${completed === 1 ? 'reparación completada' : 'reparaciones completadas'}`);
+    card.append(icon, title, where, note);
     this.overlay.replaceChildren(card);
     this.overlay.hidden = false;
-    this.timer = window.setTimeout(() => this.hide(), 4000);
+    window.clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.hide(), 4500);
   }
 
   hide(): void {
     window.clearTimeout(this.timer);
     this.overlay.hidden = true;
-  }
-
-  mountEscapeListener(): void {
-    window.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && !this.overlay.hidden) {
-        event.preventDefault();
-        this.hide();
-      }
-    });
   }
 }

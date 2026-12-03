@@ -123,3 +123,97 @@
   #repair-hud { width: min(14rem, calc(100vw - 7rem)); }
   #repair-map:not([hidden]) { max-height: 5.1rem; object-fit: contain; }
 }
+
+/* Escalating repair help: the robot's sketch and the ghost fix. */
+#repair-test #repair-ghost-toggle {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--ui-15816a);
+  color: inherit;
+}
+#repair-test #repair-ghost-toggle[aria-pressed="true"] { background: var(--ui-ffffff); }
+#repair-sketch:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(9rem, 13rem) minmax(8rem, 1fr);
+  align-items: center;
+  flex: 1 1 22rem;
+  gap: 0.2rem 0.6rem;
+  margin: 0;
+}
+/* The hint and the sketch share a row when there is room, so the board keeps its height. */
+#repair-test > #repair-test-hint { flex: 1 1 14rem; }
+#repair-sketch figcaption { display: grid; gap: 0.15rem; font-size: 0.76rem; font-weight: 650; }
+.repair-schematic { width: 100%; height: auto; }
+.repair-schematic :is(path, circle, rect) { stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.repair-schematic .schematic-wire { stroke: var(--ui-26332e); }
+.repair-schematic .schematic-fault { stroke: var(--ui-7c3726); stroke-dasharray: 6 4; }
+.repair-schematic .schematic-fix { stroke: var(--ui-15816a); stroke-dasharray: 3 3; }
+.repair-schematic .schematic-label { font: 650 14px system-ui, sans-serif; fill: var(--ui-26332e); }
+.repair-schematic .schematic-fault-text { fill: var(--ui-7c3726); }
+#repair-sketch .schematic-fault-text { color: var(--ui-7c3726); }
+#repair-sketch .schematic-fix-text { color: var(--ui-15816a); }
+
+.breadboard-contact.is-ghost-contact {
+  z-index: 2;
+  outline: 2px dashed var(--ui-15816a);
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+.breadboard-contact.is-ghost-contact::before {
+  position: absolute;
+  bottom: 100%;
+  padding: 0 0.22rem;
+  border-radius: 0.2rem;
+  color: var(--ui-ffffff);
+  background: var(--ui-15816a);
+  content: attr(data-ghost);
+  font: 700 0.62rem/1.25 system-ui, sans-serif;
+  pointer-events: none;
+}
+.is-ghost-field { outline: 2px dashed var(--ui-15816a); outline-offset: 2px; }
+
+#city-response-overlay:not([hidden]) {
+  position: fixed;
+  z-index: 3;
+  inset: max(1rem, env(safe-area-inset-top)) 0 auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.city-response-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.7rem;
+  align-items: center;
+  max-width: min(22rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-f6c77c);
+  border-radius: 0.7rem;
+  color: var(--ui-f7ead0);
+  background: var(--ui-233735f7);
+  box-shadow: 0 6px 22px var(--ui-182b29a6);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.city-response-icon {
+  grid-row: span 3;
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--ui-e3b775);
+  border-radius: 40%;
+  color: var(--ui-f9d390);
+  background: var(--ui-514333);
+  font-size: 1.25rem;
+}
+.city-response-card strong { font-size: 0.98rem; }
+.city-response-site { color: var(--ui-edd09b); font-size: 0.76rem; font-weight: 650; }
+.city-response-note { color: var(--ui-e7eadb); font-size: 0.76rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .breadboard-contact.is-ghost-contact { animation: ghost-pulse 1.4s ease-in-out infinite; }
+  .city-response-card { animation: city-response-in 260ms ease-out; }
+  @keyframes ghost-pulse { 50% { outline-color: transparent; } }
+  @keyframes city-response-in { from { opacity: 0; transform: translateY(-0.6rem); } }
+}

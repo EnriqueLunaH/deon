@@ -9,9 +9,7 @@ import { createRepairNavigation, distanceTo, type MapPoint, type RepairStop } fr
 import { JsonStorage, storageKeys } from './storage';
 import { RepairVisualManager } from './repair-visuals';
 import { AdaptiveDifficultyManager } from './adaptive-difficulty';
-
 import { CityResponseManager } from './city-response';
-
 
 type Stage = 'offered' | 'route' | 'briefing' | 'escort' | 'device' | 'complete';
 
@@ -37,15 +35,7 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
   const storage = new JsonStorage();
   const repairVisuals = new RepairVisualManager(storage);
   const adaptiveDifficulty = new AdaptiveDifficultyManager(storage);
-  
-  const cityResponse = new CityResponseManager({
-    onComplete: (kind) => {
-      if (kind === 'lamp') city.home.restorePorchLight();
-      else if (kind === 'fan') city.home.restorePorchLight();
-      else if (kind === 'chime') city.home.restorePorchLight();
-    },
-  });
-  cityResponse.mountEscapeListener();
+  const cityResponse = new CityResponseManager();
   const saved = storage.read<unknown>(storageKeys.repairs, 0);
   let completed = typeof saved === 'number' && Number.isSafeInteger(saved) && saved >= 0 ? saved : 0;
   if (completed > 0) city.home.restorePorchLight();
@@ -76,6 +66,8 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
   let wasInside = false;
   let worldDirty = false;
   let benchFootprint: Footprint | undefined;
+  // The robot hops in place for a moment after a successful test.
+  let celebrateUntil = 0;
 
   function renderStage(): void {
     hud.hidden = !job;
@@ -270,14 +262,19 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
       const target = job?.stage === 'briefing' ? bot : job?.stage === 'device' ? station : undefined;
       return Boolean(target && ray.intersectObject(target).length && use());
     },
-    finish() {
+    finish(assisted = false) {
       if (job?.stage !== 'device') return false;
       completed++;
       storage.write(storageKeys.repairs, completed);
-      const porchRepaired = job.stop.site.id === city.home.porch.id;
+      const { kind, name, stop } = job;
+      const porchRepaired = stop.site.id === city.home.porch.id;
       if (porchRepaired) city.home.restorePorchLight();
-      operate(job.kind, now, true);
+      repairVisuals.setState(kind, assisted ? 'assisted' : 'working', assisted);
+      adaptiveDifficulty.resetFailures(kind);
+      operate(kind, now, true);
+      celebrateUntil = now + 1.6;
       setStage('complete');
+      cityResponse.onRepairComplete({ kind, site: name, assisted, completed });
       return porchRepaired;
     },
     update(time: number, delta: number, reduceMotion: boolean): boolean {
@@ -332,7 +329,14 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
         }
         action.disabled = false;
       }
-      if (job.stage === 'complete') operate(kind, time, reduceMotion);
+      if (job.stage === 'complete') {
+        operate(kind, time, reduceMotion);
+        const hop = !reduceMotion && time < celebrateUntil ? Math.abs(Math.sin(time * 9)) * 0.14 : 0;
+        if (bot.position.y !== stop.site.y + hop) {
+          bot.position.y = stop.site.y + hop;
+          changed = true;
+        }
+      }
       if (!canvas.hidden && (lastMap < 0 || time - lastMap >= 0.11)) {
         if (!from || distanceTo(from, position) >= 1.25 || job.stage === 'escort' || wasInside !== inside) {
           from = { x: position.x, z: position.z };

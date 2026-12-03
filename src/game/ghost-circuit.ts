@@ -1,75 +1,103 @@
-import type { BreadboardLayout, Contact } from './breadboard';
-import { restoreWorkbench, encodeWorkbench } from './workbench-save';
+import { createPart, type Breadboard } from './breadboard';
+import type { SupplySettings } from './power-supply';
+import type { RepairKind } from './repair-circuit';
 
+type Phrase = [english: string, spanish: string];
 
-export interface GhostCircuitConfig {
-  kind: 'lamp' | 'chime' | 'fan';
-  solution: NonNullable<ReturnType<typeof encodeWorkbench>>;
-  opacity: number;
+export interface GhostMark {
+  contact: string;
+  label: string;
 }
 
-export class GhostCircuitManager {
-  private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-  private active = false;
+export interface RepairSolution {
+  /** Contacts the ghost outlines on the repair breadboard, with a short tag on each. */
+  marks: GhostMark[];
+  /** A control outside the board that the ghost outlines, such as the current limit field. */
+  field?: string;
+  steps: Phrase;
+  /** Applies the same fix the ghost shows. Tests use it to prove the ghost passes the repair check. */
+  apply(board: Breadboard, settings: SupplySettings): boolean;
+}
 
-  constructor(private readonly layout: BreadboardLayout, face: HTMLCanvasElement) {
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = face.width;
-    this.canvas.height = face.height;
-    this.canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity 200ms;z-index:2;';
-    face.parentElement!.style.position = 'relative';
-    face.parentElement!.append(this.canvas);
-    this.ctx = this.canvas.getContext('2d')!;
+function contact(board: Breadboard, label: string) {
+  return board.layout.contacts.find(entry => entry.label === label);
+}
+
+export const repairSolutions: Record<RepairKind, RepairSolution> = {
+  lamp: {
+    marks: [{ contact: 'B5', label: '1' }, { contact: 'C8', label: '2' }],
+    steps: ['Ghost: run a jumper from B5 to C8 to close the lamp’s return path.',
+      'Fantasma: pon un cable de B5 a C8 para cerrar el retorno de la lámpara.'],
+    apply(board) {
+      const from = contact(board, 'B5'), to = contact(board, 'C8');
+      const jumper = from && to && createPart({ kind: 'jumper', color: 'orange' }, [from, to]);
+      return Boolean(jumper && board.insertPart(jumper));
+    },
+  },
+  chime: {
+    marks: [{ contact: 'C2', label: '+' }, { contact: 'C4', label: '−' }],
+    steps: ['Ghost: move the positive lead to C2 and the negative lead to C4.',
+      'Fantasma: mueve el cable positivo a C2 y el negativo a C4.'],
+    apply(board) {
+      const positive = contact(board, 'C2'), negative = contact(board, 'C4');
+      return Boolean(positive && negative && board.connectLead('positive', positive) && board.connectLead('negative', negative));
+    },
+  },
+  fan: {
+    marks: [],
+    field: '#supply-set-current',
+    steps: ['Ghost: keep 5 V and set the current limit to 800 mA so the motor can start.',
+      'Fantasma: deja 5 V y sube el límite de corriente a 800 mA para que arranque el motor.'],
+    apply(_board, settings) {
+      settings.currentLimit = 800;
+      return true;
+    },
+  },
+};
+
+/** Outlines the solution on the live repair breadboard without changing the circuit. */
+export class GhostCircuit {
+  private kind: RepairKind | undefined;
+
+  constructor(private readonly root: ParentNode) {}
+
+  get active(): boolean { return this.kind !== undefined; }
+
+  show(kind: RepairKind): void {
+    this.hide();
+    this.kind = kind;
+    this.apply();
   }
 
-  isActive(): boolean { return this.active; }
-
-  showGhost(config: GhostCircuitConfig): void {
-    this.active = true;
-    this.render(config);
-    this.canvas.style.opacity = '1';
+  /** Reapplies the outline after the panel rebuilds its contacts, for example on resize. */
+  refresh(): void {
+    if (!this.kind) return;
+    const { marks, field } = repairSolutions[this.kind];
+    const selectors = [...marks.map(mark => `[data-contact="${mark.contact}"]`), ...(field ? [field] : [])];
+    if (selectors.some(selector => this.root.querySelector(selector)?.hasAttribute('data-ghost') === false)) this.apply();
   }
 
-  hideGhost(): void {
-    this.active = false;
-    this.canvas.style.opacity = '0';
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-  }
-
-  private render(config: GhostCircuitConfig): void {
-    const { ctx, canvas } = this;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.globalAlpha = config.opacity;
-    ctx.setLineDash([8, 4]);
-
-    const { board } = restoreWorkbench(this.layout, config.solution);
-    for (const part of board.parts) {
-      const contacts = part.kind === 'led' || part.kind === 'diode' ? [part.anode, part.cathode] : part.kind === 'transistor' ? [part.emitter, part.base, part.collector] : 'pins' in part ? [...part.pins] : [part.from, part.to];
-      for (const contact of contacts) {
-        ctx.beginPath();
-        ctx.arc(contact.x, contact.y, 7, 0, Math.PI * 2);
-        ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
+  hide(): void {
+    for (const element of this.root.querySelectorAll<HTMLElement>('[data-ghost]')) {
+      element.classList.remove('is-ghost-contact', 'is-ghost-field');
+      delete element.dataset.ghost;
     }
+    this.kind = undefined;
+  }
 
-    for (const [terminal, contact] of Object.entries(board.leads) as [string, Contact][]) {
-      if (!contact) continue;
-      ctx.beginPath();
-      ctx.arc(contact.x, contact.y, 9, 0, Math.PI * 2);
-      ctx.strokeStyle = terminal === 'positive' ? '#ef4444' : '#3b82f6';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = ctx.strokeStyle;
-      ctx.font = '700 10px system-ui';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(terminal === 'positive' ? '+' : '−', contact.x, contact.y);
+  private apply(): void {
+    if (!this.kind) return;
+    const { marks, field } = repairSolutions[this.kind];
+    for (const { contact: label, label: tag } of marks) {
+      const button = this.root.querySelector<HTMLElement>(`[data-contact="${label}"]`);
+      if (!button) continue;
+      button.classList.add('is-ghost-contact');
+      button.dataset.ghost = tag;
     }
-
-    ctx.restore();
+    const control = field ? this.root.querySelector<HTMLElement>(field) : null;
+    if (control) {
+      control.classList.add('is-ghost-field');
+      control.dataset.ghost = '';
+    }
   }
 }

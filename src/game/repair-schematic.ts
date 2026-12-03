@@ -1,153 +1,130 @@
+import { tr } from './locale';
 import type { RepairKind } from './repair-circuit';
 
-interface SchematicNode {
-  type: 'power' | 'switch' | 'led' | 'resistor' | 'motor' | 'buzzer' | 'ground' | 'jumper';
-  x: number; y: number;
-  state: 'normal' | 'fault' | 'solution';
-  label: string;
+type Phrase = [english: string, spanish: string];
+type Tone = 'wire' | 'fault' | 'fix';
+
+const svgNamespace = 'http://www.w3.org/2000/svg';
+
+interface SchematicCopy {
+  summary: Phrase;
+  fault: Phrase;
+  fix: Phrase;
 }
 
-interface SchematicConnection {
-  from: SchematicNode; to: SchematicNode;
-  state: 'normal' | 'fault' | 'solution';
-}
-
-const nodeShapes: Record<string, (ctx: CanvasRenderingContext2D, node: SchematicNode) => void> = {
-  power: (ctx, n) => {
-    ctx.beginPath(); ctx.arc(n.x, n.y, 14, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(n.x, n.y - 14); ctx.lineTo(n.x, n.y + 14); ctx.stroke();
-    ctx.beginPath(); ctx.arc(n.x, n.y, 3, 0, Math.PI * 2); ctx.fill();
+// Each sketch matches the fault that createRepairCircuit delivers and the fix in repairSolutions.
+const copy: Record<RepairKind, SchematicCopy> = {
+  lamp: {
+    summary: ['The 5 V bulb is wired to the positive lead, but its return path to the negative lead is open.',
+      'El foco de 5 V está conectado al positivo, pero su retorno al negativo está abierto.'],
+    fault: ['Open return', 'Retorno abierto'],
+    fix: ['Jumper B5 → C8', 'Cable B5 → C8'],
   },
-  ground: (ctx, n) => {
-    ctx.beginPath(); ctx.moveTo(n.x, n.y); ctx.lineTo(n.x, n.y + 12);
-    ctx.moveTo(n.x - 8, n.y + 12); ctx.lineTo(n.x + 8, n.y + 12);
-    ctx.moveTo(n.x - 5, n.y + 16); ctx.lineTo(n.x + 5, n.y + 16);
-    ctx.moveTo(n.x - 2, n.y + 20); ctx.lineTo(n.x + 2, n.y + 20); ctx.stroke();
+  chime: {
+    summary: ['The supply leads reach the buzzer backwards. An active buzzer only sounds with + on its + terminal.',
+      'Los cables de la fuente llegan al revés. Un zumbador activo solo suena con + en su terminal +.'],
+    fault: ['+ and − swapped', '+ y − invertidos'],
+    fix: ['+ → C2 · − → C4', '+ → C2 · − → C4'],
   },
-  resistor: (ctx, n) => {
-    ctx.strokeRect(n.x - 20, n.y - 8, 40, 16);
-    ctx.beginPath(); ctx.moveTo(n.x - 20, n.y); ctx.lineTo(n.x - 30, n.y);
-    ctx.moveTo(n.x + 20, n.y); ctx.lineTo(n.x + 30, n.y); ctx.stroke();
-    ctx.font = '10px system-ui'; ctx.textAlign = 'center'; ctx.fillText(n.label, n.x, n.y - 14);
-  },
-  led: (ctx, n) => {
-    ctx.beginPath(); ctx.arc(n.x, n.y, 12, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(n.x - 12, n.y); ctx.lineTo(n.x - 22, n.y);
-    ctx.moveTo(n.x + 12, n.y); ctx.lineTo(n.x + 22, n.y); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(n.x - 4, n.y - 4); ctx.lineTo(n.x + 4, n.y - 4); ctx.lineTo(n.x, n.y + 4); ctx.closePath(); ctx.fill();
-  },
-  switch: (ctx, n) => {
-    ctx.beginPath(); ctx.moveTo(n.x - 15, n.y); ctx.lineTo(n.x + 15, n.y); ctx.stroke();
-    ctx.beginPath(); ctx.arc(n.x - 15, n.y, 2, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(n.x - 15, n.y); ctx.lineTo(n.x + 12, n.y - 10); ctx.stroke();
-    ctx.beginPath(); ctx.arc(n.x + 12, n.y - 10, 2, 0, Math.PI * 2); ctx.fill();
-  },
-  jumper: (ctx, n) => {
-    ctx.beginPath(); ctx.arc(n.x, n.y, 5, 0, Math.PI * 2); ctx.fill();
-  },
-  motor: (ctx, n) => {
-    ctx.beginPath(); ctx.arc(n.x, n.y, 14, 0, Math.PI * 2); ctx.stroke();
-    ctx.font = '700 12px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('M', n.x, n.y);
-  },
-  buzzer: (ctx, n) => {
-    ctx.strokeRect(n.x - 10, n.y - 14, 20, 28);
-    ctx.beginPath(); ctx.arc(n.x, n.y, 5, 0, Math.PI * 2); ctx.stroke();
+  fan: {
+    summary: ['The wiring is correct, but a 25 mA current limit keeps the supply in CC, so the motor can’t start.',
+      'El cableado está bien, pero un límite de 25 mA deja la fuente en CC y el motor no arranca.'],
+    fault: ['CC · 25 mA limit', 'CC · límite 25 mA'],
+    fix: ['5 V · ≈ 800 mA', '5 V · ≈ 800 mA'],
   },
 };
 
-function drawConnection(ctx: CanvasRenderingContext2D, conn: SchematicConnection): void {
-  const { from, to, state } = conn;
-  ctx.beginPath();
-  ctx.moveTo(from.x, from.y);
-  const midX = (from.x + to.x) / 2;
-  ctx.lineTo(midX, from.y);
-  ctx.lineTo(midX, to.y);
-  ctx.lineTo(to.x, to.y);
-  ctx.strokeStyle = state === 'fault' ? '#ef4444' : state === 'solution' ? '#4ade80' : '#64748b';
-  ctx.lineWidth = state === 'fault' ? 3 : 2;
-  ctx.setLineDash(state === 'fault' ? [6, 3] : []);
-  ctx.stroke();
-  ctx.setLineDash([]);
+function node<K extends keyof SVGElementTagNameMap>(name: K, attributes: Record<string, string | number>, text?: string) {
+  const element = document.createElementNS(svgNamespace, name);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, String(value));
+  if (text) element.textContent = text;
+  return element;
 }
 
-export class RepairSchematic {
-  private canvas: HTMLCanvasElement;
-  private ctx: CanvasRenderingContext2D;
-  private zoom = 1;
+function path(d: string, tone: Tone = 'wire') {
+  return node('path', { d, class: `schematic-${tone}`, fill: 'none' });
+}
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+function label(x: number, y: number, text: string, tone: Tone = 'wire', anchor = 'middle') {
+  return node('text', { x, y, class: `schematic-label schematic-${tone}-text`, 'text-anchor': anchor }, text);
+}
+
+function supply(fault: boolean): SVGElement[] {
+  return [
+    node('circle', { cx: 44, cy: 62, r: 17, class: fault ? 'schematic-fault' : 'schematic-wire', fill: 'none' }),
+    label(22, 46, '+'),
+    label(22, 88, '−'),
+    label(44, 116, tr('5 V supply', 'Fuente 5 V')),
+  ];
+}
+
+function device(kind: RepairKind): SVGElement[] {
+  if (kind === 'lamp') {
+    return [
+      node('circle', { cx: 236, cy: 62, r: 15, class: 'schematic-wire', fill: 'none' }),
+      path('M225 51 L247 73 M247 51 L225 73'),
+      label(236, 116, tr('5 V bulb', 'Foco 5 V')),
+    ];
   }
-
-  setZoom(level: number): void { this.zoom = Math.max(0.5, Math.min(2, level)); }
-
-  render(kind: RepairKind): void {
-    const { ctx, canvas } = this;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.save();
-    ctx.translate(canvas.width / 2, 30);
-    ctx.scale(this.zoom, this.zoom);
-    ctx.translate(-canvas.width / 2, 0);
-
-    const nodes = this.getNodes(kind);
-    const connections = this.getConnections(kind, nodes);
-
-    for (const conn of connections) drawConnection(ctx, conn);
-    for (const node of nodes) {
-      ctx.fillStyle = ctx.strokeStyle = node.state === 'fault' ? '#ef4444' : node.state === 'solution' ? '#4ade80' : '#334155';
-      nodeShapes[node.type]?.(ctx, node);
-    }
-
-    // Labels
-    ctx.font = '700 11px system-ui'; ctx.textAlign = 'center';
-    for (const node of nodes) {
-      if (node.type === 'power') ctx.fillText('5 V', node.x, node.y + 30);
-      if (node.type === 'ground') ctx.fillText('GND', node.x, node.y + 34);
-    }
-
-    ctx.restore();
+  if (kind === 'chime') {
+    return [
+      node('rect', { x: 222, y: 45, width: 28, height: 34, rx: 3, class: 'schematic-wire', fill: 'none' }),
+      node('circle', { cx: 236, cy: 62, r: 6, class: 'schematic-wire', fill: 'none' }),
+      label(258, 52, '+', 'wire', 'start'),
+      label(258, 79, '−', 'wire', 'start'),
+      label(236, 116, tr('Active buzzer', 'Zumbador activo')),
+    ];
   }
+  return [
+    node('circle', { cx: 236, cy: 62, r: 16, class: 'schematic-wire', fill: 'none' }),
+    label(236, 67, 'M'),
+    label(236, 116, tr('Fan motor', 'Motor')),
+  ];
+}
 
-  private getNodes(kind: RepairKind): SchematicNode[] {
-    const y = 60;
-    switch (kind) {
-      case 'lamp': return [
-        { type: 'power', x: 50, y, state: 'normal', label: '' },
-        { type: 'switch', x: 120, y, state: 'normal', label: '' },
-        { type: 'led', x: 200, y, state: 'normal', label: 'LED' },
-        { type: 'resistor', x: 280, y, state: 'normal', label: '330 Ω' },
-        { type: 'ground', x: 340, y, state: 'normal', label: '' },
-      ];
-      case 'chime': return [
-        { type: 'power', x: 50, y, state: 'normal', label: '' },
-        { type: 'buzzer', x: 130, y, state: 'normal', label: 'Buzzer' },
-        { type: 'ground', x: 210, y, state: 'normal', label: '' },
-      ];
-      case 'fan': return [
-        { type: 'power', x: 50, y, state: 'normal', label: '' },
-        { type: 'resistor', x: 130, y, state: 'fault', label: '25 Ω' },
-        { type: 'motor', x: 230, y, state: 'normal', label: 'Fan' },
-        { type: 'ground', x: 300, y, state: 'normal', label: '' },
-      ];
-    }
-  }
+/** Draws the fault and the fix for a repair as an accessible inline SVG. */
+export function repairSchematic(kind: RepairKind): SVGSVGElement {
+  const text = copy[kind];
+  const svg = node('svg', { viewBox: '0 6 300 116', role: 'img', class: 'repair-schematic' });
+  svg.setAttribute('aria-label', tr(...text.summary));
+  svg.append(node('title', {}, tr(...text.summary)));
+  svg.append(...supply(kind === 'fan'), ...device(kind));
 
-  private getConnections(kind: RepairKind, nodes: SchematicNode[]): SchematicConnection[] {
-    const conns: SchematicConnection[] = [];
-    for (let i = 0; i < nodes.length - 1; i++) {
-      conns.push({ from: nodes[i], to: nodes[i + 1], state: nodes[i].state === 'fault' || nodes[i + 1].state === 'fault' ? 'fault' : 'normal' });
-    }
-    if (kind === 'lamp') {
-      // Fault: open between switch and LED. Solution: jumper between them.
-      const switchNode = nodes[1], ledNode = nodes[2];
-      conns.push({ from: switchNode, to: ledNode, state: 'fault' });
-      const jumper: SchematicNode = { type: 'jumper', x: (switchNode.x + ledNode.x) / 2, y: switchNode.y - 30, state: 'solution', label: 'Jumper' };
-      nodes.push(jumper);
-      conns.push({ from: switchNode, to: jumper, state: 'solution' });
-      conns.push({ from: jumper, to: ledNode, state: 'solution' });
-    }
-    return conns;
+  if (kind === 'lamp') {
+    svg.append(
+      path('M44 45 V20 H236 V47'),
+      path('M44 79 V96 H112'),
+      path('M150 96 H236 V77'),
+      path('M112 96 L118 88 M150 96 L144 88', 'fault'),
+      path('M112 96 C118 70 144 70 150 96', 'fix'),
+    );
+  } else if (kind === 'chime') {
+    svg.append(
+      // Positive reaches the buzzer's negative terminal and negative reaches its positive terminal.
+      path('M44 45 V20 H150 L190 96 H236 V79', 'fault'),
+      path('M44 79 V96 H150 L190 20 H236 V45', 'fault'),
+    );
+  } else {
+    svg.append(
+      path('M44 45 V20 H236 V46'),
+      path('M44 79 V96 H236 V78'),
+      label(140, 62, '25 mA', 'fault'),
+    );
   }
+  return svg;
+}
+
+/** The fault and the fix in words, shown under the sketch so they stay readable at any size. */
+export function schematicLegend(kind: RepairKind): HTMLElement {
+  const legend = document.createElement('figcaption');
+  for (const [tone, prefix, phrase] of [
+    ['fault', tr('Fault', 'Falla'), copy[kind].fault],
+    ['fix', tr('Fix', 'Arreglo'), copy[kind].fix],
+  ] as const) {
+    const line = document.createElement('span');
+    line.className = `schematic-${tone}-text`;
+    line.textContent = `${prefix}: ${tr(...phrase)}`;
+    legend.append(line);
+  }
+  return legend;
 }
