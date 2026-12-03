@@ -144,7 +144,12 @@ export function createStarterHome(x: number, z: number) {
       [doorX - step * 0.18, 0.041, 6.15 + step * 0.74], [1.26, 0.025, 0.55],
       [0, (step % 3 - 1) * 0.11, 0], true, painted('granite'));
   }
-  lantern(model, doorX + 1.31, 2.1, 4.53, 0.66);
+  const porchGlass = new THREE.MeshStandardMaterial({ color: 0x9a8064, roughness: 0.55, emissive: 0xffbd6d, emissiveIntensity: 0 });
+  const porchLight = new THREE.PointLight(0xffc784, 18, 5);
+  porchLight.position.set(doorX + 1.31, 2.1, 4.66);
+  porchLight.visible = false;
+  lantern(model, doorX + 1.31, 2.1, 4.53, 0.66, undefined, porchGlass);
+  group.add(porchLight);
   model.beam(0x6d766d, 0.049, [3.78, 0.28, 4.5], [3.78, 5.75, 4.5]);
   model.beam(0x6d766d, 0.049, [3.78, 5.75, 4.5], [3.78, 5.91, 4.82]);
   model.box(wood, 0.82, upper - 0.086, 4.64, 3.94, 0.16, 0.73, undefined, timber);
@@ -219,6 +224,21 @@ export function createStarterHome(x: number, z: number) {
     group, obstacles, floorAt,
     spawn: new THREE.Vector3(x + doorX, lower, z + 2.73),
     table: new THREE.Vector3(x + doorX, lower, z - 0.03),
+    porch: { id: 'porch', x: x + doorX, y: outside, z: z + depth / 2, width: width - 0.6, yaw: 0 },
+    porchLamp: porchLight.position.clone().add(group.position),
+    inside(worldX: number, worldZ: number) {
+      return Math.abs(worldX - x) <= width / 2 && Math.abs(worldZ - z) <= depth / 2;
+    },
+        breakPorchLight() {
+      porchGlass.color.setHex(0x9a8064);
+      porchGlass.emissiveIntensity = 0;
+      porchLight.visible = false;
+    },
+    restorePorchLight() {
+      porchGlass.color.setHex(0xffdfaa);
+      porchGlass.emissiveIntensity = 2;
+      porchLight.visible = true;
+    },
     clearances: [
       { x: x + doorX, z: z + 4.18, width: doorWidth + 0.08, depth: 1.12, bottom: outside, top: lower + 0.85 },
       { x: x + 3.07, z: z + stairStart + 0.42, width: 1.91, depth: 1.06, bottom: lower, top: lower + 0.85 },
@@ -227,3 +247,4 @@ export function createStarterHome(x: number, z: number) {
     ],
   };
 }
+

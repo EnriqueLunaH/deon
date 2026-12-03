@@ -6,27 +6,29 @@ import { measureVoltage, type SupplyReadback, type SupplySettings } from './powe
 export const repairKinds = ['lamp', 'chime', 'fan'] as const;
 export type RepairKind = typeof repairKinds[number];
 
-type RepairCopy = Record<'name' | 'briefing' | 'hint' | 'goal' | 'working', [string, string]>;
+type RepairCopy = Record<'name' | 'briefing' | 'hint' | 'goal' | 'working' | 'tool', [string, string]>;
 export const repairDetails: Record<RepairKind, { item: DeviceItem } & RepairCopy> = {
   lamp: {
     item: { kind: 'lamp', volts: 5 },
     name: ['Porch lamp', 'Lámpara de la entrada'],
     briefing: ['The porch lamp went dark after a wire came loose. Can you get it to light at 5 V?',
       'La lámpara de la entrada se apagó después de que se soltó un cable. ¿Puedes encenderla a 5 V?'],
-    hint: ['Check continuity from the lamp’s return at A5 to the negative lead at B8. A jumper can bridge those two strips.',
-      'Comprueba la continuidad entre el retorno de la lámpara en A5 y el negativo en B8. Un cable puede unir esas dos tiras.'],
-    goal: ['Light the 5 V bulb.', 'Enciende el foco de 5 V.'],
+    hint: ['A5 and B5 share a strip, as do B8 and C8. Equip a jumper and click B5, then C8 to reconnect the return path.',
+      'A5 y B5 comparten una tira, igual que B8 y C8. Equipa un cable y elige B5 y luego C8 para reconectar el retorno.'],
+    goal: ['Reconnect the open return path to light the 5 V bulb.', 'Reconecta el retorno abierto para encender el foco de 5 V.'],
     working: ['The porch lamp is on.', 'La lámpara de la entrada volvió a encender.'],
+    tool: ['Equip jumper', 'Equipar cable'],
   },
   chime: {
     item: { kind: 'buzzer', drive: 'active' },
     name: ['Door chime', 'Timbre de la puerta'],
     briefing: ['The door chime stopped sounding after the leads were reconnected. The buzzer needs the right polarity at 5 V.',
       'El timbre dejó de sonar desde que reconectaron los cables. El zumbador necesita 5 V con la polaridad correcta.'],
-    hint: ['The buzzer has + at A2 and − at A4. Use the voltmeter and check where the supply leads are connected.',
-      'El zumbador tiene + en A2 y − en A4. Usa el voltímetro y revisa dónde están conectados los cables de la fuente.'],
-    goal: ['Sound the 5 V buzzer.', 'Haz sonar el zumbador de 5 V.'],
+    hint: ['Turn the supply off. Choose the positive lead and move it to C2, then move the negative lead to C4. Turn the supply back on.',
+      'Apaga la fuente. Selecciona el cable positivo y muévelo a C2. Luego mueve el negativo a C4 y vuelve a encender la fuente.'],
+    goal: ['Correct the polarity to sound the 5 V buzzer.', 'Corrige la polaridad para hacer sonar el zumbador de 5 V.'],
     working: ['The door chime works again.', 'El timbre volvió a sonar.'],
+    tool: ['Open power source', 'Abrir la fuente'],
   },
   fan: {
     item: { kind: 'motor' },
@@ -37,6 +39,7 @@ export const repairDetails: Record<RepairKind, { item: DeviceItem } & RepairCopy
       'Revisa la lectura CC de la fuente. Conserva los 5 V y sube el límite de corriente para que arranque el motor. Prueba con unos 800 mA.'],
     goal: ['Run the fan in the forward direction at 5 V.', 'Haz girar el ventilador hacia adelante a 5 V.'],
     working: ['The desk fan is spinning again.', 'El ventilador de mesa volvió a girar.'],
+    tool: ['Adjust current limit', 'Ajustar límite de corriente'],
   },
 };
 
@@ -46,25 +49,48 @@ export function createRepairCircuit(kind: RepairKind, layout: BreadboardLayout) 
   board.insertPart(createPart(repairDetails[kind].item, [rowA[1], rowA[kind === 'chime' ? 3 : 4]])!);
   board.connectLead('positive', rowB[kind === 'chime' ? 3 : 1]);
   board.connectLead('negative', rowB[kind === 'lamp' ? 7 : kind === 'chime' ? 1 : 4]);
-  const settings: SupplySettings = { enabled: true, voltage: 5, currentLimit: kind === 'fan' ? 25 : kind === 'lamp' ? 220 : 40 };
+  // The intact lamp must also pass while its filament is cold.
+  const settings: SupplySettings = { enabled: true, voltage: 5, currentLimit: kind === 'fan' ? 25 : kind === 'lamp' ? 650 : 40 };
   return { board, settings };
 }
 
-export function checkRepair(kind: RepairKind, board: Breadboard, power: SupplyReadback): 'off' | 'short' | 'fault' | 'pass' {
+export const repairFeedback = {
+  off: ['Turn on the power supply and try again.', 'Enciende la fuente y vuelve a probar.'],
+  short: ['The output is shorted. Check for a direct connection between the positive and negative leads.', 'La salida está en corto. Revisa si los cables positivo y negativo quedaron conectados entre sí.'],
+  unstable: ['No stable reading. Check the wiring and try again.', 'Sin lectura estable. Revisa el cableado y vuelve a probar.'],
+  external: ['External voltage is driving the output. Check the other power sources.', 'Hay voltaje externo en la salida. Revisa las otras fuentes.'],
+  missing: ['The device is missing from the board. Undo its removal or put it back.', 'El dispositivo no está en la protoboard. Deshaz la eliminación o vuelve a colocarlo.'],
+  disconnected: ['The device has no voltage across it. Check the path from each terminal to the supply.', 'No hay voltaje entre los terminales del dispositivo. Revisa la conexión de cada terminal con la fuente.'],
+  reversed: ['The polarity is reversed. Check which device terminal is connected to each supply lead.', 'La polaridad está invertida. Revisa a qué terminal del dispositivo llega cada cable de la fuente.'],
+  limited: ['The supply is in CC (current limit) and the device needs more voltage. Check the current limit.', 'La fuente está en CC (límite de corriente) y el dispositivo necesita más voltaje. Revisa el límite de corriente.'],
+  voltage: ['The device needs between 4.5 and 5.5 V across its terminals. Check the supply setting and wiring.', 'El dispositivo necesita entre 4.5 y 5.5 V entre sus terminales. Revisa el ajuste de la fuente y el cableado.'],
+  weak: ['The device has voltage but still runs below its target. Check the circuit and test again.', 'El dispositivo recibe voltaje, pero aún no alcanza el rendimiento esperado. Revisa el circuito y vuelve a probar.'],
+} satisfies Record<string, [string, string]>;
+
+type RepairResult = keyof typeof repairFeedback | 'pass';
+
+export function checkRepair(kind: RepairKind, board: Breadboard, power: SupplyReadback): RepairResult {
   if (power.mode === 'Off') return 'off';
   if (power.shorted) return 'short';
-  if (!power.converged || power.mode === 'EXT') return 'fault';
+  if (power.mode === 'EXT') return 'external';
+  if (!power.converged) return 'unstable';
   const expected = itemKey(repairDetails[kind].item);
+  let result: RepairResult = 'missing';
   for (const part of board.parts) {
     if (itemKey(part) !== expected) continue;
     const [positive, negative] = partContacts(part);
-    const measured = measureVoltage(board, power, positive, negative);
-    if (measured === undefined) continue;
-    const voltage = kind === 'lamp' ? Math.abs(measured) : measured;
-    if (voltage < 4.5 || voltage > 5.5) continue;
-    if (part.kind === 'lamp' && Math.abs(power.pinCurrents.get(part)?.[0] ?? 0) >= 45) return 'pass';
-    if (part.kind === 'buzzer' && (power.pinCurrents.get(part)?.[0] ?? 0) >= 10) return 'pass';
-    if (part.kind === 'motor' && motorRpm(board.state(part)) >= 135) return 'pass';
+    const measured = measureVoltage(board, power, positive, negative) ?? 0;
+    const voltage = Math.abs(measured);
+    if (voltage < 0.02) result = 'disconnected';
+    else if (kind !== 'lamp' && measured < 0) result = 'reversed';
+    else if (voltage < 4.5 && power.mode === 'CC') result = 'limited';
+    else if (voltage < 4.5 || voltage > 5.5) result = 'voltage';
+    else {
+      if (part.kind === 'lamp' && Math.abs(power.pinCurrents.get(part)?.[0] ?? 0) >= 45) return 'pass';
+      if (part.kind === 'buzzer' && (power.pinCurrents.get(part)?.[0] ?? 0) >= 10) return 'pass';
+      if (part.kind === 'motor' && motorRpm(board.state(part)) >= 135) return 'pass';
+      result = 'weak';
+    }
   }
-  return 'fault';
+  return result;
 }

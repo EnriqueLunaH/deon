@@ -2,19 +2,20 @@ import * as THREE from 'three';
 import { batteryOhms, createBenchLayout, type BenchBoard, type BenchEquipment, type BenchItem } from './bench-layout';
 import { mountBenchWorld } from './bench-world';
 import { createFaceCanvas } from './breadboard-face';
-import type { Breadboard } from './breadboard';
+import { breadboardLayouts, type Breadboard } from './breadboard';
 import { mountBreadboardPanel } from './breadboard-panel';
 import { createCity } from './city';
 import { createDayNight } from './day-night';
 import { mountFurniture, type Furniture } from './furniture';
 import { createInventoryArt } from './inventory-art';
 import { itemKey, type PlaceableItem } from './inventory';
+import type { LampGuideStep } from './lamp-tutorial';
 import { mountInventoryMotion } from './inventory-motion';
 import { mountInventoryPanel } from './inventory-panel';
 import { tr } from './locale';
 import { Player } from './player';
 import { requestGamePointer } from './pointer-lock';
-import { checkRepair, createRepairCircuit, repairDetails, type RepairKind } from './repair-circuit';
+import { checkRepair, createRepairCircuit, repairDetails, repairFeedback, type RepairKind } from './repair-circuit';
 import { mountRepairJobs } from './repair-jobs';
 import { advanceSupply, defaultSupplySettings, readSupply, type SupplyReadback } from './power-supply';
 import { isAppDialogOpen } from './accessibility';
@@ -62,6 +63,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const repairStatus = repairPanel.querySelector<HTMLElement>('#repair-test-status')!;
   const repairTestButton = repairPanel.querySelector<HTMLButtonElement>('#repair-test-run')!;
+  const repairTool = repairPanel.querySelector<HTMLButtonElement>('#repair-tool')!;
   const repairHint = repairPanel.querySelector<HTMLElement>('#repair-test-hint')!;
   const repairHintToggle = repairPanel.querySelector<HTMLButtonElement>('#repair-hint-toggle')!;
   const closeBoardLabel = dialog.querySelector<HTMLElement>('#breadboard-close span')!;
@@ -166,37 +168,78 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       requestGamePointer(canvas);
     }
   };
-  ui = mountAppUi({
-    root: document.querySelector<HTMLElement>('main')!, bench, workbench: () => workbench,
-    pause: pausePlayer, resume: resumePlayer, benchDialog: dialog, inventoryDialog,
-  });
   const jobs = mountRepairJobs(city, camera, {
-    available: playing,
+    obstacles: furniture.obstacles,
+    available: () => playing() && !furniture.carrying && !benchWorld.draft,
+    visit: (arrival, station) => player.visit(arrival.x, arrival.z, station.x, station.z),
     openRepair(kind) {
       if (dialog.open || inventoryDialog.open) return;
       pausePlayer();
-      repairCircuit ??= { kind, ...createRepairCircuit(kind, workbench.layout) };
+      repairCircuit ??= { kind, ...createRepairCircuit(kind, breadboardLayouts['400']) };
       const details = repairDetails[kind];
       repairPanel.querySelector<HTMLElement>('#repair-test-name')!.textContent = tr(...details.name);
       repairPanel.querySelector<HTMLElement>('#repair-test-goal')!.textContent = tr(...details.goal);
       repairHint.textContent = tr(...details.hint);
+      repairTool.textContent = tr(...details.tool);
       showRepairHint(false);
       repairStatus.textContent = '';
+      repairPanel.hidden = false;
       dialog.dataset.repair = '';
       closeBoardLabel.textContent = tr('Back to the repair', 'Volver al encargo');
       workbench.enterRepair(repairCircuit);
       dialog.showModal();
-      if (kind !== 'lamp') workbench.focusPowerSupply();
+      repairTool.focus({ preventScroll: true });
       workbench.updateBuzzerAudio();
     },
   });
+  ui = mountAppUi({
+    root: document.querySelector<HTMLElement>('main')!, bench, workbench: () => workbench,
+    pause: pausePlayer, resume: resumePlayer, benchDialog: dialog, inventoryDialog, lampGuide,
+  });
+
+  function lampGuide(): LampGuideStep | undefined {
+    const stage = jobs.porchStage;
+    if (!stage) return;
+    if (dialog.open) {
+      if (repairCircuit?.kind !== 'lamp' || !workbench.atRepair) return;
+      const { board, power } = workbench.circuit;
+      const result = checkRepair('lamp', board, power);
+      if (result === 'off') return 'power';
+      if (result === 'pass') return 'test';
+      const [, rowB, rowC] = board.layout.upperTerminals;
+      const first = rowB[4], second = rowC[7];
+      if (result !== 'disconnected' || [first, second].some(contact => board.partAt(contact) || board.terminalAt(contact))) return 'review';
+      const start = workbench.jumperStart;
+      if (start === undefined) return 'equip';
+      if (start === null) return 'first';
+      if (start === first) return 'second';
+      if (start === second) return 'reverse';
+      return 'reset';
+    }
+    switch (stage) {
+      case 'offered': return 'accept';
+      case 'route':
+      case 'escort': return 'travel';
+      case 'briefing': return 'follow';
+      case 'device': return jobs.atServiceBench ? 'open' : 'approach';
+      case 'complete': return 'complete';
+    }
+  }
 
   function showRepairHint(visible: boolean): void {
     repairHint.hidden = !visible;
     repairHintToggle.setAttribute('aria-expanded', String(visible));
-    repairStatus.hidden = visible;
   }
   repairHintToggle.addEventListener('click', () => showRepairHint(repairHint.hasAttribute('hidden')));
+  repairTool.addEventListener('click', () => {
+    if (!repairCircuit || !workbench.atRepair) return;
+    if (repairCircuit.kind === 'lamp') {
+      workbench.equip({ kind: 'jumper', color: 'orange' });
+    } else {
+      workbench.focusPowerSupply();
+      if (repairCircuit.kind === 'fan') dialog.querySelector<HTMLInputElement>('#supply-set-current')!.focus();
+    }
+  });
 
   function stopRepairTest(): void {
     repairTestDeadline = undefined;
@@ -209,7 +252,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const { kind } = repairCircuit;
     const { board, power } = workbench.circuit;
     const result = checkRepair(kind, board, power);
-    if (result === 'fault' && power.transientActive && time < repairTestDeadline) {
+    if (kind === 'fan' && power.transientActive && (result === 'weak' || (result === 'limited' && power.current >= 300)) &&
+        time < repairTestDeadline) {
       if (!repairStatus.hasAttribute('data-testing')) {
         repairStatus.dataset.testing = '';
         repairStatus.textContent = tr('Testing while the circuit settles…', 'Probando mientras se estabiliza el circuito…');
@@ -219,22 +263,18 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     stopRepairTest();
     if (result === 'pass') {
       repairCircuit = undefined;
+      workbench.playCue('ready');
       dialog.close();
-      jobs.finish();
+      if (jobs.finish()) player.lookAt(city.home.porchLamp);
       return;
     }
-    repairStatus.textContent = result === 'off' ? tr('Turn on the power supply and try again.', 'Enciende la fuente y vuelve a probar.')
-      : result === 'short' ? tr('Fix the short circuit before testing again.', 'Corrige el cortocircuito antes de volver a probar.')
-      : !power.converged ? tr('No stable reading. Check the wiring and try again.', 'Sin lectura estable. Revisa el cableado y vuelve a probar.')
-      : power.mode === 'EXT' ? tr('External voltage detected. Check the sources before testing again.', 'Hay voltaje externo. Revisa las fuentes antes de volver a probar.')
-      : tr('The appliance still fails the test. Check the readings or open the hint.', 'El objeto aún falla la prueba. Revisa las mediciones o abre la pista.');
+    repairStatus.textContent = tr(...repairFeedback[result]);
   }
 
   repairTestButton.addEventListener('click', () => {
     if (!repairCircuit || !workbench.atRepair) return;
-    showRepairHint(false);
     const time = performance.now();
-    repairTestDeadline = time + 2400;
+    repairTestDeadline = time + 4500;
     repairTestButton.disabled = true;
     testRepair(time);
   });
@@ -411,6 +451,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       toggleInventory();
     } else if (key === 'm' && jobs.accept()) {
       event.preventDefault();
+    } else if (key === 'j' && jobs.skipTravel()) {
+      event.preventDefault();
     } else if (key === 'g' && tryFurniture()) {
       event.preventDefault();
     } else if (key === 'x' && storeAimedEquipment()) {
@@ -432,6 +474,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const wasRepair = workbench.atRepair;
     if (wasRepair) {
       stopRepairTest();
+      repairPanel.hidden = true;
       delete dialog.dataset.repair;
       closeBoardLabel.textContent = defaultCloseLabel;
       workbench.leaveRepair();
@@ -495,6 +538,11 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const jobsChanged = jobs.update(worldTime, delta, motion.matches);
     const skyChanged = dayNight.update(worldTime, motion.matches);
     const lampsChanged = city.updateLighting(worldTime, dayNight.lampPower, camera.position, motion.matches);
+    if (dialog.open) {
+      // The opaque workbench covers the city, but circuit simulation continues above.
+      needsRender = true;
+      return;
+    }
     if (motion.matches && !needsRender && !skyChanged && !lampsChanged && !jobsChanged &&
       lastPosition.equals(camera.position) && lastRotation.equals(camera.quaternion)) return;
 

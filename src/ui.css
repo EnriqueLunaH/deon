@@ -98,6 +98,7 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) #app-bar { visibility: 
 /* The overlay never captures input. Only the card does, so the scene stays usable. */
 #tutorial-overlay { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
 #tutorial-overlay[hidden] { display: none; }
+#tutorial-actions > [hidden], #help-lamp-guide[hidden] { display: none; }
 #tutorial-card {
   position: absolute;
   inset: auto max(0.8rem, env(safe-area-inset-right)) max(0.8rem, env(safe-area-inset-bottom)) auto;
@@ -109,6 +110,40 @@ main:has(:is(#breadboard-panel, #inventory-panel)[open]) #app-bar { visibility: 
 #tutorial-card p { margin: 0 0 0.6rem; line-height: 1.45; }
 #tutorial-progress { color: var(--deon-text-muted); font-size: 0.8rem; font-weight: 650; letter-spacing: 0.02em; }
 .tutorial-target { outline: 3px solid var(--deon-focus) !important; outline-offset: 3px; }
+#breadboard-panel[data-repair][open]:has(> #tutorial-overlay[data-tutorial="lamp"]:not([hidden])) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+#breadboard-panel > #tutorial-overlay[data-tutorial="lamp"]:not([hidden]) {
+  position: relative;
+  grid-row: 3;
+  min-width: 0;
+}
+#breadboard-panel:has(> #tutorial-overlay[data-tutorial="lamp"]:not([hidden])) > #workbench-layout { grid-row: 4; }
+#breadboard-panel > #tutorial-overlay[data-tutorial="lamp"] #tutorial-card {
+  position: static;
+  width: auto;
+  padding: 0.42rem 0.65rem;
+}
+#breadboard-panel > #tutorial-overlay[data-tutorial="lamp"] :is(#tutorial-progress, #tutorial-text) { margin-bottom: 0.26rem; }
+#breadboard-panel > #tutorial-overlay[data-tutorial="lamp"] #tutorial-card h2 { margin-block: 0 0.18rem; font-size: 0.95rem; }
+#breadboard-panel > #tutorial-overlay[data-tutorial="lamp"] #tutorial-text { font-size: 0.82rem; }
+#breadboard-panel > #tutorial-overlay[data-tutorial="lamp"] #tutorial-actions { margin-top: 0.35rem; }
+.breadboard-contact.tutorial-target { z-index: 4; }
+
+@media (max-width: 46rem) and (orientation: portrait) {
+  #breadboard-panel:has(> #tutorial-overlay[data-tutorial="lamp"]:not([hidden])) .repair-test-brief { display: none; }
+  #breadboard-panel:has(> #tutorial-overlay[data-tutorial="lamp"]:not([hidden])) > #workbench-layout {
+    grid-template-rows: clamp(14rem, 74vw, 20rem) auto;
+    overflow: auto;
+  }
+}
+
+@media (max-height: 32rem) and (orientation: landscape) {
+  #breadboard-panel:has(> #tutorial-overlay[data-tutorial="lamp"]:not([hidden])) > #workbench-layout {
+    grid-template-rows: minmax(11rem, 1fr);
+    overflow: auto;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .tutorial-target { animation: tutorial-pulse 1.4s ease-in-out infinite; }
   #tutorial-card:not([hidden]) { animation: app-rise var(--deon-panel-motion) ease-out; }

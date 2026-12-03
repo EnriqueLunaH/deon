@@ -21,6 +21,18 @@ Open the URL printed by Vite and choose **Play in English** (United States) or
 the downstairs workshop. When you reload, the start screen focuses your last choice
 and lets you choose either language. Both languages use the same saved circuit.
 
+### Repair calls
+
+The repair guide walks you through the first call. Accept with **M** or select
+the repair card. Leave through the front door to meet the robot, or press **J**
+to go straight to the service bench. The guide highlights each control and
+contact as you reconnect the porch lamp. You can reopen it from **Help** while
+the lamp repair is active. After the lamp, check the polarity of a door chime,
+then adjust the current limit for a desk fan. Each bench includes a tool
+shortcut, an optional hint, and **Test repair**, which checks the simulated
+circuit. The game saves completed repairs in the browser. After a successful
+test, choose **Find next repair** when you’re ready for another call.
+
 | Action | Control |
 | --- | --- |
 | Walk | WASD or arrow keys |

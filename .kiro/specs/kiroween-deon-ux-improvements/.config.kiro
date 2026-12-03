@@ -1,0 +1,7 @@
+{
+  'specId': 'kiroween-deon-ux-improvements',
+  'workflowType': 'requirements-first',
+  'specType': 'feature',
+  'title': 'Kiroween UX Improvements - Deon',
+  'description': 'Improve player experience with better onboarding, contextual feedback, and richer gameplay loops'
+}

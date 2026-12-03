@@ -116,18 +116,20 @@ test('current overlay shows battery current and leaves the split of ideal parall
     power.branchCurrents.get(load));
 });
 
-test('repair jobs fail with the delivered fault and pass after a real circuit repair on every board', () => {
+test('repair jobs identify each delivered fault and pass with the robot’s instructions on every board', () => {
+  const initialFault = { lamp: 'disconnected', chime: 'reversed', fan: 'limited' };
   for (const layout of Object.values(breadboardLayouts)) {
     for (const kind of repairKinds) {
       const { board, settings } = createRepairCircuit(kind, layout);
       assert.equal(board.parts.length, 1, kind);
-      assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'fault', kind);
+      assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), initialFault[kind], kind);
 
-      if (kind === 'lamp') wire(board, 'D5', 'D8');
+      if (kind === 'lamp') {
+        wire(board, 'B5', 'C8');
+        assert.equal(checkRepair(kind, board, readSupply(board, settings)), 'pass', 'cold lamp');
+      }
       if (kind === 'chime') {
-        board.connectLead('positive');
-        board.connectLead('negative');
-        connectSupply(board, 'B2', 'B4');
+        connectSupply(board, 'C2', 'C4');
       }
       if (kind === 'fan') settings.currentLimit = 800;
       assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'pass', kind);

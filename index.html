@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#b7dbd1" />
-    <meta name="description" content="A first-person game set in a miniature city." />
+    <meta name="description" content="Repair a miniature city with a circuit simulator, one device at a time." />
     <title>Deon</title>
     <link rel="stylesheet" href="/src/theme.css" />
     <link rel="stylesheet" href="/src/styles.css" />
@@ -20,8 +20,8 @@
         <div class="start-content">
           <header>
             <h1 id="start-title" translate="no">Deon</h1>
-            <p class="start-description" lang="en-US">A miniature city. A workbench of your own.</p>
-            <p class="start-description" lang="es-MX">Una ciudad en miniatura. Tu propia mesa de electrónica.</p>
+            <p class="start-description" lang="en-US">A miniature city needs repairs. Start with a dark porch lamp and bring it back to life on your breadboard.</p>
+            <p class="start-description" lang="es-MX">Una ciudad en miniatura necesita reparaciones. Empieza con una lámpara apagada y devuélvele la luz desde tu protoboard.</p>
           </header>
           <div class="start-options">
             <button type="button" data-locale="en-US" lang="en-US">
@@ -48,7 +48,7 @@
       <aside id="repair-hud" aria-label="Repair calls" data-es-label="Encargos de reparación" hidden>
         <button id="repair-alert" type="button" aria-keyshortcuts="M" hidden>
           <span class="repair-symbol" aria-hidden="true">!</span>
-          <span><small data-es="Solicitud de reparación">Repair request</small><strong id="repair-alert-site"></strong></span>
+          <span><small id="repair-alert-progress"></small><strong id="repair-alert-site"></strong><span id="repair-alert-action" data-es="Aceptar encargo">Accept repair</span></span>
           <kbd aria-hidden="true">M</kbd>
         </button>
         <section id="repair-tracker" aria-labelledby="repair-destination" hidden>
@@ -56,17 +56,9 @@
           <canvas id="repair-map" width="536" height="280" role="img" aria-label="Route map. Mint arrow is your position. Gold diamond marks the destination." data-es-label="Minimapa de la ruta. La flecha verde indica tu posición y el rombo dorado marca el destino." hidden></canvas>
           <p id="repair-message" role="status"></p>
           <button id="repair-action" type="button" aria-keyshortcuts="E" hidden><span></span><kbd aria-hidden="true">E</kbd></button>
+          <button id="repair-travel" type="button" aria-keyshortcuts="J" hidden><span data-es="Ir directo a la mesa">Go straight to the bench</span><kbd aria-hidden="true">J</kbd></button>
         </section>
       </aside>
-      <div id="repair-toast" role="status">
-        <div id="repair-toast-card" hidden>
-          <span class="repair-toast-check" aria-hidden="true">✓</span>
-          <div>
-            <strong data-es="Reparación completada">Repair complete</strong>
-            <p id="repair-toast-message"></p>
-          </div>
-        </div>
-      </div>
       <button id="use-breadboard" type="button" hidden><span data-es="Usar protoboard">Use breadboard</span> <kbd>E</kbd></button>
       <nav id="app-bar" aria-label="Game menu" data-es-label="Menú del juego">
         <button id="open-menu" class="app-button" type="button" aria-haspopup="dialog" aria-controls="main-menu"><span data-icon="menu"></span><span data-es="Menú">Menu</span></button>
@@ -148,7 +140,8 @@
         </label>
         <div id="help-results" aria-live="polite"></div>
         <div class="app-actions">
-          <button id="help-view-tutorial" class="app-button primary" type="button"><span data-es="Ver tutorial">View tutorial</span></button>
+          <button id="help-lamp-guide" class="app-button primary" type="button" hidden><span data-es="Guía de la lámpara">Lamp repair guide</span></button>
+          <button id="help-view-tutorial" class="app-button" type="button"><span data-es="Tutorial del taller">Workbench tutorial</span></button>
         </div>
         <h3 class="app-subheading"><span data-es="Temas">Topics</span></h3>
         <div id="help-topics"></div>
@@ -223,6 +216,19 @@
             <button id="breadboard-close" type="button"><span data-es="Volver a la mesa">Back to worktable</span></button>
           </div>
         </header>
+        <section id="repair-test" aria-labelledby="repair-test-name" hidden>
+          <div class="repair-test-brief">
+            <strong id="repair-test-name"></strong>
+            <p id="repair-test-goal"></p>
+          </div>
+          <div class="repair-test-actions">
+            <button id="repair-tool" type="button" data-es="Preparar herramienta">Get repair tool</button>
+            <button id="repair-hint-toggle" type="button" aria-expanded="false" aria-controls="repair-test-hint"><span data-es="Pista del bot">Robot’s hint</span></button>
+            <button id="repair-test-run" type="button" data-es="Probar reparación">Test repair</button>
+          </div>
+          <p id="repair-test-hint" hidden></p>
+          <p id="repair-test-status" role="status"></p>
+        </section>
         <div id="workbench-layout">
           <div class="breadboard-desk">
             <section id="supply-panel" aria-label="DC power supply" data-es-label="Fuente de corriente continua">
@@ -263,7 +269,6 @@
               <button id="workbench-tools-tab" type="button" aria-pressed="true" aria-controls="workbench-tools"><span data-es="Herramientas">Tools</span></button>
               <button id="breadboard-problems" type="button" aria-controls="problems-panel" aria-pressed="false"><span data-es="Diagnóstico">Problems</span></button>
               <button id="workbench-adjustments-tab" type="button" aria-pressed="false" aria-controls="workbench-adjustments" hidden><span data-es="Ajustes">Adjustments</span></button>
-              <button id="workbench-repair-tab" type="button" aria-pressed="false" aria-controls="repair-test" hidden><span data-es="Encargo">Repair</span></button>
             </nav>
             <div id="workbench-tools" class="breadboard-tools" role="group" aria-label="Tools" data-es-label="Herramientas">
               <div class="breadboard-tool-group" role="group" aria-label="Measurements and diagnostics" data-es-label="Mediciones y diagnóstico">
@@ -347,16 +352,6 @@
                 <label><span data-es="Posición del cursor">Wiper position</span> <input type="range" min="0" max="100" step="1" /> <output></output></label>
               </section>
             </div>
-            <section id="repair-test" aria-labelledby="repair-test-name" hidden>
-              <strong id="repair-test-name"></strong>
-              <p id="repair-test-goal"></p>
-              <div class="repair-test-actions">
-                <button id="repair-test-run" type="button" data-es="Probar reparación">Test repair</button>
-                <button id="repair-hint-toggle" type="button" aria-expanded="false" aria-controls="repair-test-hint"><span data-es="Pista del bot">Robot’s hint</span></button>
-              </div>
-              <p id="repair-test-hint" hidden></p>
-              <p id="repair-test-status" role="status"></p>
-            </section>
           </aside>
         </div>
         <div id="contact-tooltip" role="tooltip" hidden>

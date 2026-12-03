@@ -95,6 +95,12 @@ export function createRepairProps(parent: THREE.Group) {
   parent.add(group);
 
   return { group, bot, station, marker,
+    setFanState(state: 'broken' | 'working') {
+      blades.rotation.z = state === 'working' ? 0.5 : 0;
+    },
+    setChimeState(state: 'broken' | 'working') {
+      chimeLight.emissiveIntensity = state === 'working' ? 1.3 : 0;
+    },
     device(kind: RepairKind) {
       for (const [type, model] of Object.entries(devices)) model.visible = kind === type;
       light.emissiveIntensity = chimeLight.emissiveIntensity = blades.rotation.z = 0;
