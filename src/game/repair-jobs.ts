@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { createCityLanterns } from '../diorama/jack-o-lantern';
 import { createRepairProps } from '../diorama/repair-props';
 import type { createCity, Footprint } from './city';
 import { tr } from './locale';
@@ -36,6 +37,13 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
   const repairVisuals = new RepairVisualManager(storage);
   const adaptiveDifficulty = new AdaptiveDifficultyManager(storage);
   const cityResponse = new CityResponseManager();
+  // Halloween night: pumpkins wait dark on doorsteps until the player fixes the first jack-o'-lantern.
+  const lanterns = createCityLanterns(city.group, [
+    ...(porch ? [{ ...porch.site, width: 0 }] : []),
+    ...stops.filter((_, index) => index % 3 === 0).map(stop => stop.site),
+  ]);
+  const pumpkinRecord = repairVisuals.getState('pumpkin');
+  lanterns.setLit(pumpkinRecord.completedAt !== undefined && pumpkinRecord.state !== 'broken', true);
   const saved = storage.read<unknown>(storageKeys.repairs, 0);
   let completed = typeof saved === 'number' && Number.isSafeInteger(saved) && saved >= 0 ? saved : 0;
   if (completed > 0) city.home.restorePorchLight();
@@ -111,7 +119,7 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
       message.textContent = tr('Stand by the service bench to open the repair breadboard.', 'Acércate a la mesa de servicio para abrir el protoboard de reparación.');
       actionLabel.textContent = tr('Open repair breadboard', 'Abrir protoboard');
     } else if (stage === 'complete') {
-      stageLabel.textContent = completed === repairKinds.length ? tr('First three repairs completed', 'Primeras tres reparaciones completadas')
+      stageLabel.textContent = completed === repairKinds.length ? tr(`First ${completed} repairs completed`, `Primeras ${completed} reparaciones completadas`)
         : tr(`Repair complete · ${completed} total`, `Encargo resuelto · ${completed} en total`);
       message.textContent = tr(...copy.working);
       actionLabel.textContent = tr('Find next repair', 'Buscar otro encargo');
@@ -273,13 +281,14 @@ export function mountRepairJobs(city: ReturnType<typeof createCity>, camera: THR
       adaptiveDifficulty.resetFailures(kind);
       operate(kind, now, true);
       celebrateUntil = now + 1.6;
+      if (kind === 'pumpkin') lanterns.setLit(true);
       setStage('complete');
       cityResponse.onRepairComplete({ kind, site: name, assisted, completed });
       return porchRepaired;
     },
     update(time: number, delta: number, reduceMotion: boolean): boolean {
       now = time;
-      let changed = worldDirty;
+      let changed = lanterns.update(delta) || worldDirty;
       worldDirty = false;
       if (!job && time >= nextOffer && available()) offer();
       if (!job || job.stage === 'offered') return changed;

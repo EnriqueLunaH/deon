@@ -217,3 +217,15 @@
   @keyframes ghost-pulse { 50% { outline-color: transparent; } }
   @keyframes city-response-in { from { opacity: 0; transform: translateY(-0.6rem); } }
 }
+
+/* Keep the celebration clear of the repair tracker in the top-left corner on narrower screens. */
+@media (max-width: 62rem) {
+  #city-response-overlay:not([hidden]) {
+    inset-block-start: max(4rem, calc(env(safe-area-inset-top) + 3.2rem));
+    justify-content: flex-start;
+    padding-inline-start: calc(max(0.8rem, env(safe-area-inset-left)) + 17.6rem);
+  }
+}
+@media (max-width: 40rem) {
+  #city-response-overlay:not([hidden]) { inset-block-start: 12rem; padding-inline-start: 0; justify-content: center; }
+}

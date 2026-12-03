@@ -28,10 +28,19 @@ the repair card. Leave through the front door to meet the robot, or press **J**
 to go straight to the service bench. The guide highlights each control and
 contact as you reconnect the porch lamp. You can reopen it from **Help** while
 the lamp repair is active. After the lamp, check the polarity of a door chime,
-then adjust the current limit for a desk fan. Each bench includes a tool
+adjust the current limit for a desk fan, and give a jack-o’-lantern’s orange
+LED the series resistor it lost. A plain wire lets too much current through,
+and 10 kΩ leaves it too dim. When the jack-o’-lantern glows, the pumpkins on
+doorsteps across the city light up too. The game starts at dusk on Halloween
+night. Each bench includes a tool
 shortcut, an optional hint, and **Test repair**, which checks the simulated
 circuit. The game saves completed repairs in the browser. After a successful
 test, choose **Find next repair** when you’re ready for another call.
+
+If a test fails, the robot’s help grows with each attempt. First its hint
+opens, then a sketch marks the fault in red and the fix in green. After the
+third failed test you can show a ghost of the fix on the board. The ghost
+outlines the contacts to use and never changes your circuit.
 
 | Action | Control |
 | --- | --- |

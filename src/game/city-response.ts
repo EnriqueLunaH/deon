@@ -8,7 +8,7 @@ export interface RepairCelebration {
   completed: number;
 }
 
-const symbols: Record<RepairKind, string> = { lamp: '✦', chime: '♪', fan: '✺' };
+const symbols: Record<RepairKind, string> = { lamp: '✦', chime: '♪', fan: '✺', pumpkin: '▼' };
 
 /** Shows a short, skippable card in the city when a repair passes its test. */
 export class CityResponseManager {
@@ -44,8 +44,8 @@ export class CityResponseManager {
     where.textContent = `${tr(...repairDetails[kind].name)} · ${site}`;
     const note = document.createElement('span');
     note.className = 'city-response-note';
-    note.textContent = assisted
-      ? tr('Solved with the ghost guide. Try the next one on your own.', 'Resuelto con la guía fantasma. Intenta el siguiente por tu cuenta.')
+    note.textContent = kind === 'pumpkin' ? tr('Every jack-o’-lantern in the city lit up!', '¡Se encendieron todas las calabazas de la ciudad!')
+      : assisted ? tr('Solved with the ghost guide. Try the next one on your own.', 'Resuelto con la guía fantasma. Intenta el siguiente por tu cuenta.')
       : tr(`${completed} ${completed === 1 ? 'repair' : 'repairs'} completed`, `${completed} ${completed === 1 ? 'reparación completada' : 'reparaciones completadas'}`);
     card.append(icon, title, where, note);
     this.overlay.replaceChildren(card);

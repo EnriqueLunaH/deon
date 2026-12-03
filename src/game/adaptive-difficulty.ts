@@ -1,4 +1,4 @@
-import type { RepairKind } from './repair-circuit';
+import { repairKinds, type RepairKind } from './repair-circuit';
 import { JsonStorage } from './storage';
 
 const storageKey = 'deon.failures';
@@ -48,7 +48,7 @@ export class AdaptiveDifficultyManager {
     const saved = this.storage.read<Record<string, FailureRecord> | null>(storageKey, null);
     if (!saved) return;
     for (const [kind, record] of Object.entries(saved) as [RepairKind, FailureRecord][]) {
-      if (['lamp', 'chime', 'fan'].includes(kind) && typeof record.count === 'number') {
+      if ((repairKinds as readonly string[]).includes(kind) && typeof record.count === 'number') {
         this.failures.set(kind, record);
       }
     }

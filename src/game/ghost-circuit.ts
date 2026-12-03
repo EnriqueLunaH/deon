@@ -53,6 +53,16 @@ export const repairSolutions: Record<RepairKind, RepairSolution> = {
       return true;
     },
   },
+  pumpkin: {
+    marks: [{ contact: 'C4', label: '1' }, { contact: 'C9', label: '2' }],
+    steps: ['Ghost: place the 330 Ω resistor from C4 to C9, between the LED’s cathode and the negative lead.',
+      'Fantasma: coloca la resistencia de 330 Ω de C4 a C9, entre el cátodo del LED y el negativo.'],
+    apply(board) {
+      const from = contact(board, 'C4'), to = contact(board, 'C9');
+      const resistor = from && to && createPart({ kind: 'resistor', ohms: 330 }, [from, to]);
+      return Boolean(resistor && board.insertPart(resistor));
+    },
+  },
 };
 
 /** Outlines the solution on the live repair breadboard without changing the circuit. */

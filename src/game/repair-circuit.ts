@@ -1,13 +1,13 @@
 import { Breadboard, createPart, partContacts, type BreadboardLayout } from './breadboard';
 import { motorRpm } from './component-models';
-import { itemKey, type DeviceItem } from './inventory';
+import { itemKey, type DeviceItem, type PlaceableItem } from './inventory';
 import { measureVoltage, type SupplyReadback, type SupplySettings } from './power-supply';
 
-export const repairKinds = ['lamp', 'chime', 'fan'] as const;
+export const repairKinds = ['lamp', 'chime', 'fan', 'pumpkin'] as const;
 export type RepairKind = typeof repairKinds[number];
 
 type RepairCopy = Record<'name' | 'briefing' | 'hint' | 'goal' | 'working' | 'tool', [string, string]>;
-export const repairDetails: Record<RepairKind, { item: DeviceItem } & RepairCopy> = {
+export const repairDetails: Record<RepairKind, { item: DeviceItem | Extract<PlaceableItem, { kind: 'led' }> } & RepairCopy> = {
   lamp: {
     item: { kind: 'lamp', volts: 5 },
     name: ['Porch lamp', 'Lámpara de la entrada'],
@@ -41,11 +41,32 @@ export const repairDetails: Record<RepairKind, { item: DeviceItem } & RepairCopy
     working: ['The desk fan is spinning again.', 'El ventilador de mesa volvió a girar.'],
     tool: ['Adjust current limit', 'Ajustar límite de corriente'],
   },
+  pumpkin: {
+    item: { kind: 'led', color: 'orange' },
+    name: ['Jack-o’-lantern', 'Calabaza de Halloween'],
+    briefing: ['The jack-o’-lantern went dark after someone pulled the resistor beside its LED. Put one back so it glows without burning out.',
+      'La calabaza se apagó cuando alguien quitó la resistencia de su LED. Pon una para que brille sin quemarse.'],
+    hint: ['An LED needs a resistor to limit its current. Equip the 330 Ω resistor and place it from C4 to C9, between the cathode and the negative lead.',
+      'Un LED necesita una resistencia que limite su corriente. Equipa la de 330 Ω y colócala de C4 a C9, entre el cátodo y el negativo.'],
+    goal: ['Light the orange LED with 5 to 20 mA.', 'Enciende el LED naranja con 5 a 20 mA.'],
+    working: ['The jack-o’-lantern is glowing.', 'La calabaza volvió a brillar.'],
+    tool: ['Equip 330 Ω resistor', 'Equipar resistencia de 330 Ω'],
+  },
 };
+
+/** LED current window for the jack-o'-lantern, in milliamps. 220 Ω and 330 Ω pass at 5 V. */
+export const pumpkinCurrent = { min: 5, max: 20 } as const;
 
 export function createRepairCircuit(kind: RepairKind, layout: BreadboardLayout) {
   const board = new Breadboard(layout);
   const [rowA, rowB] = layout.upperTerminals;
+  if (kind === 'pumpkin') {
+    // The LED's cathode at A4 has no path to the negative lead at B9 until a resistor bridges C4 and C9.
+    board.insertPart(createPart(repairDetails.pumpkin.item, [rowA[1], rowA[3]])!);
+    board.connectLead('positive', rowB[1]);
+    board.connectLead('negative', rowB[8]);
+    return { board, settings: { enabled: true, voltage: 5, currentLimit: 60 } satisfies SupplySettings };
+  }
   board.insertPart(createPart(repairDetails[kind].item, [rowA[1], rowA[kind === 'chime' ? 3 : 4]])!);
   board.connectLead('positive', rowB[kind === 'chime' ? 3 : 1]);
   board.connectLead('negative', rowB[kind === 'lamp' ? 7 : kind === 'chime' ? 1 : 4]);
@@ -65,6 +86,9 @@ export const repairFeedback = {
   limited: ['The supply is in CC (current limit) and the device needs more voltage. Check the current limit.', 'La fuente está en CC (límite de corriente) y el dispositivo necesita más voltaje. Revisa el límite de corriente.'],
   voltage: ['The device needs between 4.5 and 5.5 V across its terminals. Check the supply setting and wiring.', 'El dispositivo necesita entre 4.5 y 5.5 V entre sus terminales. Revisa el ajuste de la fuente y el cableado.'],
   weak: ['The device has voltage but still runs below its target. Check the circuit and test again.', 'El dispositivo recibe voltaje, pero aún no alcanza el rendimiento esperado. Revisa el circuito y vuelve a probar.'],
+  unlit: ['The LED has no current path. Connect its cathode back to the negative lead through a resistor.', 'El LED no tiene por dónde cerrar el circuito. Conecta su cátodo al negativo a través de una resistencia.'],
+  overcurrent: ['Too much current: the supply is limiting the LED. An LED needs a series resistor, not a plain wire.', 'Demasiada corriente: la fuente está limitando al LED. Un LED necesita una resistencia en serie, no un cable directo.'],
+  dim: ['The LED glows too dimly. A smaller resistor lets more current through. Try 330 Ω.', 'El LED brilla muy poco. Una resistencia menor deja pasar más corriente. Prueba con 330 Ω.'],
 } satisfies Record<string, [string, string]>;
 
 type RepairResult = keyof typeof repairFeedback | 'pass';
@@ -81,6 +105,15 @@ export function checkRepair(kind: RepairKind, board: Breadboard, power: SupplyRe
     const [positive, negative] = partContacts(part);
     const measured = measureVoltage(board, power, positive, negative) ?? 0;
     const voltage = Math.abs(measured);
+    if (part.kind === 'led') {
+      const current = power.branchCurrents.get(part) ?? 0;
+      if (measured < -0.5) result = 'reversed';
+      else if (Math.abs(current) < 0.05) result = 'unlit';
+      else if (current > pumpkinCurrent.max || power.mode === 'CC') result = 'overcurrent';
+      else if (current < pumpkinCurrent.min) result = 'dim';
+      else return 'pass';
+      continue;
+    }
     if (voltage < 0.02) result = 'disconnected';
     else if (kind !== 'lamp' && measured < 0) result = 'reversed';
     else if (voltage < 4.5 && power.mode === 'CC') result = 'limited';

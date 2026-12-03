@@ -28,7 +28,8 @@ const keyframes = [
   [0.478, sunset], [0.5, twilight], [0.55, night], [0.89, night], [0.95, predawn], [0.977, dawn], [1, sunrise],
 ] as const;
 
-export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
+/** startPhase is the fraction of the day-night cycle at which the world clock begins (0 is sunrise). */
+export function createDayNight(scene: THREE.Scene, camera: THREE.Camera, startPhase = 0) {
   const fog = new THREE.Fog(sunrise.horizon, 57, 224);
   scene.fog = fog;
   const celestial = createCelestialSky(fullCycleSeconds);
@@ -114,7 +115,8 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera) {
   return {
     get lampPower() { return lampPower; },
     refreshShadows() { sun.shadow.needsUpdate = true; },
-    update(seconds: number, reduceMotion: boolean): boolean {
+    update(elapsed: number, reduceMotion: boolean): boolean {
+      const seconds = elapsed + startPhase * fullCycleSeconds;
       sky.position.copy(camera.position);
       const cometChanged = celestial.updateComet(seconds, reduceMotion);
       const nextTick = Math.floor(seconds * 4);

@@ -35,7 +35,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const dayNight = createDayNight(scene, camera);
+  // Kiroween: the city wakes at dusk and stays dark for about twenty minutes.
+  const dayNight = createDayNight(scene, camera, 0.515);
   let needsRender = true;
   const furniture = mountFurniture(city, camera, shadows => {
     needsRender = true;
@@ -278,6 +279,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     if (!repairCircuit || !workbench.atRepair) return;
     if (repairCircuit.kind === 'lamp') {
       workbench.equip({ kind: 'jumper', color: 'orange' });
+    } else if (repairCircuit.kind === 'pumpkin') {
+      workbench.equip({ kind: 'resistor', ohms: 330 });
     } else {
       workbench.focusPowerSupply();
       if (repairCircuit.kind === 'fan') dialog.querySelector<HTMLInputElement>('#supply-set-current')!.focus();

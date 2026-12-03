@@ -1,4 +1,4 @@
-import type { RepairKind } from './repair-circuit';
+import { repairKinds, type RepairKind } from './repair-circuit';
 import { JsonStorage } from './storage';
 
 export type RepairObjectState = 'broken' | 'partial' | 'working' | 'assisted';
@@ -10,7 +10,7 @@ export interface RepairVisualRecord {
 }
 
 const storageKey = 'deon.repair-visuals';
-const kinds: RepairKind[] = ['lamp', 'chime', 'fan'];
+const kinds: readonly RepairKind[] = repairKinds;
 
 type Handler = (kind: RepairKind, state: RepairObjectState) => void;
 

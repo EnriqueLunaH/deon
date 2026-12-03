@@ -117,7 +117,7 @@ test('current overlay shows battery current and leaves the split of ideal parall
 });
 
 test('repair jobs identify each delivered fault and pass with the robot’s instructions on every board', () => {
-  const initialFault = { lamp: 'disconnected', chime: 'reversed', fan: 'limited' };
+  const initialFault = { lamp: 'disconnected', chime: 'reversed', fan: 'limited', pumpkin: 'unlit' };
   for (const layout of Object.values(breadboardLayouts)) {
     for (const kind of repairKinds) {
       const { board, settings } = createRepairCircuit(kind, layout);
@@ -132,6 +132,7 @@ test('repair jobs identify each delivered fault and pass with the robot’s inst
         connectSupply(board, 'C2', 'C4');
       }
       if (kind === 'fan') settings.currentLimit = 800;
+      if (kind === 'pumpkin') place(board, { kind: 'resistor', ohms: 330 }, 'C4', 'C9');
       assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'pass', kind);
       assert.equal(checkRepair(kind, board, readSupply(board, { ...settings, enabled: false })), 'off', kind);
       const [first, second] = [board.leads.positive, board.leads.negative];
@@ -139,6 +140,20 @@ test('repair jobs identify each delivered fault and pass with the robot’s inst
       assert.equal(checkRepair(kind, board, readSupply(board, settings)), 'short', kind);
     }
   }
+});
+
+test('the jack-o’-lantern teaches why an LED needs a series resistor', () => {
+  const layout = breadboardLayouts['400'];
+  const outcome = fix => {
+    const { board, settings } = createRepairCircuit('pumpkin', layout);
+    fix(board);
+    return checkRepair('pumpkin', board, simulate(board, settings, 0.5));
+  };
+  assert.equal(outcome(board => wire(board, 'C4', 'C9')), 'overcurrent', 'a plain wire');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 10000 }, 'C4', 'C9')), 'dim', '10 kΩ');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 1000 }, 'C4', 'C9')), 'dim', '1 kΩ');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 330 }, 'C4', 'C9')), 'pass', '330 Ω');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 220 }, 'C4', 'C9')), 'pass', '220 Ω');
 });
 
 test('repair minimap routes around occupied footprints and refreshes for a new starting point', () => {
