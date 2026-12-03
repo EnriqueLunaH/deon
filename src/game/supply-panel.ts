@@ -13,22 +13,22 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
   onSettingsChange: (previous: SupplySettings, key: keyof SupplySettings, edit?: object) => void,
   onLeadSelected: (terminal: SupplyTerminal) => void) {
   const panel = dialog.querySelector<HTMLElement>('#supply-panel')!;
-  const toggle = panel.querySelector<HTMLButtonElement>('#supply-toggle')!;
   const controls = dialog.querySelector<HTMLElement>('#supply-settings')!;
   const voltage = controls.querySelector<HTMLInputElement>('#supply-set-voltage')!;
   const knob = controls.querySelector<HTMLElement>('#supply-voltage-knob')!;
   const current = controls.querySelector<HTMLInputElement>('#supply-set-current')!;
   const adjustments = controls.querySelector<HTMLElement>('.supply-controls')!;
   const voltageHelp = controls.querySelector<HTMLElement>('#supply-voltage-help')!;
-  const leadControls = controls.querySelector<HTMLElement>('.supply-leads')!;
+  const leadControls = panel.querySelector<HTMLElement>('.supply-leads')!;
+  const missing = panel.querySelector<HTMLElement>('#supply-missing')!;
   const output = panel.querySelector<HTMLButtonElement>('#supply-output')!;
   const volts = panel.querySelector<HTMLElement>('#supply-volts')!;
   const milliamps = panel.querySelector<HTMLElement>('#supply-milliamps')!;
   const mode = panel.querySelector<HTMLElement>('#supply-mode')!;
   const connectionCount = panel.querySelector<HTMLElement>('#supply-connections')!;
   const leads = {
-    positive: controls.querySelector<HTMLButtonElement>('#supply-positive')!,
-    negative: controls.querySelector<HTMLButtonElement>('#supply-negative')!,
+    positive: panel.querySelector<HTMLButtonElement>('#supply-positive')!,
+    negative: panel.querySelector<HTMLButtonElement>('#supply-negative')!,
   };
 
   voltage.min = String(voltageRange.min);
@@ -106,10 +106,6 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
   }
 
   return {
-    showSettings(expanded: boolean) {
-      controls.hidden = !expanded;
-      toggle.setAttribute('aria-expanded', String(expanded));
-    },
     focusVoltage() { if (dialog.open) knob.focus({ preventScroll: true }); },
     syncInputs() {
       const settings = getSettings();
@@ -121,7 +117,8 @@ export function mountSupplyControls(dialog: HTMLDialogElement, getSettings: () =
       const settings = getSettings();
       output.hidden = adjustments.hidden = voltageHelp.hidden = !hasSource || battery;
       leadControls.hidden = !hasSource;
-      toggle.disabled = !hasSource;
+      controls.hidden = !hasSource || battery;
+      missing.hidden = hasSource;
       dial.render(settings.voltage);
       volts.textContent = readback.converged ? `${readback.voltage.toFixed(2)} V` : '— V';
       milliamps.textContent = readback.converged ? `${readback.current.toFixed(1)} mA` : '— mA';

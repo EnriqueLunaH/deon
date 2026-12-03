@@ -121,7 +121,6 @@ export function mountProblemsPanel(dialog: HTMLDialogElement, locate: (contacts:
   });
 
   return {
-    show(visible: boolean) { panel.hidden = !visible; },
     render(board: Breadboard, settings: SupplySettings, power: SupplyReadback, revision: number, batteryOhms?: number) {
       if (lastRevision !== revision) {
         latest = { board, settings, batteryOhms };

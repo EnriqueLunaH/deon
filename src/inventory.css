@@ -4,34 +4,34 @@
 }
 
 #inventory-panel {
-  --inventory-surface: var(--ui-f7f8f1);
-  --inventory-card: var(--ui-ffffff);
-  --inventory-ink: var(--ui-203934);
-  --inventory-muted: var(--ui-536b61);
-  --inventory-line: var(--ui-c6d3ca);
-  --inventory-tile: var(--ui-ecf1e9);
-  --inventory-accent: var(--ui-2a514f);
-  --inventory-selected: var(--ui-dfefe4);
+  --inventory-surface: var(--dio-paper);
+  --inventory-card: var(--dio-card);
+  --inventory-ink: var(--dio-ink);
+  --inventory-muted: var(--dio-ink-soft);
+  --inventory-line: var(--dio-line);
+  --inventory-tile: var(--dio-tile);
+  --inventory-accent: var(--dio-teal);
+  --inventory-selected: var(--dio-mint);
   position: fixed;
   container: inventory / inline-size;
   z-index: 5;
   inset: var(--inventory-edge) var(--inventory-edge) var(--inventory-edge) auto;
   box-sizing: border-box;
   width: min(var(--inventory-width), calc(100% - 2 * var(--inventory-edge)));
-  height: calc(100dvh - 2 * var(--inventory-edge));
+  height: calc(100dvh - 2 * var(--inventory-edge) - 0.3rem);
   max-width: none;
   max-height: none;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--ui-96aba2);
-  border-radius: 0.68rem;
-  background: var(--inventory-surface);
+  border: 2px solid var(--dio-wood-dark);
+  border-radius: var(--dio-radius-lg);
+  background: var(--dio-paper-texture), var(--inventory-surface);
   color: var(--inventory-ink);
-  box-shadow: 0 1.1rem 2.6rem var(--ui-13272350);
+  box-shadow: var(--dio-raise);
 }
 
-#inventory-panel::backdrop { background: var(--ui-142b286b); }
+#inventory-panel::backdrop { background: var(--dio-backdrop); }
 #inventory-panel[data-closing] { pointer-events: none; }
 #inventory-panel[data-closing]::backdrop { background: transparent; }
 
@@ -41,21 +41,46 @@
   height: 100%;
 }
 
+/* A teal shop awning under a wooden roof beam. */
 .inventory-header {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.46rem 0.68rem;
+  padding: 0.5rem 0.72rem 0.46rem;
+  border-top: 0.32rem solid var(--dio-wood);
   background: var(--inventory-accent);
-  color: var(--ui-f6fbf7);
+  color: var(--dio-on-teal);
+}
+
+.inventory-header::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: calc(var(--dio-scallop) / 2);
+  background: radial-gradient(circle at 50% 0, var(--inventory-accent) 0 calc(var(--dio-scallop) / 2 - 0.5px),
+    transparent calc(var(--dio-scallop) / 2)) 0 0 / var(--dio-scallop) 100% repeat-x;
+  content: "";
 }
 
 .inventory-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
   margin: 0;
-  font-size: 1.08rem;
-  font-weight: 730;
-  letter-spacing: -0.015em;
+  font: 800 1.1rem/1.2 var(--dio-font-display);
+  letter-spacing: 0.01em;
+}
+
+/* A small paper lantern next to the shop name. */
+.inventory-header h2::before {
+  width: 0.62rem;
+  height: 0.8rem;
+  border-radius: 45%;
+  background: linear-gradient(90deg, transparent 0 45%, var(--dio-lantern-deep) 45% 55%, transparent 55%), var(--dio-lantern);
+  box-shadow: 0 0 0.55rem var(--dio-glow), inset 0 0.12rem 0 var(--dio-lantern-deep), inset 0 -0.12rem 0 var(--dio-lantern-deep);
+  content: "";
 }
 
 #inventory-panel :is(button, select) {
@@ -65,7 +90,7 @@
 }
 
 #inventory-panel :is(button, select):focus-visible {
-  outline: 2px solid var(--ui-247967);
+  outline: 2px solid var(--deon-focus);
   outline-offset: 2px;
 }
 
@@ -74,24 +99,25 @@
   align-items: center;
   gap: 0.36rem;
   min-height: 1.82rem;
-  padding: 0.2rem 0.4rem;
-  border: 1px solid var(--ui-72918a);
-  border-radius: 0.32rem;
-  background: var(--ui-ffffff12);
+  padding: 0.2rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--dio-on-teal) 45%, transparent);
+  border-radius: var(--dio-radius-sm);
+  background: color-mix(in srgb, var(--dio-on-teal) 12%, transparent);
   font-size: 0.76rem;
-  font-weight: 670;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.inventory-header #close-inventory:hover { background: var(--ui-ffffff24); }
-.inventory-header #close-inventory:focus-visible { outline-color: var(--ui-b7e6d2); }
+.inventory-header #close-inventory:hover { background: color-mix(in srgb, var(--dio-on-teal) 24%, transparent); }
+.inventory-header #close-inventory:focus-visible { outline-color: var(--dio-amber); }
 
 #close-inventory kbd {
   min-width: 1rem;
-  padding: 0.11rem 0.18rem;
-  border-radius: 0.2rem;
-  background: var(--ui-d4e9df);
-  color: var(--ui-264a40);
+  padding: 0.11rem 0.2rem;
+  border-radius: 0.22rem;
+  background: var(--dio-amber-soft);
+  box-shadow: 0 1px 0 var(--dio-wood-dark);
+  color: var(--dio-ink);
   font: 700 0.65rem/1 ui-monospace, monospace;
   text-align: center;
 }
@@ -104,8 +130,8 @@
 .inventory-toolbar {
   justify-content: space-between;
   gap: 0.48rem;
-  padding: 0.42rem 0.65rem;
-  border-bottom: 1px solid var(--inventory-line);
+  padding: calc(0.42rem + var(--dio-scallop) / 2) 0.65rem 0.5rem;
+  border-bottom: 1px dashed var(--dio-line-strong);
 }
 
 .inventory-filter {
@@ -117,29 +143,36 @@
 .inventory-filter label, .inventory-pages output {
   color: var(--inventory-muted);
   font-size: 0.72rem;
-  font-weight: 680;
+  font-weight: 700;
 }
 
 .inventory-filter select, .inventory-pages button, #inventory-scale, #inventory-clear-hand {
   min-height: 1.9rem;
-  border: 1px solid var(--inventory-line);
-  border-radius: 0.35rem;
+  border: 1px solid var(--dio-line-strong);
+  border-radius: var(--dio-radius-sm);
   background: var(--inventory-card);
+  box-shadow: var(--dio-raise-key);
   font-size: 0.76rem;
-  font-weight: 650;
+  font-weight: 700;
   cursor: pointer;
+}
+
+:is(.inventory-pages button, #inventory-scale, #inventory-clear-hand):active:not(:disabled) {
+  box-shadow: var(--dio-raise-key-down);
+  transform: translateY(2px);
 }
 
 .inventory-filter select { flex: 1; width: 0; min-width: 0; padding-inline: 0.34rem 0.15rem; }
 .inventory-pages { flex: none; gap: 0.22rem; }
-#inventory-scale { flex: none; padding-inline: 0.35rem; }
+#inventory-scale { flex: none; padding-inline: 0.4rem; }
 #inventory-panel #inventory-scale[aria-pressed='true'] {
-  border-color: var(--inventory-accent);
+  border-color: var(--dio-teal-deep);
   background: var(--inventory-accent);
-  color: var(--ui-ffffff);
+  box-shadow: 0 2px 0 var(--dio-teal-deep);
+  color: var(--dio-on-teal);
 }
 .inventory-pages button { display: grid; place-items: center; min-width: 1.82rem; padding: 0; }
-.inventory-pages button:disabled { opacity: 0.46; cursor: default; }
+.inventory-pages button:disabled { opacity: 0.46; box-shadow: none; cursor: default; }
 .inventory-pages output { min-width: 4.4ch; text-align: center; font-variant-numeric: tabular-nums; }
 
 .inventory-chevron {
@@ -157,12 +190,13 @@
   display: grid;
   grid-template-columns: repeat(var(--inventory-columns), minmax(0, 1fr));
   grid-auto-rows: 3.12rem;
-  gap: 0.35rem;
+  gap: 0.5rem 0.42rem;
   align-content: start;
   min-height: 0;
-  padding: 0.48rem 0.65rem;
+  padding: 0.55rem 0.65rem;
 }
 
+/* Every part sits on its own little display plinth. */
 .inventory-item {
   display: grid;
   grid-template-columns: 3.55rem minmax(0, 1fr);
@@ -172,38 +206,43 @@
   min-height: 0;
   padding: 0.25rem 0.36rem;
   border: 1px solid var(--inventory-line);
-  border-radius: 0.4rem;
+  border-radius: var(--dio-radius);
   background: var(--inventory-card);
+  box-shadow: 0 3px 0 var(--dio-line-strong);
   text-align: start;
   cursor: pointer;
   touch-action: manipulation;
 }
 
 #inventory-panel :is(.inventory-item, .inventory-pages button, #inventory-clear-hand):hover:not(:disabled) {
-  border-color: var(--ui-82a898);
-  background: var(--ui-edf5ef);
+  border-color: var(--dio-line-strong);
+  background: var(--dio-tile-hover);
 }
 
 #inventory-panel .inventory-item[aria-pressed="true"] {
-  border-color: var(--ui-5d947e);
+  border-color: var(--dio-teal);
   background: var(--inventory-selected);
+  box-shadow: 0 3px 0 var(--dio-teal-deep), 0 0 0 3px var(--dio-glow);
 }
 
-.inventory-item:disabled { opacity: 0.58; cursor: default; }
+.inventory-item:disabled { opacity: 0.58; box-shadow: none; cursor: default; }
 
+/* The picture is a tiny diorama box: sky at the back, a wooden floor below. */
 .inventory-picture {
   position: relative;
   display: grid;
   place-items: center;
   height: 100%;
   max-height: 2.8rem;
-  border-radius: 0.26rem;
-  background: var(--inventory-tile);
+  overflow: hidden;
+  border-radius: var(--dio-radius-sm);
+  background: linear-gradient(var(--dio-sky), var(--inventory-tile) 78%);
+  box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--dio-wood-light) 70%, transparent);
   pointer-events: none;
 }
 
 .inventory-item[aria-pressed="true"] .inventory-picture {
-  background: var(--ui-cce6d7);
+  background: linear-gradient(var(--dio-amber-soft), var(--dio-mint) 78%);
 }
 
 .inventory-item[aria-pressed="true"] .inventory-picture::after {
@@ -211,8 +250,8 @@
   inset: 0.23rem 0.29rem auto auto;
   width: 0.37rem;
   height: 0.21rem;
-  border-left: 1.5px solid var(--ui-215f49);
-  border-bottom: 1.5px solid var(--ui-215f49);
+  border-left: 1.5px solid var(--dio-teal-deep);
+  border-bottom: 1.5px solid var(--dio-teal-deep);
   transform: rotate(-45deg);
   content: "";
 }
@@ -239,12 +278,13 @@
 
 .inventory-name {
   display: -webkit-box;
+  font-family: var(--dio-font-display);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 0.79rem;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 1.18;
 }
 
@@ -253,17 +293,19 @@
   align-items: center;
   gap: 0.46rem;
   min-height: 2rem;
-  padding: 0.35rem 0.65rem;
-  border-top: 1px solid var(--inventory-line);
-  background: var(--inventory-tile);
+  padding: 0.4rem 0.65rem 0.45rem;
+  border-top: 0.28rem solid var(--dio-wood);
+  background: var(--dio-paper-texture), var(--inventory-tile);
+  box-shadow: inset 0 1px 0 var(--dio-wood-dark);
 }
 
 .inventory-hand-art {
   flex: none;
   width: 2.56rem;
   height: auto;
-  border-radius: 0.25rem;
-  background: var(--inventory-card);
+  border: 1px solid var(--inventory-line);
+  border-radius: var(--dio-radius-sm);
+  background: linear-gradient(var(--dio-sky), var(--inventory-card) 78%);
 }
 
 .inventory-held-label { flex: 1; min-width: 0; }
@@ -296,6 +338,13 @@
   .inventory-item { grid-template-columns: 3.35rem minmax(0, 1fr); }
 }
 
+/* A narrow column puts the category picker on its own row above scale and pages. */
+@container inventory (max-width: 21rem) {
+  .inventory-toolbar { flex-wrap: wrap; row-gap: 0.4rem; }
+  .inventory-filter { flex: 1 0 100%; }
+  .inventory-pages { margin-inline-start: auto; }
+}
+
 @container inventory (max-width: 20rem) {
   .inventory-filter label {
     position: absolute;
@@ -315,17 +364,26 @@
   .inventory-name { font-size: 0.75rem; }
 }
 
-#workbench-layout > #inventory-panel {
+/* Docked as the Parts column on wide screens. It never closes there. */
+#workbench-parts > #inventory-panel {
   position: static;
   width: 100%;
-  height: 100%;
+  height: calc(100% - 0.3rem);
   min-width: 0;
   min-height: 0;
-  box-shadow: none;
+  box-shadow: 0 0.3rem 0 var(--dio-plinth);
 }
 
-@media (max-width: 46rem) and (orientation: portrait), (max-width: 32rem) {
-  #workbench-layout > #inventory-panel { height: clamp(min(13rem, 49dvh), 43dvh, 23rem); }
+#workbench-parts #close-inventory { display: none; }
+
+/* A drawer over the board on narrow screens: the board keeps its size underneath. */
+#workbench-layout > #inventory-panel {
+  position: absolute;
+  z-index: 3;
+  inset: 0 auto 0.3rem 0;
+  width: min(20rem, calc(100% - 1rem));
+  height: auto;
+  max-height: none;
 }
 
 @media (max-width: 40rem) {

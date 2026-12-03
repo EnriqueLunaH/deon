@@ -56,7 +56,10 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
 
   const dialog = document.querySelector<HTMLDialogElement>('#breadboard-panel')!;
   const workbenchLayout = dialog.querySelector<HTMLElement>('#workbench-layout')!;
-  const wideWorkbench = window.matchMedia('(min-width: 70rem)');
+  // Wide screens keep the parts list docked as a fixed column, so the board never moves.
+  // Narrow screens open it as a drawer over the board.
+  const dockedParts = window.matchMedia('(min-width: 64rem)');
+  const partsSlot = dialog.querySelector<HTMLElement>('#workbench-parts')!;
   const inventoryDialog = document.querySelector<HTMLDialogElement>('#inventory-panel')!;
   const inventoryMotion = mountInventoryMotion(inventoryDialog);
   const inventoryHome = inventoryDialog.parentElement!;
@@ -101,9 +104,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     renderHeldItem();
     refreshInventory();
   }, () => {
-    if (!wideWorkbench.matches && inventoryDialog.open && inventoryDialog.parentElement === workbenchLayout) {
-      inventoryMotion.finishClose();
-    }
+    if (inventoryDialog.open && inventoryDialog.parentElement === workbenchLayout) inventoryMotion.finishClose();
   }, {
     onPartPlaced: () => ui?.hooks.onPartPlaced(),
     onSupplyEnabled: () => ui?.hooks.onSupplyEnabled(),
@@ -135,7 +136,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     const draft = benchWorld.draft;
     return draft ? !benchWorld.selectedStored && itemKey(draft) === itemKey(item) : workbench.isEquipped(item);
   }, item => {
-    const docked = dialog.open && inventoryDialog.parentElement === workbenchLayout;
+    const docked = dialog.open && inventoryDialog.parentElement === partsSlot;
     if (!workbench.atRepair && (item.kind === 'breadboard' || item.kind === 'supply' || item.kind === 'battery')) {
       planPlacement(item);
       return;
@@ -144,7 +145,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     renderHeldItem();
     workbench.equip(item);
     ui?.itemSelected();
-    if (!docked) inventoryMotion.close(() => workbench.focusEquipment(item));
+    if (docked) workbench.focusEquipment(item);
+    else inventoryMotion.close(() => workbench.focusEquipment(item));
   }, item => workbench.atRepair ? item.kind !== 'breadboard'
     : !furniture.carrying || (item.kind !== 'breadboard' && item.kind !== 'supply' && item.kind !== 'battery'), () => {
     benchWorld.cancel();
@@ -196,6 +198,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       closeBoardLabel.textContent = tr('Back to the repair', 'Volver al encargo');
       workbench.enterRepair(repairCircuit);
       dialog.showModal();
+      dockParts();
       if (ghostUsed) showGhost(true);
       repairTool.focus({ preventScroll: true });
       workbench.updateBuzzerAudio();
@@ -340,6 +343,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     pausePlayer();
     workbench.showBoard(target && ('board' in target ? target : bench.boardFor(target)));
     dialog.showModal();
+    dockParts();
     workbench.updateBuzzerAudio();
     if (target && !('board' in target)) workbench.focusSource(target);
   };
@@ -347,9 +351,36 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     setRay(0, 0);
     openBoard(benchWorld.aimed(ray));
   });
+  function dockParts(): void {
+    if (!dialog.open || !dockedParts.matches || (inventoryDialog.open && inventoryDialog.parentElement === partsSlot)) return;
+    const active = document.activeElement;
+    if (inventoryDialog.open) inventoryMotion.finishClose();
+    partsSlot.append(inventoryDialog);
+    inventoryDialog.dataset.docked = '';
+    inventoryView.render();
+    inventoryDialog.show();
+    inventoryView.fitPage();
+    // Showing the dialog moves focus into it; keep it where the workbench put it.
+    if (active instanceof HTMLElement && active !== document.body) active.focus({ preventScroll: true });
+  }
+
+  function undockParts(): void {
+    if (inventoryDialog.parentElement !== partsSlot) return;
+    inventoryMotion.finishClose();
+  }
+  dockedParts.addEventListener('change', () => {
+    if (dockedParts.matches) dockParts();
+    else undockParts();
+  });
+
+  function focusParts(): void {
+    inventoryDialog.querySelector<HTMLElement>('.inventory-item[aria-pressed="true"], .inventory-item:not(:disabled)')
+      ?.focus({ preventScroll: true });
+  }
+
   function showInventory(): void {
     if (dialog.open) {
-      // A non-modal drawer inside the workbench keeps both panels interactive.
+      // A non-modal drawer over the board keeps both panels interactive without moving the board.
       workbenchLayout.append(inventoryDialog);
       inventoryDialog.show();
     } else {
@@ -360,6 +391,15 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   }
 
   const toggleInventory = () => {
+    if (inventoryDialog.open && inventoryDialog.parentElement === partsSlot) {
+      focusParts();
+      return;
+    }
+    if (dialog.open && dockedParts.matches) {
+      dockParts();
+      focusParts();
+      return;
+    }
     if (inventoryDialog.open) {
       if (inventoryMotion.closing) inventoryMotion.appear();
       else inventoryMotion.close();
@@ -378,6 +418,13 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     event.preventDefault();
     inventoryMotion.close();
   });
+  // Escape reaches the modal bench, not the drawer above its board: close the drawer first.
+  dialog.addEventListener('cancel', event => {
+    if (!inventoryDialog.open || inventoryDialog.parentElement !== workbenchLayout) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    inventoryMotion.close();
+  }, { capture: true });
 
   const ray = new THREE.Raycaster(undefined, undefined, 0, 4);
   const pointer = new THREE.Vector2();
@@ -496,7 +543,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     // Menus, help and sharing take their own keys, including text typed in their fields.
     if (isAppDialogOpen()) return;
     const key = event.key.toLowerCase();
-    if (key === 'escape' && inventoryDialog.open) {
+    if (key === 'escape' && inventoryDialog.open && inventoryDialog.parentElement !== partsSlot) {
       event.preventDefault();
       inventoryMotion.close();
     } else if ((key === 'escape' || key === 'q') && playing() && benchWorld.draft) {
@@ -523,7 +570,13 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   });
   inventoryDialog.addEventListener('close', () => {
     if (inventoryDialog.open) return;
-    if (inventoryDialog.parentElement === workbenchLayout) inventoryHome.append(inventoryDialog);
+    delete inventoryDialog.dataset.docked;
+    const wasDrawer = inventoryDialog.parentElement === workbenchLayout;
+    if (wasDrawer || inventoryDialog.parentElement === partsSlot) inventoryHome.append(inventoryDialog);
+    // Keyboard players land back on the button that opens the drawer, not on the page body.
+    if (wasDrawer && dialog.open && !dialog.contains(document.activeElement)) {
+      dialog.querySelector<HTMLElement>('#open-inventory')?.focus({ preventScroll: true });
+    }
     resumePlayer();
   });
   dialog.addEventListener('close', () => {
@@ -538,7 +591,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
       closeBoardLabel.textContent = defaultCloseLabel;
       workbench.leaveRepair();
     }
-    if (inventoryDialog.parentElement === workbenchLayout) inventoryMotion.finishClose();
+    if (inventoryDialog.parentElement === workbenchLayout || inventoryDialog.parentElement === partsSlot) inventoryMotion.finishClose();
     resumePlayer();
   });
 

@@ -20,7 +20,6 @@ import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
 import { UndoHistory } from './undo-history';
 
 type Tool = 'place' | 'probe' | 'voltage' | 'dc';
-type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments';
 type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
 // `revert` undoes the change and returns a function that reapplies it, or false on failure.
@@ -35,7 +34,7 @@ const settingLabels: Record<keyof SupplySettings, string> = {
   voltage: tr('voltage adjustment', 'ajuste de voltaje'),
   currentLimit: tr('current limit adjustment', 'ajuste del límite de corriente'),
 };
-const selectionPrompt = tr('Drag a terminal to move it, or select a component and choose Delete.', 'Arrastra un terminal para moverlo, o selecciona un componente y elige Quitar.');
+const selectionPrompt = tr('Choose a part to select it, or drag one of its terminals to a free contact.', 'Elige una pieza para seleccionarla, o arrastra uno de sus terminales a un contacto libre.');
 const pickupCues: Partial<Record<PlaceableItem['kind'], WorkbenchCue>> = {
   led: 'pickLed', jumper: 'pickJumper',
 };
@@ -101,7 +100,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   let settings = source?.settings ?? noSource;
   let history: BoardHistory = new UndoHistory();
   if (activeBoard) histories.set(activeBoard, history);
-  let practice: { board: Breadboard; settings: SupplySettings; history: BoardHistory; equipped?: PlaceableItem; controls: ControlsView } | undefined;
+  let practice: { board: Breadboard; settings: SupplySettings; history: BoardHistory; equipped?: PlaceableItem } | undefined;
   let power = readSupply(board, settings, undefined, undefined, batteryOhms(source));
   const boardPicker = dialog.querySelector<HTMLSelectElement>('#bench-board')!;
   const sourcePicker = dialog.querySelector<HTMLSelectElement>('#bench-source')!;
@@ -132,14 +131,12 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const spectrumReadout = dialog.querySelector<HTMLElement>('#spectrum-readout')!;
   const spectrumStatus = dialog.querySelector<HTMLElement>('#spectrum-status')!;
   const spectrumPeak = dialog.querySelector<HTMLElement>('#spectrum-peak')!;
-  const problemsButton = dialog.querySelector<HTMLButtonElement>('#breadboard-problems')!;
-  const supplyToggle = dialog.querySelector<HTMLButtonElement>('#supply-toggle')!;
-  const consolePanel = dialog.querySelector<HTMLElement>('#workbench-console')!;
-  const toolsTab = dialog.querySelector<HTMLButtonElement>('#workbench-tools-tab')!;
-  const toolsPanel = dialog.querySelector<HTMLElement>('#workbench-tools')!;
-  const adjustmentsTab = dialog.querySelector<HTMLButtonElement>('#workbench-adjustments-tab')!;
-  const adjustmentsPanel = dialog.querySelector<HTMLElement>('#workbench-adjustments')!;
+  const supplyPanel = dialog.querySelector<HTMLElement>('#supply-panel')!;
+  const placeButton = dialog.querySelector<HTMLButtonElement>('#breadboard-place')!;
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
+  const selectionPanel = dialog.querySelector<HTMLElement>('#selection-panel')!;
+  const selectionName = selectionPanel.querySelector<HTMLElement>('#selection-name')!;
+  const selectionWhere = selectionPanel.querySelector<HTMLElement>('#selection-where')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
   const redo = dialog.querySelector<HTMLButtonElement>('#breadboard-redo')!;
@@ -161,7 +158,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   socketGrid.append(face, partsCanvas, spectrumCanvas);
 
   let tool: Tool = 'place';
-  let controls: ControlsView = 'tools';
   let equipped: PlaceableItem | undefined;
   let selecting = false;
   let markedContacts = new Set<Contact>();
@@ -329,7 +325,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         button.classList.toggle('is-moving-terminal', contact === movingContact);
         button.classList.toggle('is-selected', selected);
         button.classList.toggle('is-resistor-terminal', resistorTerminals.has(contact));
-        button.classList.toggle('is-diagnostic-contact', controls === 'problems' && !selecting && markedContacts.has(contact));
+        button.classList.toggle('is-diagnostic-contact', !selecting && markedContacts.has(contact));
         button.classList.toggle('is-red-probe', tool === 'voltage' && contact === first);
         button.classList.toggle('is-black-probe', tool === 'voltage' && contact === second);
         button.classList.toggle('is-selectable', selecting && !!installed);
@@ -345,17 +341,14 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     contactTooltip.refresh();
     pushbuttons.render(board, selectedPart?.kind === 'pushbutton' ? selectedPart : undefined);
     socketGrid.classList.toggle('is-selecting', selecting);
+    placeButton.setAttribute('aria-pressed', String(!selecting && tool === 'place'));
     probe.setAttribute('aria-pressed', String(!selecting && tool === 'probe'));
     voltageProbe.setAttribute('aria-pressed', String(!selecting && tool === 'voltage'));
     dc.setAttribute('aria-pressed', String(!selecting && tool === 'dc'));
-    const showProblems = controls === 'problems';
-    toolsTab.setAttribute('aria-pressed', String(controls === 'tools'));
-    toolsPanel.hidden = controls !== 'tools';
-    supply.showSettings(controls === 'supply');
-    problemsButton.setAttribute('aria-pressed', String(showProblems));
-    problems.show(showProblems);
-    if (showProblems) problems.render(board, settings, power, revision, batteryOhms(source));
+    dialog.dataset.tool = selecting ? 'select' : tool;
+    problems.render(board, settings, power, revision, batteryOhms(source));
     select.setAttribute('aria-pressed', String(selecting));
+    renderSelection(selectedPart);
     partControl.hidden = !selectedPart || !isAdjustable(selectedPart) || terminalMove !== undefined;
     swap.hidden = selectedPart?.kind !== 'switch';
     wiper.parentElement!.hidden = selectedPart?.kind !== 'potentiometer';
@@ -365,8 +358,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       wiperValue.textContent = `${wiper.value}%`;
     }
     deleteButton.disabled = !selectedTarget || terminalMove !== undefined;
-    const deleteLabel = selectedPart ? tr(`Delete ${itemLabel(selectedPart)}`, `Quitar ${itemLabel(selectedPart)}`)
-      : selectedTarget && 'terminal' in selectedTarget ? tr(`Disconnect ${selectedTarget.terminal} lead`, `Desconectar el cable ${leadName(selectedTarget.terminal)}`) : tr('Delete', 'Quitar');
+    const deleteLabel = selectedPart ? tr(`Remove ${itemLabel(selectedPart)}`, `Quitar ${itemLabel(selectedPart)}`)
+      : selectedTarget && 'terminal' in selectedTarget ? tr(`Disconnect ${selectedTarget.terminal} lead`, `Desconectar el cable ${leadName(selectedTarget.terminal)}`) : tr('Remove', 'Quitar');
     deleteButton.setAttribute('aria-label', deleteLabel);
     deleteButton.title = deleteLabel;
     const last = history.peek();
@@ -386,32 +379,42 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         part.kind === 'diode' || part.kind === 'transistor' || (part.kind === 'sensor' && part.sensor === 'temperature')),
       soilMoisture: parts.some(part => part.kind === 'soil-sensor'),
     });
-    adjustmentsTab.hidden = partControl.hidden && !hasSensors;
-    if (controls === 'adjustments' && adjustmentsTab.hidden) {
-      controls = 'tools';
-      toolsTab.setAttribute('aria-pressed', 'true');
-      toolsPanel.hidden = false;
-    }
-    adjustmentsTab.setAttribute('aria-pressed', String(controls === 'adjustments'));
-    adjustmentsPanel.hidden = controls !== 'adjustments';
+    dialog.toggleAttribute('data-sensors', hasSensors);
     renderReadback(message);
   }
 
-  function showControls(view: ControlsView, reveal = true): void {
-    if (reveal) onControlsRequested();
-    controls = view;
-    if (view !== 'supply' && cancelSupplyLead()) return;
-    render();
+  // The selection card names what is selected and where it sits, next to its Remove button.
+  function renderSelection(selectedPart: BoardPart | undefined): void {
+    selectionPanel.hidden = !selectedTarget || terminalMove !== undefined;
+    if (selectionPanel.hidden) return;
+    let name: string;
+    let where: string;
+    if (selectedPart) {
+      name = itemLabel(selectedPart);
+      const roles = terminalRoles(selectedPart);
+      const contacts = partContacts(selectedPart);
+      where = roles[0] === tr('first terminal', 'primer terminal')
+        ? tr(`Between ${contactLabel(contacts[0])} and ${contactLabel(contacts[1])}.`, `Entre ${contactLabel(contacts[0])} y ${contactLabel(contacts[1])}.`)
+        : contacts.map((contact, index) => tr(`${roles[index]} at ${contactLabel(contact)}`, `${roles[index]} en ${contactLabel(contact)}`)).join(' · ');
+    } else {
+      const lead = selectedTarget as { terminal: SupplyTerminal; contact: Contact };
+      name = tr(`${lead.terminal === 'positive' ? 'Positive' : 'Negative'} supply lead`, `Cable ${leadName(lead.terminal)} de la fuente`);
+      where = tr(`Connected to ${contactLabel(lead.contact)}.`, `Conectado a ${contactLabel(lead.contact)}.`);
+    }
+    if (selectionName.textContent !== name) selectionName.textContent = name;
+    if (selectionWhere.textContent !== where) selectionWhere.textContent = where;
   }
 
-  function toggleSupplySettings(): void {
+  // P and the supply shortcuts bring the power source card into view and focus its main control.
+  function revealSupply(): void {
+    onControlsRequested();
     if (!practice && !source) {
       sourcePicker.focus({ preventScroll: true });
       return;
     }
-    const expanded = controls === 'supply' && consolePanel.getClientRects().length > 0;
-    showControls(expanded ? 'tools' : 'supply');
-    supplyToggle.focus({ preventScroll: true });
+    supplyPanel.scrollIntoView({ block: 'nearest' });
+    if (practice || source?.item.kind === 'supply') supply.focusVoltage();
+    else dialog.querySelector<HTMLButtonElement>('#supply-positive')!.focus({ preventScroll: true });
   }
 
   function renderReadback(message?: string, meter = true): void {
@@ -578,7 +581,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const updateMeter = meterTime >= 0.1 || !power.transientActive;
     if (updateMeter) meterTime = 0;
     renderReadback(undefined, updateMeter);
-    if (controls === 'problems' && (power.mode !== previousMode || !power.transientActive)) {
+    if (power.mode !== previousMode || !power.transientActive) {
       problems.render(board, settings, power, revision, batteryOhms(source));
     }
   }
@@ -771,9 +774,11 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     const description = 'part' in target ? describePart(target.part)
       : tr(`The ${target.terminal} supply lead is connected to ${contactLabel(target.contact)}.`, `El cable ${leadName(target.terminal)} de la fuente está conectado a ${contactLabel(target.contact)}.`);
-    const actions = 'part' in target && isDip8(target.part) ? tr('Select Delete to remove the package.', 'Elige Quitar para retirar el integrado.')
-      : 'part' in target ? tr('Drag a terminal or press M on a focused terminal. Select Delete to remove it.', 'Arrastra un terminal o enfócalo y presiona M. Elige Quitar para retirar la pieza.')
-      : tr('Select Delete to disconnect it.', 'Elige Quitar para desconectarlo.');
+    const actions = 'part' in target && isDip8(target.part) ? tr('Choose Remove to take out the package.', 'Elige Quitar para retirar el integrado.')
+      : 'part' in target ? (selecting
+        ? tr('Drag a terminal or press M on a focused terminal to move it. Choose Remove to take it out.', 'Arrastra un terminal o enfócalo y presiona M para moverlo. Elige Quitar para retirar la pieza.')
+        : tr('Choose Remove to take it out, or Move or remove to drag its terminals.', 'Elige Quitar para retirarla, o Mover o quitar para arrastrar sus terminales.'))
+      : tr('Choose Remove to disconnect it.', 'Elige Quitar para desconectarlo.');
     render(`${description} ${actions}`);
   }
 
@@ -1026,6 +1031,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     onEquipmentChange(equipped);
   }
 
+  placeButton.addEventListener('click', () => setTool('place'));
   probe.addEventListener('click', () => setTool('probe'));
   voltageProbe.addEventListener('click', () => setTool('voltage'));
   dc.addEventListener('click', () => setTool('dc'));
@@ -1034,14 +1040,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     spectrumCanvas.hidden = spectrumReadout.hidden = !enabled;
     spectrum.setAttribute('aria-pressed', String(enabled));
     if (enabled) renderSpectrum(performance.now(), true);
-  });
-  problemsButton.addEventListener('click', () => showControls('problems'));
-  toolsTab.addEventListener('click', () => showControls('tools'));
-  adjustmentsTab.addEventListener('click', () => showControls('adjustments'));
-  supplyToggle.addEventListener('click', toggleSupplySettings);
-  dialog.querySelector('#workbench-show-controls')!.addEventListener('click', () => {
-    showControls('tools');
-    toolsTab.focus({ preventScroll: true });
   });
   select.addEventListener('click', () => {
     if (selecting) {
@@ -1067,7 +1065,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     const key = event.key.toLowerCase();
     if (key === 'p' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
       event.preventDefault();
-      toggleSupplySettings();
+      revealSupply();
     } else if (selecting && contact && key === 'm' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       const move = moveAt(contact);
       if (move) {
@@ -1203,7 +1201,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
         return true;
       };
     } });
-    if (next) showControls('supply');
+    if (next) onControlsRequested();
     commitCircuit(next ? tr(`${benchName(next)} linked. Choose + and −, then a free contact for each lead.`, `${benchName(next)} vinculada. Elige + y − y luego un contacto libre para cada cable.`)
       : tr('Source unlinked and leads removed.', 'Fuente desvinculada y cables retirados.'));
   }
@@ -1216,10 +1214,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
 
   function focusPowerSupply(): void {
     audio.play('pickSupply');
-    showControls('supply');
-    if (practice || source?.item.kind === 'supply') supply.focusVoltage();
-    else if (source) dialog.querySelector<HTMLButtonElement>('#supply-positive')!.focus({ preventScroll: true });
-    else sourcePicker.focus({ preventScroll: true });
+    revealSupply();
   }
 
   boardPicker.addEventListener('change', () => showBoard(bench.boards.find(entry => entry.id === Number(boardPicker.value))));
@@ -1238,7 +1233,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       if (activeBoard !== bench.activeBoard) showBoard(bench.activeBoard);
       else if (owner && owner === activeBoard) {
         clearSelection();
-        controls = 'tools';
         syncSource();
         refreshCircuit();
       } else renderPickers();
@@ -1271,14 +1265,13 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     get sourceKind() { return source?.item.kind; },
     enterRepair(circuit: BoardCircuitInput) {
       if (practice) return;
-      practice = { board, settings, history, equipped, controls };
+      practice = { board, settings, history, equipped };
       let edits = repairHistories.get(circuit);
       if (!edits) repairHistories.set(circuit, edits = new UndoHistory<UndoAction>());
       switchBoard({ ...circuit, history: edits });
       source = undefined;
       renderPickers();
       equipped = undefined;
-      controls = 'tools';
       refreshCircuit();
       setTool('place');
     },
@@ -1286,7 +1279,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       if (!practice) return;
       switchBoard(practice);
       equipped = practice.equipped;
-      controls = practice.controls;
       practice = undefined;
       syncSource();
       refreshCircuit();
