@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Run circuit tests when a model or repair changes",
+      "description": "The solver, part models and repair checks decide what the player learns. Any edit to them runs the full test suite, and a failure goes back to the agent with the assertion output.",
+      "trigger": "PostFileSave",
+      "matcher": "src[/\\\\]game[/\\\\](breadboard|power-supply|component-models|semiconductor-models|circuit-diagnostics|repair-circuit|ghost-circuit)\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "npm test"
+      },
+      "timeout": 300
+    }
+  ]
+}

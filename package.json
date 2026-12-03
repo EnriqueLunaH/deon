@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test tests/circuit.test.mjs tests/theme.test.mjs tests/tutorial.test.mjs tests/demo-circuit.test.mjs tests/autosave.test.mjs tests/undo-history.test.mjs tests/error-messages.test.mjs tests/led-glow.test.mjs tests/example-circuits.test.mjs tests/achievements.test.mjs tests/export-roundtrip.test.mjs tests/keyboard-coverage.test.mjs tests/app-ui.test.mjs tests/bundle-size.test.mjs tests/repair-visuals.test.mjs tests/ghost-circuit.test.mjs",
-    "preview": "vite preview"
+    "test": "node --test tests/circuit.test.mjs tests/theme.test.mjs tests/tutorial.test.mjs tests/demo-circuit.test.mjs tests/autosave.test.mjs tests/undo-history.test.mjs tests/error-messages.test.mjs tests/led-glow.test.mjs tests/example-circuits.test.mjs tests/achievements.test.mjs tests/export-roundtrip.test.mjs tests/keyboard-coverage.test.mjs tests/app-ui.test.mjs tests/bundle-size.test.mjs tests/repair-visuals.test.mjs tests/ghost-circuit.test.mjs tests/locale-markup.test.mjs",
+    "preview": "vite preview",
+    "check:locale": "node scripts/check-locale.mjs"
   },
   "devDependencies": {
     "fast-check": "^4.11.0",

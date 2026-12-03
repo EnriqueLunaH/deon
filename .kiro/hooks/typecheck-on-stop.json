@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Type-check before the agent hands back",
+      "description": "When the agent finishes a turn, run the TypeScript compiler without emitting files. Errors go back to the agent so it fixes them before reporting done.",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "npm exec -- tsc --noEmit"
+      },
+      "timeout": 180
+    }
+  ]
+}

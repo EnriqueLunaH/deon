@@ -142,6 +142,21 @@ test('repair jobs identify each delivered fault and pass with the robot’s inst
   }
 });
 
+test('the README walkthrough: a red LED at about 10 mA, then a 330 Ω / 1 kΩ divider near 3.759 V', () => {
+  const settings = { enabled: true, voltage: 5, currentLimit: 10 };
+  const board = new Breadboard(breadboardLayouts['830']);
+  connectSupply(board, 'B1', 'B3');
+  place(board, { kind: 'resistor', ohms: 330 }, 'A1', 'A2');
+  const led = place(board, { kind: 'led', color: 'red' }, 'C2', 'C3');
+  const lit = readSupply(board, settings);
+  assert.equal(lit.mode, 'CV');
+  near(lit.branchCurrents.get(led), 9.4, 0.6);
+
+  board.removePart(led);
+  place(board, { kind: 'resistor', ohms: 1000 }, 'C2', 'C3');
+  near(voltage(board, readSupply(board, settings), 'B2', 'B3'), 3.759, 0.002);
+});
+
 test('the jack-o’-lantern teaches why an LED needs a series resistor', () => {
   const layout = breadboardLayouts['400'];
   const outcome = fix => {
