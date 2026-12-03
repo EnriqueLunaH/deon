@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Keep every repair kind consistent",
+      "description": "A repair kind spans copy, circuit, checks, ghost fix, sketch, 3D device and README. When repair-circuit.ts changes, ask the agent to bring the rest in line.",
+      "trigger": "PostFileSave",
+      "matcher": "src[/\\\\]game[/\\\\]repair-circuit\\.ts$",
+      "action": {
+        "type": "agent",
+        "prompt": "src/game/repair-circuit.ts was just saved. Compare repairKinds, repairDetails, createRepairCircuit, checkRepair and repairFeedback with the checklist in .kiro/steering/repairs.md. For any repair kind that changed or was added, update repairSolutions in src/game/ghost-circuit.ts, the sketch and legend in src/game/repair-schematic.ts, the device in src/diorama/repair-props.ts, the symbol in src/game/city-response.ts, the tool button in src/game/game.ts, and the Repair calls paragraph in README.md. Write every new string in English and es-MX, as .kiro/steering/bilingual-copy.md describes. Then run npm test. If nothing besides wording changed, say so and change nothing."
+      }
+    }
+  ]
+}

@@ -116,20 +116,23 @@ test('current overlay shows battery current and leaves the split of ideal parall
     power.branchCurrents.get(load));
 });
 
-test('repair jobs fail with the delivered fault and pass after a real circuit repair on every board', () => {
+test('repair jobs identify each delivered fault and pass with the robot’s instructions on every board', () => {
+  const initialFault = { lamp: 'disconnected', chime: 'reversed', fan: 'limited', pumpkin: 'unlit' };
   for (const layout of Object.values(breadboardLayouts)) {
     for (const kind of repairKinds) {
       const { board, settings } = createRepairCircuit(kind, layout);
       assert.equal(board.parts.length, 1, kind);
-      assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'fault', kind);
+      assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), initialFault[kind], kind);
 
-      if (kind === 'lamp') wire(board, 'D5', 'D8');
+      if (kind === 'lamp') {
+        wire(board, 'B5', 'C8');
+        assert.equal(checkRepair(kind, board, readSupply(board, settings)), 'pass', 'cold lamp');
+      }
       if (kind === 'chime') {
-        board.connectLead('positive');
-        board.connectLead('negative');
-        connectSupply(board, 'B2', 'B4');
+        connectSupply(board, 'C2', 'C4');
       }
       if (kind === 'fan') settings.currentLimit = 800;
+      if (kind === 'pumpkin') place(board, { kind: 'resistor', ohms: 330 }, 'C4', 'C9');
       assert.equal(checkRepair(kind, board, simulate(board, settings, 1.5)), 'pass', kind);
       assert.equal(checkRepair(kind, board, readSupply(board, { ...settings, enabled: false })), 'off', kind);
       const [first, second] = [board.leads.positive, board.leads.negative];
@@ -137,6 +140,35 @@ test('repair jobs fail with the delivered fault and pass after a real circuit re
       assert.equal(checkRepair(kind, board, readSupply(board, settings)), 'short', kind);
     }
   }
+});
+
+test('the README walkthrough: a red LED at about 10 mA, then a 330 Ω / 1 kΩ divider near 3.759 V', () => {
+  const settings = { enabled: true, voltage: 5, currentLimit: 10 };
+  const board = new Breadboard(breadboardLayouts['830']);
+  connectSupply(board, 'B1', 'B3');
+  place(board, { kind: 'resistor', ohms: 330 }, 'A1', 'A2');
+  const led = place(board, { kind: 'led', color: 'red' }, 'C2', 'C3');
+  const lit = readSupply(board, settings);
+  assert.equal(lit.mode, 'CV');
+  near(lit.branchCurrents.get(led), 9.4, 0.6);
+
+  board.removePart(led);
+  place(board, { kind: 'resistor', ohms: 1000 }, 'C2', 'C3');
+  near(voltage(board, readSupply(board, settings), 'B2', 'B3'), 3.759, 0.002);
+});
+
+test('the jack-o’-lantern teaches why an LED needs a series resistor', () => {
+  const layout = breadboardLayouts['400'];
+  const outcome = fix => {
+    const { board, settings } = createRepairCircuit('pumpkin', layout);
+    fix(board);
+    return checkRepair('pumpkin', board, simulate(board, settings, 0.5));
+  };
+  assert.equal(outcome(board => wire(board, 'C4', 'C9')), 'overcurrent', 'a plain wire');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 10000 }, 'C4', 'C9')), 'dim', '10 kΩ');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 1000 }, 'C4', 'C9')), 'dim', '1 kΩ');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 330 }, 'C4', 'C9')), 'pass', '330 Ω');
+  assert.equal(outcome(board => place(board, { kind: 'resistor', ohms: 220 }, 'C4', 'C9')), 'pass', '220 Ω');
 });
 
 test('repair minimap routes around occupied footprints and refreshes for a new starting point', () => {

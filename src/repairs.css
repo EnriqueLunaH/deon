@@ -29,55 +29,7 @@
 }
 
 #repair-alert:hover { border-color: var(--ui-f6c77c); }
-
-#repair-toast {
-  --repair-toast-top: max(0.85rem, env(safe-area-inset-top));
-  position: fixed;
-  z-index: 3;
-  inset: var(--repair-toast-top) 0 auto;
-  width: max-content;
-  max-width: min(24rem, calc(100% - 1.75rem));
-  margin-inline: auto;
-  pointer-events: none;
-}
-
-#repair-toast-card:not([hidden]) {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.72rem 1rem 0.72rem 0.78rem;
-  border: 1px solid var(--ui-9fae92);
-  border-radius: 0.65rem;
-  background: var(--ui-f8eed8);
-  color: var(--ui-233a34);
-  box-shadow: 0 6px 20px var(--ui-172b2860);
-  line-height: 1.3;
-}
-
-.repair-toast-check {
-  display: grid;
-  flex: 0 0 1.95rem;
-  place-items: center;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--ui-406c59);
-  color: var(--ui-f8eed8);
-  font-size: 1.05rem;
-  font-weight: 750;
-}
-
-#repair-toast-card p { margin: 0.15rem 0 0; font-size: 0.8rem; }
-
-@media (prefers-reduced-motion: no-preference) {
-  #repair-toast-card:not([hidden]) {
-    animation: repair-toast-enter 360ms cubic-bezier(0.22, 0.78, 0.29, 1) both;
-  }
-
-  @keyframes repair-toast-enter {
-    from { transform: translateY(calc(-100% - var(--repair-toast-top) - 0.25rem)); }
-    to { transform: translateY(0); }
-  }
-}
+#repair-alert-action { display: block; margin-top: 0.18rem; font-size: 0.76rem; color: var(--ui-f9d390); }
 
 .repair-symbol {
   display: grid;
@@ -107,7 +59,7 @@
 #repair-distance { color: var(--ui-f5d494); font-size: 0.77rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #repair-map:not([hidden]) { display: block; width: 100%; height: auto; margin-top: 0.52rem; border: 1px solid var(--ui-667c6c); border-radius: 0.31rem; }
 #repair-message { margin: 0.51rem 0 0; color: var(--ui-e7eadb); font-size: 0.78rem; line-height: 1.35; }
-#repair-action, #repair-test-run, #repair-hint-toggle {
+#repair-action, #repair-test button, #repair-travel {
   min-height: 2.3rem;
   padding: 0.35rem 0.7rem;
   border: 1px solid var(--ui-e3bd83);
@@ -118,17 +70,162 @@
   font-weight: 730;
   cursor: pointer;
 }
-#repair-action { margin-top: 0.63rem; width: 100%; }
-#repair-action:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; text-align: start; }
+:is(#repair-action, #repair-travel) { margin-top: 0.63rem; width: 100%; }
+:is(#repair-action, #repair-travel):not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; text-align: start; }
 #repair-action kbd { color: var(--ui-473b2d); border-color: var(--ui-ac9369); background: var(--ui-f9dfac); }
-#repair-action:hover, #repair-test-run:hover, #repair-hint-toggle:hover { background: var(--ui-f9deac); }
+#repair-travel { background: transparent; color: inherit; border-color: var(--ui-869884); font-size: 0.76rem; }
+#repair-travel:hover { border-color: var(--ui-f6c77c); }
+:is(#repair-action, #repair-test-run):hover { background: var(--ui-f9deac); }
+#repair-tracker[data-stage="complete"] { border-color: var(--ui-f6c77c); }
 
-#repair-test { min-width: 0; font-size: 0.85rem; line-height: 1.35; }
-#repair-test p { margin: 0.2rem 0 0; font-size: 0.79rem; }
-.repair-test-actions { display: flex; flex-wrap: wrap; gap: 0.32rem; margin-top: 0.36rem; }
-#repair-test :is(#repair-test-run, #repair-hint-toggle) { min-height: 1.85rem; padding: 0.28rem 0.4rem; }
-#repair-hint-toggle[aria-expanded="true"] { background: var(--ui-f9deac); }
+#breadboard-panel[data-repair][open] { grid-template-rows: auto auto minmax(0, 1fr); }
+#repair-test:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.28rem 0.75rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--ui-a4b7aa);
+  border-inline-start: 3px solid var(--ui-e3bd83);
+  border-radius: 0.45rem;
+  background: var(--ui-e5ebe3);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.repair-test-brief { flex: 1 1 16rem; }
+#repair-test p { margin: 0; font-size: 0.79rem; }
+.repair-test-actions { display: flex; flex-wrap: wrap; gap: 0.32rem; }
+#repair-test button { padding: 0.25rem 0.45rem; }
+#repair-test :is(#repair-tool, #repair-hint-toggle) {
+  background: var(--ui-ffffff);
+  border-color: var(--ui-a4b7aa);
+  color: inherit;
+}
+#repair-test :is(#repair-tool, #repair-hint-toggle):hover, #repair-test #repair-hint-toggle[aria-expanded="true"] {
+  border-color: var(--ui-2a514f);
+}
+#repair-test > p { flex-basis: 100%; }
 #repair-test-status:empty { display: none; }
 #repair-test-status { color: var(--ui-7c3726); font-weight: 600; }
 #repair-test-status[data-testing] { color: var(--ui-405d4e); }
 #repair-test-run:disabled { opacity: 0.66; cursor: wait; }
+
+@media (pointer: coarse) {
+  #repair-hud kbd { display: none; }
+  :is(#repair-action, #repair-travel, #repair-test button) { min-height: 2.75rem; }
+}
+
+@media (max-width: 30rem) {
+  #repair-hud { width: min(16.75rem, calc(100vw - 7rem)); }
+}
+
+@media (max-height: 30rem) {
+  #repair-hud { width: min(14rem, calc(100vw - 7rem)); }
+  #repair-map:not([hidden]) { max-height: 5.1rem; object-fit: contain; }
+}
+
+/* Escalating repair help: the robot's sketch and the ghost fix. */
+#repair-test #repair-ghost-toggle {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--ui-15816a);
+  color: inherit;
+}
+#repair-test #repair-ghost-toggle[aria-pressed="true"] { background: var(--ui-ffffff); }
+#repair-sketch:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(9rem, 13rem) minmax(8rem, 1fr);
+  align-items: center;
+  flex: 1 1 22rem;
+  gap: 0.2rem 0.6rem;
+  margin: 0;
+}
+/* The hint and the sketch share a row when there is room, so the board keeps its height. */
+#repair-test > #repair-test-hint { flex: 1 1 14rem; }
+#repair-sketch figcaption { display: grid; gap: 0.15rem; font-size: 0.76rem; font-weight: 650; }
+.repair-schematic { width: 100%; height: auto; }
+.repair-schematic :is(path, circle, rect) { stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.repair-schematic .schematic-wire { stroke: var(--ui-26332e); }
+.repair-schematic .schematic-fault { stroke: var(--ui-7c3726); stroke-dasharray: 6 4; }
+.repair-schematic .schematic-fix { stroke: var(--ui-15816a); stroke-dasharray: 3 3; }
+.repair-schematic .schematic-label { font: 650 14px system-ui, sans-serif; fill: var(--ui-26332e); }
+.repair-schematic .schematic-fault-text { fill: var(--ui-7c3726); }
+#repair-sketch .schematic-fault-text { color: var(--ui-7c3726); }
+#repair-sketch .schematic-fix-text { color: var(--ui-15816a); }
+
+.breadboard-contact.is-ghost-contact {
+  z-index: 2;
+  outline: 2px dashed var(--ui-15816a);
+  outline-offset: 1px;
+  border-radius: 50%;
+}
+.breadboard-contact.is-ghost-contact::before {
+  position: absolute;
+  bottom: 100%;
+  padding: 0 0.22rem;
+  border-radius: 0.2rem;
+  color: var(--ui-ffffff);
+  background: var(--ui-15816a);
+  content: attr(data-ghost);
+  font: 700 0.62rem/1.25 system-ui, sans-serif;
+  pointer-events: none;
+}
+.is-ghost-field { outline: 2px dashed var(--ui-15816a); outline-offset: 2px; }
+
+#city-response-overlay:not([hidden]) {
+  position: fixed;
+  z-index: 3;
+  inset: max(1rem, env(safe-area-inset-top)) 0 auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.city-response-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.7rem;
+  align-items: center;
+  max-width: min(22rem, calc(100vw - 2rem));
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-f6c77c);
+  border-radius: 0.7rem;
+  color: var(--ui-f7ead0);
+  background: var(--ui-233735f7);
+  box-shadow: 0 6px 22px var(--ui-182b29a6);
+  pointer-events: auto;
+  cursor: pointer;
+}
+.city-response-icon {
+  grid-row: span 3;
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  aspect-ratio: 1;
+  border: 1px solid var(--ui-e3b775);
+  border-radius: 40%;
+  color: var(--ui-f9d390);
+  background: var(--ui-514333);
+  font-size: 1.25rem;
+}
+.city-response-card strong { font-size: 0.98rem; }
+.city-response-site { color: var(--ui-edd09b); font-size: 0.76rem; font-weight: 650; }
+.city-response-note { color: var(--ui-e7eadb); font-size: 0.76rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .breadboard-contact.is-ghost-contact { animation: ghost-pulse 1.4s ease-in-out infinite; }
+  .city-response-card { animation: city-response-in 260ms ease-out; }
+  @keyframes ghost-pulse { 50% { outline-color: transparent; } }
+  @keyframes city-response-in { from { opacity: 0; transform: translateY(-0.6rem); } }
+}
+
+/* Keep the celebration clear of the repair tracker in the top-left corner on narrower screens. */
+@media (max-width: 62rem) {
+  #city-response-overlay:not([hidden]) {
+    inset-block-start: max(4rem, calc(env(safe-area-inset-top) + 3.2rem));
+    justify-content: flex-start;
+    padding-inline-start: calc(max(0.8rem, env(safe-area-inset-left)) + 17.6rem);
+  }
+}
+@media (max-width: 40rem) {
+  #city-response-overlay:not([hidden]) { inset-block-start: 12rem; padding-inline-start: 0; justify-content: center; }
+}

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check es-MX translations in index.html",
+      "description": "Every visible string and aria-label in index.html needs a Spanish data-es or data-es-label. The script lists any that are missing.",
+      "trigger": "PostFileSave",
+      "matcher": "(^|[/\\\\])index\\.html$",
+      "action": {
+        "type": "command",
+        "command": "node scripts/check-locale.mjs"
+      },
+      "timeout": 30
+    }
+  ]
+}

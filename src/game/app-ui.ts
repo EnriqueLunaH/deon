@@ -12,6 +12,7 @@ import { explainError } from './error-messages';
 import { mountExampleLibrary } from './example-library-panel';
 import { downloadBlob, downloadText, exportCircuit, fileSafeName, importCircuit, parseShareHash, shareUrl, socialShareLinks, type ImportResult } from './export-share';
 import { mountHelpPanel } from './help-panel';
+import type { LampGuideStep } from './lamp-tutorial';
 import { tr } from './locale';
 import { mountMainMenu } from './main-menu';
 import { mountPerformanceMonitor } from './performance-monitor';
@@ -31,9 +32,10 @@ export interface AppUiDeps {
   resume: () => void;
   benchDialog: HTMLDialogElement;
   inventoryDialog: HTMLDialogElement;
+  lampGuide?: () => LampGuideStep | undefined;
 }
 
-export function mountAppUi({ root, bench, workbench, pause, resume, benchDialog, inventoryDialog }: AppUiDeps) {
+export function mountAppUi({ root, bench, workbench, pause, resume, benchDialog, inventoryDialog, lampGuide = () => undefined }: AppUiDeps) {
   fillIcons(root);
   mountAnnouncer(root);
   const theme = new ThemeSystem();
@@ -231,8 +233,19 @@ export function mountAppUi({ root, bench, workbench, pause, resume, benchDialog,
   });
 
   // Panels.
-  const tutorial = mountTutorialPanel(tutorialOverlay, () => ({ benchOpen: benchDialog.open, inventoryOpen: inventoryDialog.open }));
+  const tutorial = mountTutorialPanel(tutorialOverlay, () => ({
+    benchOpen: benchDialog.open,
+    inventoryOpen: inventoryDialog.open,
+    repairOpen: workbench().atRepair,
+    lampStep: lampGuide(),
+    lampSuspended: inventoryDialog.open || isAppDialogOpen(),
+  }));
   const help = mountHelpPanel(helpDialog, () => tutorial.start());
+  const lampHelp = helpDialog.querySelector<HTMLButtonElement>('#help-lamp-guide')!;
+  lampHelp.addEventListener('click', () => {
+    helpDialog.close();
+    tutorial.startLamp();
+  });
   const settings = mountSettingsPanel(settingsDialog, theme, { loadDemo: () => void demo(), analytics });
   const examples = mountExampleLibrary(examplesDialog, {
     layout: () => workbench().layout,
@@ -250,6 +263,8 @@ export function mountAppUi({ root, bench, workbench, pause, resume, benchDialog,
 
   const openHelp = async () => {
     await help.load();
+    const lampStep = lampGuide();
+    lampHelp.hidden = !lampStep || lampStep === 'complete';
     open(helpDialog, helpDialog.querySelector<HTMLElement>('#help-search'));
     analytics.feature('help');
   };
@@ -385,7 +400,7 @@ export function mountAppUi({ root, bench, workbench, pause, resume, benchDialog,
     },
     frame(deltaSeconds: number) {
       for (const element of floating) followTopLayer(element, root);
-      if (tutorial.visible) tutorial.render();
+      tutorial.render();
       performanceMonitor.frame(deltaSeconds);
     },
     circuitChanged() {

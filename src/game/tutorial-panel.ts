@@ -1,10 +1,15 @@
 import { announce } from './accessibility';
+import { lampTutorialCopy, type LampGuideStep } from './lamp-tutorial';
 import { tr } from './locale';
+import { JsonStorage, storageKeys } from './storage';
 import { advanceTutorial, initialTutorial, isFinished, resetTutorial, TutorialStore, type TutorialEvent, type TutorialState } from './tutorial-system';
 
 export interface TutorialContext {
   benchOpen: boolean;
   inventoryOpen: boolean;
+  repairOpen: boolean;
+  lampStep?: LampGuideStep;
+  lampSuspended?: boolean;
 }
 
 function stepCopy(state: TutorialState, context: TutorialContext): { title: string; text: string; target?: string } {
@@ -47,48 +52,80 @@ export function mountTutorialPanel(overlay: HTMLElement, context: () => Tutorial
   const title = card.querySelector<HTMLElement>('#tutorial-title')!;
   const text = card.querySelector<HTMLElement>('#tutorial-text')!;
   const next = card.querySelector<HTMLButtonElement>('#tutorial-next')!;
+  const nextLabel = next.querySelector('span')!;
   const skip = card.querySelector<HTMLButtonElement>('#tutorial-skip')!;
   const repeat = card.querySelector<HTMLButtonElement>('#tutorial-repeat')!;
   const dismiss = card.querySelector<HTMLButtonElement>('#tutorial-dismiss')!;
   const saved = store.load();
+  const storage = new JsonStorage();
+  let lampSkipped = storage.read<unknown>(storageKeys.lampGuide, false) === true;
+  let lampDismissed = false;
   let state: TutorialState = saved ?? initialTutorial;
   let visible = !saved || !isFinished(saved);
+  let requested = false;
   let lastKey = '';
   let target: Element | undefined;
 
-  function clearTarget(): void {
+  function markTarget(element?: Element): void {
+    if (element === target) return;
     target?.classList.remove('tutorial-target');
-    target = undefined;
+    target = element;
+    target?.classList.add('tutorial-target');
+  }
+
+  function updateCopy(progressText: string, heading: string, body: string): void {
+    const key = [progressText, heading, body].join('|');
+    if (key === lastKey) return;
+    lastKey = key;
+    progress.textContent = progressText;
+    title.textContent = heading;
+    text.textContent = body;
+    announce(`${progressText}. ${heading}. ${body}`);
+  }
+
+  function renderLamp(step: LampGuideStep): void {
+    const copy = lampTutorialCopy(step);
+    if (overlay.dataset.tutorial !== 'lamp') overlay.dataset.tutorial = 'lamp';
+    overlay.hidden = false;
+    const element = copy.target ? document.querySelector<HTMLButtonElement>(copy.target) : null;
+    const available = !!element && !element.hidden && !element.disabled;
+    next.hidden = !available;
+    const label = copy.action ?? '';
+    if (nextLabel.textContent !== label) nextLabel.textContent = label;
+    repeat.hidden = true;
+    skip.hidden = step === 'complete';
+    dismiss.hidden = step !== 'complete';
+    updateCopy(copy.progress, copy.title, copy.text);
+    markTarget(available ? element : undefined);
   }
 
   function render(): void {
-    overlay.hidden = !visible;
-    if (!visible) {
-      clearTarget();
+    const current = context();
+    const lamp = !lampSkipped && !lampDismissed && (!requested || !visible) ? current.lampStep : undefined;
+    if (lamp && !current.lampSuspended) {
+      renderLamp(lamp);
       return;
     }
-    const copy = stepCopy(state, context());
+    delete overlay.dataset.tutorial;
+    overlay.hidden = !!lamp || !visible || current.repairOpen || (!requested && !current.benchOpen && !current.inventoryOpen);
+    if (overlay.hidden) {
+      markTarget();
+      return;
+    }
+    const copy = stepCopy(state, current);
     const index = ['step1-select', 'step2-place', 'step3-power'].indexOf(state.step);
-    progress.textContent = index >= 0 ? tr(`Tutorial · step ${index + 1} of 3`, `Tutorial · paso ${index + 1} de 3`) : tr('Tutorial complete', 'Tutorial completado');
+    const progressText = index >= 0 ? tr(`Tutorial · step ${index + 1} of 3`, `Tutorial · paso ${index + 1} de 3`) : tr('Tutorial complete', 'Tutorial completado');
     const finished = state.step === 'complete';
     next.hidden = skip.hidden = finished;
+    const label = tr('Next', 'Siguiente');
+    if (nextLabel.textContent !== label) nextLabel.textContent = label;
     repeat.hidden = dismiss.hidden = !finished;
-    const key = `${state.step}|${copy.text}`;
-    if (key !== lastKey) {
-      lastKey = key;
-      title.textContent = copy.title;
-      text.textContent = copy.text;
-      announce(`${progress.textContent}. ${copy.title}. ${copy.text}`);
-    }
-    const element = copy.target ? document.querySelector(copy.target) ?? undefined : undefined;
-    if (element !== target) {
-      clearTarget();
-      target = element;
-      target?.classList.add('tutorial-target');
-    }
+    updateCopy(progressText, copy.title, copy.text);
+    markTarget(copy.target ? document.querySelector(copy.target) ?? undefined : undefined);
   }
 
   function dispatch(event: TutorialEvent): void {
+    if (context().repairOpen) return;
     const previous = state;
     state = advanceTutorial(state, event);
     if (state === previous) return;
@@ -98,11 +135,30 @@ export function mountTutorialPanel(overlay: HTMLElement, context: () => Tutorial
     if (state.step === 'complete') dismiss.focus({ preventScroll: true });
   }
 
-  next.addEventListener('click', () => dispatch('next'));
-  skip.addEventListener('click', () => dispatch('skip'));
-  dismiss.addEventListener('click', () => {
-    visible = false;
+  next.addEventListener('click', () => {
+    if (overlay.dataset.tutorial === 'lamp') {
+      if (target instanceof HTMLButtonElement && !target.hidden && !target.disabled) target.click();
+      render();
+    } else dispatch('next');
+  });
+  function dismissLamp(skipped: boolean): void {
+    lampDismissed = true;
+    if (skipped) {
+      lampSkipped = true;
+      storage.write(storageKeys.lampGuide, true);
+    }
     render();
+  }
+  skip.addEventListener('click', () => {
+    if (overlay.dataset.tutorial === 'lamp') dismissLamp(true);
+    else dispatch('skip');
+  });
+  dismiss.addEventListener('click', () => {
+    if (overlay.dataset.tutorial === 'lamp') dismissLamp(false);
+    else {
+      visible = false;
+      render();
+    }
   });
   repeat.addEventListener('click', () => start());
   card.addEventListener('keydown', event => {
@@ -116,10 +172,8 @@ export function mountTutorialPanel(overlay: HTMLElement, context: () => Tutorial
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      if (state.step === 'complete') {
-        visible = false;
-        render();
-      } else dispatch('skip');
+      if (dismiss.hidden) skip.click();
+      else dismiss.click();
     }
   });
 
@@ -127,6 +181,7 @@ export function mountTutorialPanel(overlay: HTMLElement, context: () => Tutorial
     state = resetTutorial();
     store.save(state);
     visible = true;
+    requested = true;
     lastKey = '';
     render();
     next.focus({ preventScroll: true });
@@ -136,9 +191,14 @@ export function mountTutorialPanel(overlay: HTMLElement, context: () => Tutorial
   return {
     dispatch,
     start,
+    startLamp() {
+      lampSkipped = lampDismissed = requested = false;
+      storage.remove(storageKeys.lampGuide);
+      lastKey = '';
+      render();
+    },
     render,
     get state() { return state; },
-    get visible() { return visible; },
     element: overlay,
   };
 }

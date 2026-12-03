@@ -53,9 +53,11 @@ const workbench = {
 };
 const bench = { save: () => true, restoreInfo: { firstVisit: true, problems: [] }, savedAt: undefined, boards: [] };
 let paused = 0;
+let lampStep;
 const ui = mountAppUi({
   root, bench, workbench: () => workbench, pause: () => paused++, resume: noop,
   benchDialog: document.querySelector('#breadboard-panel'), inventoryDialog: document.querySelector('#inventory-panel'),
+  lampGuide: () => lampStep,
 });
 after(() => ui.stop());
 const click = selector => document.querySelector(selector).dispatchEvent(new window.Event('click', { bubbles: true }));
@@ -73,6 +75,7 @@ test('a first visit loads the demo without asking', async () => {
   await ui.start();
   assert.equal(loads.length, 1);
   assert.equal(board.parts.length, 3);
+  assert.equal(document.querySelector('#tutorial-overlay').hidden, true);
 });
 
 test('the menu opens settings and the theme radio applies and saves the theme', async () => {
@@ -112,6 +115,13 @@ test('help search highlights matches and View tutorial restarts the tutorial', a
 });
 
 test('bench events walk the tutorial to completion', () => {
+  workbench.atRepair = true;
+  ui.frame(0);
+  assert.equal(document.querySelector('#tutorial-overlay').hidden, true);
+  ui.itemSelected();
+  workbench.atRepair = false;
+  ui.frame(0);
+  assert.match(document.querySelector('#tutorial-progress').textContent, /step 1 of 3/);
   ui.itemSelected();
   ui.hooks.onPartPlaced();
   ui.hooks.onSupplyEnabled();
@@ -163,4 +173,36 @@ test('a failed save shows a Retry action that calls the save again', () => {
   assert.ok(retry);
   retry.dispatchEvent(new window.Event('click'));
   assert.equal(attempts, 1);
+});
+
+test('the lamp guide highlights and invokes the real controls, and can be reopened without changing the workbench tutorial', async () => {
+  const query = selector => document.querySelector(selector);
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  query('#tutorial-dismiss').click();
+  const workshopSave = window.localStorage.getItem('deon.tutorial');
+  lampStep = 'accept';
+  const alert = query('#repair-alert');
+  alert.hidden = false;
+  alert.addEventListener('click', () => { lampStep = 'first'; }, { once: true });
+  const firstContact = document.createElement('button');
+  firstContact.dataset.contact = 'B5';
+  firstContact.addEventListener('click', () => { lampStep = 'second'; }, { once: true });
+  query('#breadboard-contacts').append(firstContact);
+  ui.frame(0);
+  assert.match(query('#tutorial-progress').textContent, /step 1 of 6/);
+  assert.ok(alert.classList.contains('tutorial-target'));
+  query('#tutorial-next').click();
+  assert.match(query('#tutorial-progress').textContent, /step 4 of 6/);
+  assert.ok(firstContact.classList.contains('tutorial-target'));
+  query('#tutorial-skip').click();
+  assert.ok(query('#tutorial-overlay').hidden);
+  assert.ok(!firstContact.classList.contains('tutorial-target'));
+  assert.equal(window.localStorage.getItem('deon.tutorial'), workshopSave);
+  query('#open-help').click();
+  await until(() => query('#help-panel').open, 'lamp guide help');
+  assert.ok(!query('#help-lamp-guide').hidden);
+  query('#help-lamp-guide').click();
+  assert.ok(firstContact.classList.contains('tutorial-target'));
+  query('#tutorial-next').click();
+  assert.match(query('#tutorial-progress').textContent, /step 5 of 6/);
 });

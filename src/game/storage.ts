@@ -8,9 +8,14 @@ export const storageKeys = {
   theme: 'deon.theme',
   textScale: 'deon.text-scale',
   tutorial: 'deon.tutorial',
+  lampGuide: 'deon.lamp-guide-skipped',
+  repairs: 'deon.repairs',
   achievements: 'deon.achievements',
   analytics: 'deon.analytics',
   analyticsEvents: 'deon.analytics-events',
+  repairVisuals: 'deon.repair-visuals',
+  failures: 'deon.failures',
+  daily: 'deon.daily',
 } as const;
 
 export type StorageKey = typeof storageKeys[keyof typeof storageKeys];
@@ -68,3 +73,4 @@ export class JsonStorage {
     }
   }
 }
+

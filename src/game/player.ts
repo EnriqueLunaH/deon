@@ -57,6 +57,28 @@ export class Player {
     this.clearInput();
   }
 
+  visit(x: number, z: number, facingX: number, facingZ: number): boolean {
+    const floor = this.floorAt(x, z, 0);
+    if (this.obstacles.some(obstacle => floor < (obstacle.top ?? Infinity) &&
+        floor + eyeHeight > (obstacle.bottom ?? -Infinity) &&
+        Math.abs(x - obstacle.x) < obstacle.width / 2 + radius &&
+        Math.abs(z - obstacle.z) < obstacle.depth / 2 + radius)) return false;
+    this.camera.position.set(x, floor + eyeHeight, z);
+    this.yaw = Math.atan2(x - facingX, z - facingZ);
+    this.pitch = -0.34;
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    this.clearInput();
+    return true;
+  }
+
+  lookAt({ x, y, z }: THREE.Vector3): void {
+    const position = this.camera.position;
+    const dx = position.x - x, dz = position.z - z;
+    this.yaw = Math.atan2(dx, dz);
+    this.pitch = THREE.MathUtils.clamp(Math.atan2(y - position.y, Math.hypot(dx, dz)), -1.48, 1.48);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+
   private keyDown = (event: KeyboardEvent): void => {
     if (!this.controlsEnabled) return;
     const key = event.key.toLowerCase();

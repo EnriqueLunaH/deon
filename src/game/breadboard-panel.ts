@@ -11,6 +11,7 @@ import { advanceSupply, defaultSupplySettings, measureVoltage, readSupply, type 
 import { mountProblemsPanel } from './problems-panel';
 import { checkCircuit, overloadCodes } from './circuit-diagnostics';
 import { isPerformanceMode } from './performance-monitor';
+
 import { componentHelp } from './component-help';
 import { mountPushbuttonControls } from './pushbutton-controls';
 import { leadName, mountSupplyControls, supplyTerminals } from './supply-panel';
@@ -19,7 +20,7 @@ import { mountWorkbenchAudio, type WorkbenchCue } from './workbench-audio';
 import { UndoHistory } from './undo-history';
 
 type Tool = 'place' | 'probe' | 'voltage' | 'dc';
-type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments' | 'repair';
+type ControlsView = 'tools' | 'supply' | 'problems' | 'adjustments';
 type Socket = { button: HTMLButtonElement; contact: Contact };
 type RemovalTarget = { part: BoardPart } | { terminal: SupplyTerminal; contact: Contact };
 // `revert` undoes the change and returns a function that reapplies it, or false on failure.
@@ -138,8 +139,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   const toolsPanel = dialog.querySelector<HTMLElement>('#workbench-tools')!;
   const adjustmentsTab = dialog.querySelector<HTMLButtonElement>('#workbench-adjustments-tab')!;
   const adjustmentsPanel = dialog.querySelector<HTMLElement>('#workbench-adjustments')!;
-  const repairTab = dialog.querySelector<HTMLButtonElement>('#workbench-repair-tab')!;
-  const repairPanel = dialog.querySelector<HTMLElement>('#repair-test')!;
   const select = dialog.querySelector<HTMLButtonElement>('#breadboard-select')!;
   const deleteButton = dialog.querySelector<HTMLButtonElement>('#breadboard-delete')!;
   const undo = dialog.querySelector<HTMLButtonElement>('#breadboard-undo')!;
@@ -212,6 +211,7 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'breadboard-contact';
+      button.dataset.contact = contact.label;
       button.style.left = `${100 * contact.x / width}%`;
       button.style.top = `${100 * contact.y / height}%`;
       button.tabIndex = -1;
@@ -394,9 +394,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     }
     adjustmentsTab.setAttribute('aria-pressed', String(controls === 'adjustments'));
     adjustmentsPanel.hidden = controls !== 'adjustments';
-    repairTab.hidden = !practice;
-    repairTab.setAttribute('aria-pressed', String(controls === 'repair'));
-    repairPanel.hidden = controls !== 'repair';
     renderReadback(message);
   }
 
@@ -1041,7 +1038,6 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
   problemsButton.addEventListener('click', () => showControls('problems'));
   toolsTab.addEventListener('click', () => showControls('tools'));
   adjustmentsTab.addEventListener('click', () => showControls('adjustments'));
-  repairTab.addEventListener('click', () => showControls('repair'));
   supplyToggle.addEventListener('click', toggleSupplySettings);
   dialog.querySelector('#workbench-show-controls')!.addEventListener('click', () => {
     showControls('tools');
@@ -1257,6 +1253,9 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
     },
     get layout() { return board.layout; },
     get circuit() { return { board, power }; },
+    get jumperStart() {
+      if (tool === 'place' && !selecting && !selectedTerminal && equipped?.kind === 'jumper') return picked[0] ?? null;
+    },
     get atRepair() { return practice !== undefined; },
     replaceCircuit,
     playCue: (cue: WorkbenchCue) => audio.play(cue),
@@ -1278,7 +1277,8 @@ export function mountBreadboardPanel(dialog: HTMLDialogElement, face: HTMLCanvas
       switchBoard({ ...circuit, history: edits });
       source = undefined;
       renderPickers();
-      controls = 'repair';
+      equipped = undefined;
+      controls = 'tools';
       refreshCircuit();
       setTool('place');
     },

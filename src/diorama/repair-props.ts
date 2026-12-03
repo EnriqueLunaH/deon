@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { RepairKind } from '../game/repair-circuit';
+import { carvePumpkin, pumpkinGlow } from './jack-o-lantern';
 import { Model } from './model';
 import { cedar, charcoal, contactShade } from './streetscape';
 import { painted } from './surfaces';
@@ -80,14 +81,20 @@ export function createRepairProps(parent: THREE.Group) {
   rotor.part('sphere', brass, [0, 0, 0.05], [0.134, 0.134, 0.092]);
   rotor.finish();
   fan.add(blades);
-  station.add(lamp, chime, fan);
+
+  const pumpkin = new THREE.Group();
+  const pumpkinModel = new Model(pumpkin, false);
+  const pumpkinLight = pumpkinGlow();
+  carvePumpkin(pumpkinModel, -0.24, 0.865, 0, 0.42, 0, pumpkinLight);
+  pumpkinModel.finish();
+  station.add(lamp, chime, fan, pumpkin);
 
   const marker = new THREE.Group();
   const mark = new Model(marker, false);
   const gold = new THREE.MeshBasicMaterial({ color: 0xffd58c });
   mark.part('bud', 0xffffff, [0, 0, 0], [0.31, 0.4, 0.31], undefined, false, gold);
   mark.finish();
-  const devices = { lamp, chime, fan };
+  const devices = { lamp, chime, fan, pumpkin };
   const group = new THREE.Group();
   group.name = 'Repair visit';
   group.visible = false;
@@ -97,11 +104,13 @@ export function createRepairProps(parent: THREE.Group) {
   return { group, bot, station, marker,
     device(kind: RepairKind) {
       for (const [type, model] of Object.entries(devices)) model.visible = kind === type;
-      light.emissiveIntensity = chimeLight.emissiveIntensity = blades.rotation.z = 0;
+      light.emissiveIntensity = chimeLight.emissiveIntensity = pumpkinLight.emissiveIntensity = blades.rotation.z = 0;
     },
     operate(kind: RepairKind, time: number, reduceMotion: boolean) {
       if (kind === 'lamp') light.emissiveIntensity = 1.4;
       else if (kind === 'chime') chimeLight.emissiveIntensity = 1.3;
+      // A candle-like flicker, steady when motion is reduced.
+      else if (kind === 'pumpkin') pumpkinLight.emissiveIntensity = reduceMotion ? 1.6 : 1.55 + Math.sin(time * 11) * 0.2 + Math.sin(time * 4.3) * 0.15;
       else blades.rotation.z = reduceMotion ? 0.35 : -time * 14;
     },
   };
