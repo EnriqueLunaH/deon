@@ -92,6 +92,7 @@
       <div id="placement-actions">
         <button id="furniture-action" type="button" aria-keyshortcuts="G" hidden><span></span> <kbd>G</kbd></button>
         <button id="store-equipment" type="button" aria-keyshortcuts="X" hidden><span data-es="Guardar">Store</span> <kbd>X</kbd></button>
+        <button id="sleep-action" type="button" aria-keyshortcuts="Z" hidden><span data-es="Dormir">Sleep</span> <kbd>Z</kbd></button>
       </div>
       <aside id="repair-hud" aria-label="Repair calls" data-es-label="Encargos de reparación" hidden>
         <button id="repair-alert" type="button" aria-keyshortcuts="M" hidden>
@@ -131,6 +132,12 @@
           </div>
         </section>
       </div>
+      <div id="sleep-overlay" aria-hidden="true" hidden>
+        <canvas id="sleep-grain" width="320" height="180"></canvas>
+        <div id="sleep-flash"></div>
+        <div id="sleep-veil"></div>
+      </div>
+      <div id="sleep-card" role="status" aria-live="polite" hidden><strong id="sleep-time"></strong><span id="sleep-line"></span></div>
       <div id="accessibility-announcer" class="visually-hidden">
         <div id="announcer-polite" aria-live="polite" aria-atomic="true"></div>
         <div id="announcer-assertive" aria-live="assertive" aria-atomic="true"></div>
@@ -172,6 +179,7 @@
             <option value="75">75%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option>
           </select>
         </label>
+        <label class="app-check"><input id="nightmares-toggle" type="checkbox" checked><span data-es="Pesadillas al dormir, con sustos repentinos">Nightmares while you sleep, with sudden scares</span></label>
         <label class="app-check"><input id="analytics-toggle" type="checkbox"><span data-es="Compartir estadísticas anónimas de uso en este navegador">Record anonymous usage statistics in this browser</span></label>
         <p class="app-hint"><span data-es="Las estadísticas se guardan solo en este dispositivo. No se envían a ningún servidor.">Statistics stay on this device. Nothing is sent to a server.</span></p>
         <div class="app-actions">

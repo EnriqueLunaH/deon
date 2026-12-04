@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { batteryOhms, createBenchLayout, type BenchBoard, type BenchEquipment, type BenchItem } from './bench-layout';
+import { mountBedtime } from './bedtime';
 import { mountBenchWorld } from './bench-world';
 import { createFaceCanvas } from './breadboard-face';
 import { breadboardLayouts, type Breadboard } from './breadboard';
@@ -160,7 +161,13 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     available: () => !workbench.atRepair && !furniture.carrying,
   });
   refreshInventory = inventoryView.render;
-  const playing = () => !dialog.open && !inventoryDialog.open && !isAppDialogOpen();
+  const playing = () => !dialog.open && !inventoryDialog.open && !isAppDialogOpen() && !bedtime.active;
+  const bedtime = mountBedtime({
+    camera, parent: city.group, home: city.home, dayNight,
+    available: () => playing() && !furniture.carrying && !benchWorld.draft,
+    setControls: enabled => player.setControlsEnabled(enabled),
+    lookAt: target => player.lookAt(target),
+  });
   let resumeMouseLook = false;
   const pausePlayer = () => {
     if (document.pointerLockElement === canvas) {
@@ -484,6 +491,10 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     return true;
   }
   storeEquipment.addEventListener('click', storeAimedEquipment);
+  document.querySelector('#sleep-action')!.addEventListener('click', () => {
+    setRay(0, 0);
+    bedtime.use(ray);
+  });
 
   function useAim(): void {
     if (furniture.carrying) {
@@ -497,7 +508,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     }
     const hardware = benchWorld.aimed(ray);
     if (hardware) openBoard(hardware);
-    else if (!jobs.useAimed(ray)) furniture.interact();
+    else if (!jobs.useAimed(ray) && !bedtime.use(ray)) furniture.interact();
   }
 
   canvas.addEventListener('pointerdown', event => {
@@ -541,7 +552,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
   window.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     // Menus, help and sharing take their own keys, including text typed in their fields.
-    if (isAppDialogOpen()) return;
+    if (isAppDialogOpen() || bedtime.active) return;
     const key = event.key.toLowerCase();
     if (key === 'escape' && inventoryDialog.open && inventoryDialog.parentElement !== partsSlot) {
       event.preventDefault();
@@ -560,6 +571,8 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     } else if (key === 'g' && tryFurniture()) {
       event.preventDefault();
     } else if (key === 'x' && storeAimedEquipment()) {
+      event.preventDefault();
+    } else if (key === 'z' && (setRay(0, 0), bedtime.use(ray))) {
       event.preventDefault();
     } else if (key === 'e' && playing() && !(event.target instanceof HTMLInputElement)) {
       setRay(0, 0);
@@ -624,6 +637,7 @@ export function startGame(canvas: HTMLCanvasElement, context: WebGL2RenderingCon
     testRepair(time);
     ghost.refresh();
     setRay(0, 0);
+    if (bedtime.update(time, ray)) needsRender = true;
     useBoard.toggleAttribute('hidden', !bench.activeBoard || !benchWorld.nearMat() || Boolean(benchWorld.draft || furniture.carrying));
     const available = playing() && !furniture.carrying;
     const hovered = available && !benchWorld.draft ? benchWorld.aimed(ray) : undefined;

@@ -311,6 +311,27 @@
   --start-focus: #ffff00;
 }
 
+/* Sleep and nightmares. The same in the light and dark themes. */
+:root {
+  --sleep-veil: #000000;
+  --sleep-flash: #b00a00;
+  --sleep-ink: #fbefd9;
+  --sleep-ink-soft: #e2d3bf;
+  --sleep-scare-ink: #ff4a35;
+  --sleep-dawn-ink: #ffd08a;
+  --sleep-shadow: #000000cc;
+}
+
+:root[data-theme="high-contrast"] {
+  --sleep-veil: #000000;
+  --sleep-flash: #ffffff;
+  --sleep-ink: #ffffff;
+  --sleep-ink-soft: #ffffff;
+  --sleep-scare-ink: #ffff00;
+  --sleep-dawn-ink: #ffff00;
+  --sleep-shadow: #000000;
+}
+
 /* Shared diorama materials, built from the tokens above. */
 :root {
   --dio-font-display: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;

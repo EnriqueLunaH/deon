@@ -3,6 +3,23 @@ import { celestialFragment, createCelestialSky } from './celestial-sky';
 
 const halfCycleSeconds = 27 * 60;
 const fullCycleSeconds = 2 * halfCycleSeconds;
+/** Phase 0 is sunrise at 6:30 a.m. and the cycle spans one day. */
+const sunriseHour = 6.5;
+
+export function phaseAtHour(hour: number): number {
+  return (((hour - sunriseHour) / 24) % 1 + 1) % 1;
+}
+
+export function hourAtPhase(phase: number): number {
+  return (sunriseHour + phase * 24) % 24;
+}
+
+/** A 12-hour bedside clock reading, such as 3:33. */
+export function clockReading(hour: number): string {
+  const minutes = Math.floor(hour * 60) % (24 * 60);
+  const hours = Math.floor(minutes / 60) % 12 || 12;
+  return `${hours}:${String(minutes % 60).padStart(2, '0')}`;
+}
 
 function atmosphere(zenith: number, horizon: number, direct: number, directIntensity: number,
   skyFill: number, fillIntensity: number, lampPower: number, direction: [number, number, number]) {
@@ -111,11 +128,22 @@ export function createDayNight(scene: THREE.Scene, camera: THREE.Camera, startPh
   let shadowTick = -1;
   let shadowX = Infinity;
   let shadowZ = Infinity;
+  let lastElapsed = 0;
 
   return {
     get lampPower() { return lampPower; },
+    /** The current fraction of the cycle (0 is sunrise). */
+    get phase() { return (((lastElapsed / fullCycleSeconds + startPhase) % 1) + 1) % 1; },
+    /** Moves the world clock to a phase, such as after a night's sleep. */
+    setPhase(phase: number): void {
+      // Keep the offset positive so the world clock never runs below zero.
+      startPhase = (((phase - lastElapsed / fullCycleSeconds) % 1) + 1) % 1;
+      atmosphereTick = -1;
+      shadowTick = -1;
+    },
     refreshShadows() { sun.shadow.needsUpdate = true; },
     update(elapsed: number, reduceMotion: boolean): boolean {
+      lastElapsed = elapsed;
       const seconds = elapsed + startPhase * fullCycleSeconds;
       sky.position.copy(camera.position);
       const cometChanged = celestial.updateComet(seconds, reduceMotion);
