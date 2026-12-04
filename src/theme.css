@@ -249,6 +249,68 @@
   --dio-glow: transparent;
 }
 
+/* Start screen: the workshop bench at dusk on Halloween night, the same
+   scene in the light and dark themes. The mat matches the in-game cutting mat. */
+:root {
+  --start-sky-top: #0e0b1b;
+  --start-sky-mid: #221833;
+  --start-sky-low: #4a2638;
+  --start-horizon: #f5964840;
+  --start-mat: #2a514f;
+  --start-mat-line: #50776e;
+  --start-mat-major: #72958b;
+  --start-mat-edge: #9ebaac;
+  --start-board-side: #dad9cf;
+  --start-board-side-dark: #a9a89e;
+  --start-shadow: #05040ae6;
+  --start-glow: #ff9a3d;
+  --start-glow-soft: #ff9a3d59;
+  --start-ink: #fbefd9;
+  --start-ink-soft: #d8c6ad;
+  --start-line: #ffffff26;
+  --start-panel: #120e1ad1;
+  --start-panel-strong: #0c0912ee;
+  --start-lcd-bg: #0b1511;
+  --start-lcd: #c6f0dc;
+  --start-lcd-dim: #7d9e8f;
+  --start-live: #ff6b4a;
+  --start-good: #7fe0a8;
+  --start-warn: #ff8a6b;
+  --start-dim: #f1cb54;
+  --start-info: #8fc7ff;
+  --start-focus: #ffc65b;
+}
+
+:root[data-theme="high-contrast"] {
+  --start-sky-top: #000000;
+  --start-sky-mid: #000000;
+  --start-sky-low: #000000;
+  --start-horizon: transparent;
+  --start-mat: #000000;
+  --start-mat-line: #ffffff;
+  --start-mat-major: #ffffff;
+  --start-mat-edge: #ffffff;
+  --start-board-side: #ffffff;
+  --start-board-side-dark: #ffffff;
+  --start-shadow: transparent;
+  --start-glow: #ffff00;
+  --start-glow-soft: transparent;
+  --start-ink: #ffffff;
+  --start-ink-soft: #ffffff;
+  --start-line: #ffffff;
+  --start-panel: #000000;
+  --start-panel-strong: #000000;
+  --start-lcd-bg: #000000;
+  --start-lcd: #ffffff;
+  --start-lcd-dim: #ffffff;
+  --start-live: #ffff00;
+  --start-good: #ffffff;
+  --start-warn: #ffff00;
+  --start-dim: #ffff00;
+  --start-info: #ffffff;
+  --start-focus: #ffff00;
+}
+
 /* Shared diorama materials, built from the tokens above. */
 :root {
   --dio-font-display: ui-rounded, "Hiragino Maru Gothic ProN", "Arial Rounded MT Bold", "Nunito", system-ui, sans-serif;
