@@ -15,13 +15,54 @@
   </head>
   <body>
     <section id="start-screen" aria-labelledby="start-title">
-      <div class="start-diorama" aria-hidden="true"></div>
+      <div class="start-stage" aria-hidden="true">
+        <div class="start-sky"></div>
+        <div class="start-rig">
+          <div class="start-mat"></div>
+          <div class="start-board-shadow"></div>
+          <div class="start-board">
+            <span class="start-board-side start-board-front"></span>
+            <span class="start-board-side start-board-back"></span>
+            <span class="start-board-side start-board-left"></span>
+            <span class="start-board-side start-board-right"></span>
+            <canvas class="start-board-face"></canvas>
+            <canvas class="start-board-flow"></canvas>
+            <span class="start-led-glow"></span>
+          </div>
+        </div>
+        <div class="start-hud">
+          <div class="start-live"><span class="start-live-dot"></span><span data-es="Simulación en vivo">Live simulation</span></div>
+          <div class="start-caption" data-verdict="open">
+            <small class="start-caption-step"></small>
+            <strong class="start-caption-title"></strong>
+            <span class="start-caption-detail"></span>
+            <ol class="start-steps">
+              <li>LED</li>
+              <li data-es="Cable">Wire</li>
+              <li>10 kΩ</li>
+              <li>330 Ω</li>
+            </ol>
+          </div>
+          <div class="start-instruments">
+            <div class="start-lcd">
+              <span class="start-lcd-label" data-es="Fuente">Supply</span>
+              <span class="start-lcd-values"><b class="start-lcd-volts">5.00 V</b><b class="start-lcd-milliamps">0.0 mA</b><i class="start-lcd-mode">CV</i></span>
+            </div>
+            <div class="start-check" data-severity="busy">
+              <span class="start-check-label" data-es="Revisión del circuito">Circuit check</span>
+              <span class="start-check-summary"></span>
+              <span class="start-check-row"><code class="start-check-code"></code><span class="start-check-title"></span></span>
+              <span class="start-check-more"></span>
+            </div>
+          </div>
+        </div>
+      </div>
       <div class="start-page">
         <div class="start-content">
           <header>
+            <p class="start-eyebrow" data-es="Noche de Halloween · Ciudad en miniatura">Halloween night · Miniature city</p>
             <h1 id="start-title" translate="no">Deon</h1>
-            <p class="start-description" lang="en-US">A miniature city needs repairs. Start with a dark porch lamp and bring it back to life on your breadboard.</p>
-            <p class="start-description" lang="es-MX">Una ciudad en miniatura necesita reparaciones. Empieza con una lámpara apagada y devuélvele la luz desde tu protoboard.</p>
+            <p class="start-description" data-es="Una ciudad en miniatura necesita reparaciones. Empieza con una lámpara apagada y devuélvele la luz desde tu protoboard.">A miniature city needs repairs. Start with a dark porch lamp and bring it back to life on your breadboard.</p>
           </header>
           <div class="start-options">
             <button type="button" data-locale="en-US" lang="en-US">
@@ -34,6 +75,13 @@
             </button>
           </div>
           <p id="start-status" role="status"></p>
+          <dl class="start-facts">
+            <div><dt data-fact="repairs">4</dt><dd data-es="encargos por la ciudad">repair calls across town</dd></div>
+            <div><dt data-fact="parts">85</dt><dd data-es="piezas en el maletín">parts in the case</dd></div>
+            <div><dt data-fact="boards">3</dt><dd data-es="protoboards reales">real breadboard models</dd></div>
+            <div><dt>2</dt><dd data-es="idiomas, un mismo circuito">languages, one saved circuit</dd></div>
+          </dl>
+          <p class="start-proof" aria-hidden="true" data-es="Esta vista corre en vivo con la protoboard, el simulador y la revisión de errores del propio juego. Nada está pregrabado.">This preview runs live on the game’s own board, solver and error check. Nothing is pre-recorded.</p>
         </div>
       </div>
     </section>
@@ -44,6 +92,7 @@
       <div id="placement-actions">
         <button id="furniture-action" type="button" aria-keyshortcuts="G" hidden><span></span> <kbd>G</kbd></button>
         <button id="store-equipment" type="button" aria-keyshortcuts="X" hidden><span data-es="Guardar">Store</span> <kbd>X</kbd></button>
+        <button id="sleep-action" type="button" aria-keyshortcuts="Z" hidden><span data-es="Dormir">Sleep</span> <kbd>Z</kbd></button>
       </div>
       <aside id="repair-hud" aria-label="Repair calls" data-es-label="Encargos de reparación" hidden>
         <button id="repair-alert" type="button" aria-keyshortcuts="M" hidden>
@@ -83,6 +132,12 @@
           </div>
         </section>
       </div>
+      <div id="sleep-overlay" aria-hidden="true" hidden>
+        <canvas id="sleep-grain" width="320" height="180"></canvas>
+        <div id="sleep-flash"></div>
+        <div id="sleep-veil"></div>
+      </div>
+      <div id="sleep-card" role="status" aria-live="polite" hidden><strong id="sleep-time"></strong><span id="sleep-line"></span></div>
       <div id="accessibility-announcer" class="visually-hidden">
         <div id="announcer-polite" aria-live="polite" aria-atomic="true"></div>
         <div id="announcer-assertive" aria-live="assertive" aria-atomic="true"></div>
@@ -124,6 +179,7 @@
             <option value="75">75%</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option>
           </select>
         </label>
+        <label class="app-check"><input id="nightmares-toggle" type="checkbox" checked><span data-es="Pesadillas al dormir, con sustos repentinos">Nightmares while you sleep, with sudden scares</span></label>
         <label class="app-check"><input id="analytics-toggle" type="checkbox"><span data-es="Compartir estadísticas anónimas de uso en este navegador">Record anonymous usage statistics in this browser</span></label>
         <p class="app-hint"><span data-es="Las estadísticas se guardan solo en este dispositivo. No se envían a ningún servidor.">Statistics stay on this device. Nothing is sent to a server.</span></p>
         <div class="app-actions">
@@ -208,11 +264,15 @@
       <dialog id="breadboard-panel" aria-labelledby="breadboard-title">
         <header class="breadboard-header">
           <h1 id="breadboard-title"><span data-es="Protoboard">Breadboard</span></h1>
+          <div class="bench-selectors">
+            <select id="bench-board" aria-label="Active breadboard" data-es-label="Protoboard activa"></select>
+            <select id="bench-source" aria-label="Linked power source" data-es-label="Fuente vinculada"></select>
+          </div>
           <div class="breadboard-actions">
-            <button id="workbench-menu" type="button" aria-haspopup="dialog" aria-controls="main-menu"><span data-es="Menú">Menu</span></button>
-            <button id="workbench-help" type="button" aria-haspopup="dialog" aria-controls="help-panel" aria-keyshortcuts="F1"><span data-es="Ayuda">Help</span></button>
-            <button id="workbench-show-controls" type="button" aria-controls="workbench-console"><span data-es="Herramientas">Tools</span></button>
             <button id="open-inventory" type="button" aria-haspopup="dialog" aria-controls="inventory-panel" aria-keyshortcuts="I" autofocus><span data-es="Inventario">Inventory</span> <kbd>I</kbd></button>
+            <button id="breadboard-sound" class="workbench-icon-button" type="button" aria-pressed="true" aria-label="Sound" data-es-label="Sonido"><span data-icon="sound"></span></button>
+            <button id="workbench-help" type="button" aria-haspopup="dialog" aria-controls="help-panel" aria-keyshortcuts="F1"><span data-es="Ayuda">Help</span></button>
+            <button id="workbench-menu" type="button" aria-haspopup="dialog" aria-controls="main-menu"><span data-es="Menú">Menu</span></button>
             <button id="breadboard-close" type="button"><span data-es="Volver a la mesa">Back to worktable</span></button>
           </div>
         </header>
@@ -232,31 +292,36 @@
           <p id="repair-test-status" role="status"></p>
         </section>
         <div id="workbench-layout">
+          <div id="workbench-parts"></div>
           <div class="breadboard-desk">
-            <section id="supply-panel" aria-label="DC power supply" data-es-label="Fuente de corriente continua">
-              <div class="bench-selectors">
-                <select id="bench-board" aria-label="Active breadboard" data-es-label="Protoboard activa"></select>
-                <select id="bench-source" aria-label="Linked power source" data-es-label="Fuente vinculada"></select>
+            <div id="workbench-tools" class="breadboard-tools" role="toolbar" aria-label="Tools" data-es-label="Herramientas">
+              <div class="tool-group" role="group" aria-labelledby="tool-group-build">
+                <span id="tool-group-build" class="tool-group-label" data-es="Armar">Build</span>
+                <button id="breadboard-place" type="button" aria-pressed="true"><span data-icon="place-part"></span><span data-es="Colocar">Place</span></button>
+                <button id="breadboard-select" type="button" aria-pressed="false"><span data-icon="move-part"></span><span data-es="Mover o quitar">Move or remove</span></button>
               </div>
-              <div class="supply-toolbar">
-                <div class="supply-actions">
-                  <button id="supply-toggle" type="button" aria-expanded="false" aria-controls="supply-settings" aria-keyshortcuts="P"><span data-es="Fuente">Power source</span> <kbd>P</kbd></button>
-                  <button id="supply-output" type="button"><span data-es="Encender">Turn on</span></button>
-                </div>
-                <div class="supply-readback" role="group" aria-label="Measured output" data-es-label="Salida medida">
-                  <span id="supply-volts" aria-label="Output voltage" data-es-label="Voltaje de salida">0.00 V</span>
-                  <span id="supply-milliamps" aria-label="Output current" data-es-label="Corriente de salida">0.0 mA</span>
-                  <span id="supply-mode" role="status"><span data-es="Apagada">Off</span></span>
-                  <span id="supply-connections"></span>
-                </div>
+              <div class="tool-group" role="group" aria-labelledby="tool-group-measure">
+                <span id="tool-group-measure" class="tool-group-label" data-es="Medir">Measure</span>
+                <button id="breadboard-probe" type="button" aria-pressed="false"><span data-icon="continuity"></span><span data-es="Continuidad">Continuity</span></button>
+                <button id="breadboard-voltage" type="button" aria-pressed="false" aria-label="Voltmeter: voltage between two points" data-es-label="Voltímetro: voltaje entre dos puntos"><span data-icon="voltmeter"></span><span data-es="Voltímetro">Voltmeter</span></button>
+                <button id="breadboard-dc" type="button" aria-pressed="false"><span data-icon="read-point"></span><span data-es="Leer un punto">Read a point</span></button>
               </div>
-            </section>
+              <div class="tool-group" role="group" aria-labelledby="tool-group-show">
+                <span id="tool-group-show" class="tool-group-label" data-es="Ver">Show</span>
+                <button id="breadboard-spectrum" type="button" aria-pressed="false" aria-controls="spectrum-readout"><span data-icon="current-flow"></span><span data-es="Corriente">Current</span></button>
+                <button id="breadboard-voltages" type="button" aria-pressed="false"><span data-icon="node-voltage"></span><span data-es="Voltajes">Voltages</span></button>
+              </div>
+              <div class="tool-group tool-history" role="group" aria-label="History" data-es-label="Historial">
+                <button id="breadboard-undo" class="workbench-icon-button" type="button" aria-keyshortcuts="Control+Z Meta+Z" aria-label="Undo" data-es-label="Deshacer" disabled><span data-icon="undo"></span></button>
+                <button id="breadboard-redo" class="workbench-icon-button" type="button" aria-keyshortcuts="Control+Y Control+Shift+Z" aria-label="Redo" data-es-label="Rehacer" disabled><span data-icon="redo"></span></button>
+              </div>
+            </div>
             <div class="breadboard-viewport">
               <div id="breadboard-contacts" role="group" aria-label="Contacts. Use arrow keys to move and Enter to select." data-es-label="Contactos. Usa las flechas para moverte y Enter para seleccionar."></div>
             </div>
             <div class="breadboard-feedback">
               <details class="breadboard-message">
-                <summary><span id="breadboard-status" role="status"></span></summary>
+                <summary><span class="breadboard-next" aria-hidden="true" data-es="Siguiente paso">Next step</span><span id="breadboard-status" role="status"></span></summary>
                 <p id="breadboard-message-detail"></p>
               </details>
               <p id="spectrum-readout" hidden>
@@ -266,49 +331,70 @@
               </p>
             </div>
           </div>
-          <aside id="workbench-console" aria-label="Workbench controls" data-es-label="Controles de la mesa">
-            <nav class="workbench-tabs" aria-label="Workbench panels" data-es-label="Paneles de la mesa">
-              <button id="workbench-tools-tab" type="button" aria-pressed="true" aria-controls="workbench-tools"><span data-es="Herramientas">Tools</span></button>
-              <button id="breadboard-problems" type="button" aria-controls="problems-panel" aria-pressed="false"><span data-es="Diagnóstico">Problems</span></button>
-              <button id="workbench-adjustments-tab" type="button" aria-pressed="false" aria-controls="workbench-adjustments" hidden><span data-es="Ajustes">Adjustments</span></button>
-            </nav>
-            <div id="workbench-tools" class="breadboard-tools" role="group" aria-label="Tools" data-es-label="Herramientas">
-              <div class="breadboard-tool-group" role="group" aria-label="Measurements and diagnostics" data-es-label="Mediciones y diagnóstico">
-                <button id="breadboard-probe" type="button" aria-pressed="false"><span data-es="Continuidad">Continuity</span></button>
-                <button id="breadboard-voltage" type="button" aria-label="V⎓ DC voltmeter" data-es-label="V⎓ Voltímetro de corriente continua" aria-pressed="false">V⎓</button>
-                <button id="breadboard-dc" type="button" aria-pressed="false"><span data-es="Lecturas de CC">DC readings</span></button>
-                <button id="breadboard-spectrum" type="button" aria-pressed="false" aria-controls="spectrum-readout"><span data-es="Espectro">Spectrum</span></button>
-                <button id="breadboard-voltages" type="button" aria-pressed="false"><span data-es="Mostrar voltajes">Show voltages</span></button>
+          <aside id="workbench-console" aria-label="Workbench panels" data-es-label="Paneles de la mesa">
+            <section id="supply-panel" class="workbench-card" aria-labelledby="supply-title">
+              <h2 id="supply-title" class="workbench-card-title"><span data-icon="power"></span><span data-es="Fuente">Power source</span> <kbd aria-hidden="true">P</kbd></h2>
+              <div class="supply-readback" role="group" aria-label="Measured output" data-es-label="Salida medida">
+                <span id="supply-volts" aria-label="Output voltage" data-es-label="Voltaje de salida">0.00 V</span>
+                <span id="supply-milliamps" aria-label="Output current" data-es-label="Corriente de salida">0.0 mA</span>
+                <span id="supply-mode" role="status"><span data-es="Apagada">Off</span></span>
+                <span id="supply-connections"></span>
               </div>
-              <div class="breadboard-tool-group" role="group" aria-label="Edit circuit" data-es-label="Editar circuito">
-                <button id="breadboard-select" type="button" aria-pressed="false"><span data-es="Seleccionar">Select</span></button>
-                <button id="breadboard-delete" type="button" aria-keyshortcuts="Delete Backspace" disabled><span data-es="Quitar">Delete</span></button>
-                <button id="breadboard-undo" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled><span data-es="Deshacer">Undo</span></button>
-                <button id="breadboard-redo" type="button" aria-keyshortcuts="Control+Y Control+Shift+Z" disabled><span data-es="Rehacer">Redo</span></button>
-              </div>
-              <button id="breadboard-sound" type="button" aria-pressed="true"><span data-es="Sonido">Sound</span></button>
-            </div>
-            <div id="supply-settings" hidden>
-              <div class="supply-controls">
-                <div class="supply-voltage">
-                  <div id="supply-voltage-knob" role="slider" tabindex="0" aria-label="Set voltage" data-es-label="Ajustar voltaje"
-                    aria-orientation="vertical" aria-describedby="supply-voltage-help"></div>
-                  <div class="supply-voltage-entry">
-                    <label for="supply-set-voltage"><span data-es="Voltaje (V)">Set voltage (V)</span></label>
-                    <button id="supply-voltage-down" type="button" aria-label="Decrease voltage by 0.1 volts" data-es-label="Reducir el voltaje en 0.1 voltios">−</button>
-                    <input id="supply-set-voltage" type="number" aria-label="Set voltage in volts" data-es-label="Ajustar el voltaje en voltios" inputmode="decimal">
-                    <button id="supply-voltage-up" type="button" aria-label="Increase voltage by 0.1 volts" data-es-label="Aumentar el voltaje en 0.1 voltios">+</button>
-                  </div>
+              <p id="supply-missing" class="workbench-hint" hidden><span data-es="Esta protoboard no tiene fuente. Elige una en el selector de arriba.">This breadboard has no power source. Choose one in the picker above.</span></p>
+              <div class="supply-actions">
+                <button id="supply-output" type="button"><span data-es="Encender">Turn on</span></button>
+                <div class="supply-leads" role="group" aria-label="Output leads" data-es-label="Cables de la fuente">
+                  <button id="supply-positive" type="button" aria-pressed="false"><span data-es="+ Conectar">+ Connect</span></button>
+                  <button id="supply-negative" type="button" aria-pressed="false"><span data-es="− Conectar">− Connect</span></button>
                 </div>
-                <label><span data-es="Límite de corriente (mA)">Current limit (mA)</span><input id="supply-set-current" type="number" inputmode="decimal"></label>
               </div>
-              <p id="supply-voltage-help"><span data-es="Arrastra la perilla o usa las flechas para ajustar el voltaje.">Drag the knob or use the arrow keys to adjust the voltage.</span></p>
-              <div class="supply-leads" role="group" aria-label="Output leads" data-es-label="Cables de la fuente">
-                <button id="supply-positive" type="button" aria-pressed="false"><span data-es="+ Conectar">+ Connect</span></button>
-                <button id="supply-negative" type="button" aria-pressed="false"><span data-es="− Conectar">− Connect</span></button>
+              <div id="supply-settings">
+                <div class="supply-controls">
+                  <div class="supply-voltage">
+                    <div id="supply-voltage-knob" role="slider" tabindex="0" aria-label="Set voltage" data-es-label="Ajustar voltaje"
+                      aria-orientation="vertical" aria-describedby="supply-voltage-help"></div>
+                    <div class="supply-voltage-entry">
+                      <label for="supply-set-voltage"><span data-es="Voltaje (V)">Set voltage (V)</span></label>
+                      <button id="supply-voltage-down" type="button" aria-label="Decrease voltage by 0.1 volts" data-es-label="Reducir el voltaje en 0.1 voltios">−</button>
+                      <input id="supply-set-voltage" type="number" aria-label="Set voltage in volts" data-es-label="Ajustar el voltaje en voltios" inputmode="decimal">
+                      <button id="supply-voltage-up" type="button" aria-label="Increase voltage by 0.1 volts" data-es-label="Aumentar el voltaje en 0.1 voltios">+</button>
+                    </div>
+                  </div>
+                  <label><span data-es="Límite de corriente (mA)">Current limit (mA)</span><input id="supply-set-current" type="number" inputmode="decimal"></label>
+                </div>
+                <p id="supply-voltage-help"><span data-es="Gira la perilla o usa las flechas para ajustar el voltaje.">Turn the knob or use the arrow keys to adjust the voltage.</span></p>
               </div>
-            </div>
-            <section id="problems-panel" aria-labelledby="problems-summary" hidden>
+            </section>
+            <section id="selection-panel" class="workbench-card" aria-labelledby="selection-title" hidden>
+              <h2 id="selection-title" class="workbench-card-title"><span data-icon="component-select"></span><span data-es="Pieza seleccionada">Selected part</span></h2>
+              <p id="selection-name"></p>
+              <p id="selection-where" class="workbench-hint"></p>
+              <section id="part-control" aria-label="Component adjustment" data-es-label="Ajuste de componentes" hidden>
+                <button type="button"></button>
+                <label><span data-es="Posición del cursor">Wiper position</span> <input type="range" min="0" max="100" step="1" /> <output></output></label>
+              </section>
+              <button id="breadboard-delete" type="button" aria-keyshortcuts="Delete Backspace" disabled><span data-icon="delete"></span><span data-es="Quitar">Remove</span></button>
+            </section>
+            <section id="sensor-environment" class="workbench-card" aria-labelledby="sensor-environment-title" hidden>
+              <h2 id="sensor-environment-title" class="workbench-card-title"><span data-icon="light-mode"></span><span data-es="Condiciones de los sensores">Sensor environment</span></h2>
+              <div data-environment="lux">
+                <label for="sensor-lux"><span data-es="Iluminación">Light level</span></label>
+                <input id="sensor-lux" type="range" step="0.05" />
+                <output for="sensor-lux"></output>
+              </div>
+              <div data-environment="celsius">
+                <label for="sensor-celsius"><span data-es="Temperatura">Temperature</span></label>
+                <input id="sensor-celsius" type="range" step="1" />
+                <output for="sensor-celsius"></output>
+              </div>
+              <div data-environment="soilMoisture">
+                <label for="sensor-soil-moisture"><span data-es="Humedad del suelo">Soil moisture</span></label>
+                <input id="sensor-soil-moisture" type="range" step="1" />
+                <output for="sensor-soil-moisture"></output>
+              </div>
+            </section>
+            <section id="problems-panel" class="workbench-card" aria-labelledby="problems-title">
+              <h2 id="problems-title" class="workbench-card-title"><span data-icon="success"></span><span data-es="Revisión del circuito">Circuit check</span></h2>
               <p id="problems-summary" role="status"></p>
               <div id="problems-pages" class="diagnostic-pages" role="group" aria-label="Diagnostic pages" data-es-label="Páginas de diagnóstico" hidden>
                 <button id="problems-previous" type="button" aria-label="Previous diagnostic" data-es-label="Diagnóstico anterior">‹</button>
@@ -330,30 +416,6 @@
                 </div>
               </details>
             </section>
-            <div id="workbench-adjustments" hidden>
-              <section id="sensor-environment" aria-labelledby="sensor-environment-title" hidden>
-                <h2 id="sensor-environment-title"><span data-es="Condiciones de los sensores">Sensor environment</span></h2>
-                <div data-environment="lux">
-                  <label for="sensor-lux"><span data-es="Iluminación">Light level</span></label>
-                  <input id="sensor-lux" type="range" step="0.05" />
-                  <output for="sensor-lux"></output>
-                </div>
-                <div data-environment="celsius">
-                  <label for="sensor-celsius"><span data-es="Temperatura">Temperature</span></label>
-                  <input id="sensor-celsius" type="range" step="1" />
-                  <output for="sensor-celsius"></output>
-                </div>
-                <div data-environment="soilMoisture">
-                  <label for="sensor-soil-moisture"><span data-es="Humedad del suelo">Soil moisture</span></label>
-                  <input id="sensor-soil-moisture" type="range" step="1" />
-                  <output for="sensor-soil-moisture"></output>
-                </div>
-              </section>
-              <section id="part-control" aria-label="Component adjustment" data-es-label="Ajuste de componentes" hidden>
-                <button type="button"></button>
-                <label><span data-es="Posición del cursor">Wiper position</span> <input type="range" min="0" max="100" step="1" /> <output></output></label>
-              </section>
-            </div>
           </aside>
         </div>
         <div id="contact-tooltip" role="tooltip" hidden>

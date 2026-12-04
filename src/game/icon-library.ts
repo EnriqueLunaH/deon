@@ -13,6 +13,16 @@ const paths = {
   'component-select': '<path d="M5 3l12 9-5 1-2 5z"/>',
   place: '<path d="M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>',
   'delete-connection': '<path d="M3 12h5M16 12h5M9 8l6 8M15 8l-6 8"/>',
+  // Workbench tools
+  'place-part': '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5V4a1.5 1.5 0 0 1 3 0v7.5M14 11.5V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-.5a6 6 0 0 1-5-2.7L3 15.5a1.6 1.6 0 0 1 2.6-1.8L8 16"/>',
+  'move-part': '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  continuity: '<path d="M3 12h4M17 12h4"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><path d="M5 7c2.5-3 11.5-3 14 0"/>',
+  voltmeter: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8v4H8zM9 15h.01M15 15h.01M12 15v3"/>',
+  'read-point': '<path d="M5 19 13 11"/><path d="m13 11 3-6 3 3-6 3z"/><circle cx="5" cy="19" r="1.5"/>',
+  'current-flow': '<path d="M3 8h13M12 4l4 4-4 4M21 16H8M12 12l-4 4 4 4"/>',
+  'node-voltage': '<path d="M13 3 6 13h5l-1 8 7-10h-5z"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>',
   // Status

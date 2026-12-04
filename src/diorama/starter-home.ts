@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Footprint } from '../game/city';
+import { addBed, bedSize } from './bed';
 import { Model, canvasTexture, seededRandom } from './model';
 import { lantern, tileRoof } from './streetscape';
 import { painted } from './surfaces';
@@ -175,6 +176,13 @@ export function createStarterHome(x: number, z: number) {
   }
   touch(-1.91, -3.47, 3.2, 0.91, upper, upper + 0.49);
 
+  // A bed against the west wall of the loft, its foot toward the stairs.
+  const bedHead = -width / 2 + 0.15;
+  const bedMiddle = 1.78;
+  const bed = addBed(model, group, bedHead, bedMiddle, upper);
+  touch(bed.center.u, bed.center.v, bedSize.length, bedSize.width, upper, upper + bedSize.height);
+  touch(bed.stand.u, bed.stand.v, 0.45, 0.42, upper, upper + 0.68);
+
   const print = document.createElement('canvas');
   print.width = 192;
   print.height = 144;
@@ -201,12 +209,14 @@ export function createStarterHome(x: number, z: number) {
   picture.position.set(0.95, 1.82, -4.109);
   group.add(picture);
 
+  let loftLight!: THREE.PointLight;
   for (const floor of [lower, upper]) {
     model.part('cylinder', lacquer, [-0.45, floor + 2.56, 0], [0.36, 0.3, 0.36]);
     model.part('sphere', 0xffe6bb, [-0.45, floor + 2.405, 0], [0.25, 0.085, 0.25]);
     const light = new THREE.PointLight(0xffddb1, floor === lower ? 26 : 21, 7.5);
     light.position.set(-0.45, floor + 2.32, 0);
     group.add(light);
+    if (floor === upper) loftLight = light;
   }
   model.finish();
 
@@ -220,8 +230,25 @@ export function createStarterHome(x: number, z: number) {
     return previous >= upper - 0.28 ? upper : lower;
   }
 
+  const world = (u: number, y: number, v: number) => new THREE.Vector3(x + u, y, z + v);
+  const bedEnd = bedHead + bedSize.length;
   return {
     group, obstacles, floorAt,
+    loftLight,
+    bed: {
+      bounds: new THREE.Box3(world(bedHead - 0.05, upper, bedMiddle - bedSize.width / 2 - 0.55),
+        world(bedEnd + 0.05, upper + 1.2, bedMiddle + bedSize.width / 2 + 0.05)),
+      /** Eye position with the head on the pillow. */
+      pillow: world(bedHead + 0.4, upper + 0.8, bedMiddle),
+      sitting: world(bedHead + 0.75, upper + 1.22, bedMiddle),
+      /** Where the player stands after getting up, at floor level. */
+      bedside: world(bedHead + 1.35, upper, bedMiddle - bedSize.width / 2 - 0.62),
+      foot: world(bedEnd + 0.62, upper, bedMiddle),
+      /** A spot in the open loft, by the stair railing, about four and a half meters from the pillow. */
+      lurk: world(0.5, upper, -0.9),
+      room: world(2.2, upper + 1.35, -0.4),
+      setClock: bed.setClock,
+    },
     spawn: new THREE.Vector3(x + doorX, lower, z + 2.73),
     table: new THREE.Vector3(x + doorX, lower, z - 0.03),
     porch: { id: 'porch', x: x + doorX, y: outside, z: z + depth / 2, width: width - 0.6, yaw: 0 },

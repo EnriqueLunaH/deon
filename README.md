@@ -53,6 +53,7 @@ outlines the contacts to use and never changes your circuit.
 | Open the breadboard at the reticle, or resume the last board near the mat | E or **Use breadboard** |
 | Pick up or place the table, mat, or equipment | G or the on-screen action |
 | Store the equipment at the reticle | X or **Store** |
+| Sleep in the loft bed at the reticle | Z or **Sleep** |
 | Cancel equipment placement | Q |
 | Open or hide the inventory | I, or **Inventory** inside the breadboard panel |
 | Touch controls | Drag on the left half to walk and drag on the right half to look |
@@ -62,6 +63,10 @@ them restores mouse look if it was active. If you release the mouse with
 **Escape** in the city, click the scene to resume looking.
 
 Use the stairs to reach the loft and the open front door to go outside.
+Aim at the loft bed and press **Z** to sleep until morning. Some nights a
+nightmare cuts the night short and wakes you at 3:33 AM or at dawn. You can
+turn nightmares off in **Settings**. To see one on demand, add `?nightmare`
+to the address.
 Aim at the worktable or striped mat and click or press **G** to pick it up.
 Aim at clear, level space and repeat the action to place it. The mat can go back on
 the tabletop. The mat carries the equipment and wiring when it moves.

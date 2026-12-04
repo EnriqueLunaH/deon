@@ -53,7 +53,7 @@ const storageKey = 'deon.workbench-sound';
 const volume = 0.62;
 const silence = 0.0001;
 
-function isMuted(): boolean {
+export function isMuted(): boolean {
   try {
     return localStorage.getItem(storageKey) === 'off';
   } catch {

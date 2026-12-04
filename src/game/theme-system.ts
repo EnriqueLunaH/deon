@@ -18,18 +18,20 @@ export interface Palette {
   focus: string;
 }
 
-// Light keeps Deon's original greens. Text pairs meet 4.5:1 (7:1 in high
-// contrast) on both background and surface; tests/contrast.test.mjs checks it.
+// Light is the diorama at dusk: washi paper, warm ink, a teal shop awning and a
+// red lantern accent. Dark is the same street at night. They match the --dio-*
+// tokens in src/theme.css. Text pairs meet 4.5:1 (7:1 in high contrast) on both
+// background and surface; tests/theme.test.mjs checks it.
 export const palettes: Record<Theme, Palette> = {
   light: {
-    background: '#f7f8f1', surface: '#ffffff', text: '#203934', textMuted: '#46605a',
-    primary: '#2a514f', onPrimary: '#ffffff', success: '#2d6a37', error: '#a3302a',
-    warning: '#7d5200', accent: '#ab392e', border: '#6f8a80', focus: '#1c5fb8',
+    background: '#fbf3e4', surface: '#fffaf1', text: '#3b2a20', textMuted: '#6b4f3d',
+    primary: '#2b6f68', onPrimary: '#ffffff', success: '#2d6a37', error: '#a3302a',
+    warning: '#7d5200', accent: '#a83a25', border: '#9a7350', focus: '#1c5fb8',
   },
   dark: {
-    background: '#101a18', surface: '#1a2825', text: '#e6efe9', textMuted: '#b6c7bf',
-    primary: '#8fd3c2', onPrimary: '#0d1f1c', success: '#7fd690', error: '#ff8f86',
-    warning: '#f2c45a', accent: '#ff9a8c', border: '#7d978e', focus: '#8ab8ff',
+    background: '#1f1a26', surface: '#2b2433', text: '#f6ead6', textMuted: '#d2bfa6',
+    primary: '#7fd0c4', onPrimary: '#13211f', success: '#8fd69a', error: '#ff9a86',
+    warning: '#f4c05a', accent: '#ff9a7c', border: '#9a8470', focus: '#8ab8ff',
   },
   'high-contrast': {
     background: '#000000', surface: '#000000', text: '#ffffff', textMuted: '#ffffff',

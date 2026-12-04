@@ -238,7 +238,8 @@ export function mountAppUi({ root, bench, workbench, pause, resume, benchDialog,
     inventoryOpen: inventoryDialog.open,
     repairOpen: workbench().atRepair,
     lampStep: lampGuide(),
-    lampSuspended: inventoryDialog.open || isAppDialogOpen(),
+    // The docked parts column sits beside the board, so it does not pause the lamp guide.
+    lampSuspended: (inventoryDialog.open && !inventoryDialog.hasAttribute('data-docked')) || isAppDialogOpen(),
   }));
   const help = mountHelpPanel(helpDialog, () => tutorial.start());
   const lampHelp = helpDialog.querySelector<HTMLButtonElement>('#help-lamp-guide')!;

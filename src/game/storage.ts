@@ -16,6 +16,7 @@ export const storageKeys = {
   repairVisuals: 'deon.repair-visuals',
   failures: 'deon.failures',
   daily: 'deon.daily',
+  nightmares: 'deon.nightmares',
 } as const;
 
 export type StorageKey = typeof storageKeys[keyof typeof storageKeys];
